@@ -1,6 +1,21 @@
-// The knowledge graph's own names, and the two changes that both the agent's tools (graph.ts) and the
-// reflection after a run (reflect.ts) make to it.
+// The knowledge graph's own names, what memory uses of a graph, and the two changes that both the agent's tools
+// (graph.ts) and the reflection after a run (reflect.ts) make to it.
 import type { KnowledgeGraphManager } from "@modelcontextprotocol/server-memory/dist/index.js";
+
+/**
+ * What memory uses of a knowledge graph: the reference server's manager on a file on a self-hosted host, a Durable
+ * Object's storage in Imp's cloud, with the manager's behavior (server-memory.d.ts says what each change skips).
+ */
+export type Graph = Pick<
+  KnowledgeGraphManager,
+  | "createEntities"
+  | "createRelations"
+  | "addObservations"
+  | "deleteEntities"
+  | "deleteObservations"
+  | "readGraph"
+  | "searchNodes"
+>;
 
 /** The person the imp works for. */
 export const USER = "user";
@@ -10,7 +25,7 @@ export const SELF = "imp";
 
 /** The graph, and how its owner hears that it changed. */
 export type Memory = {
-  readonly graph: KnowledgeGraphManager;
+  readonly graph: Graph;
   readonly changed: () => void;
 };
 
@@ -23,7 +38,7 @@ export type Remembered = {
 
 /** Adds the facts, creating what they are about when it is new; answers how many were new. */
 export async function rememberFacts(
-  graph: KnowledgeGraphManager,
+  graph: Graph,
   { about, kind, facts }: Remembered
 ): Promise<number> {
   const fallback = about === USER || about === SELF ? "person" : "thing";

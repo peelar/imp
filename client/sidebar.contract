@@ -144,6 +144,8 @@ component Sidebar
     openDirectory: action
     toggleOlder: action
     keyboard: bool
+    // Whether there are tricks to learn: not in Imp's cloud until its imp has a computer.
+    tricksOn: bool
     // Whether the app directory's feature flag is on.
     directory: bool
     // Reduced motion: the working mark holds still.
@@ -169,8 +171,9 @@ component Sidebar
             text "⌘N" class=Key testId=`${prefix}chat-new-keys` aria-hidden=true
         PlaceEntry(id=`${prefix}home`, label="Home", symbol="symbol:icon.home", count=0, mark="", selected=atHome,
           press=home)
-        PlaceEntry(id=`${prefix}tricks`, label="Tricks", symbol="symbol:icon.sparkles", count=tricks, mark="",
-          selected=(tab == "tricks"), press=openTricks)
+        if tricksOn
+          PlaceEntry(id=`${prefix}tricks`, label="Tricks", symbol="symbol:icon.sparkles", count=tricks, mark="",
+            selected=(tab == "tricks"), press=openTricks)
         if directory
           PlaceEntry(id=`${prefix}directory`, label="App directory", symbol="symbol:icon.layers", count=0, mark="",
             selected=(tab == "directory"), press=openDirectory)

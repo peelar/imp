@@ -19,8 +19,8 @@ import {
   str,
   unknown,
 } from "@earendil-works/pi-schema";
-import type { KnowledgeGraphManager } from "@modelcontextprotocol/server-memory/dist/index.js";
 import {
+  type Graph,
   type Memory,
   type Remembered,
   rememberFacts,
@@ -187,7 +187,7 @@ async function exchange(
 }
 
 /** The graph as reflection reads it: every entry with its facts and relations. */
-async function graphText(graph: KnowledgeGraphManager): Promise<string> {
+async function graphText(graph: Graph): Promise<string> {
   const all = await graph.readGraph();
 
   if (all.entities.length === 0) {
@@ -210,10 +210,7 @@ async function graphText(graph: KnowledgeGraphManager): Promise<string> {
 }
 
 /** Applies what reflection found; answers whether anything changed. */
-async function apply(
-  graph: KnowledgeGraphManager,
-  found: Reflection
-): Promise<boolean> {
+async function apply(graph: Graph, found: Reflection): Promise<boolean> {
   const changes = [
     ...found.forget.map(({ about, fact }) => async () => {
       const { deletedCount } = await graph.deleteObservations([

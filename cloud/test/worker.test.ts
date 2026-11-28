@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import http from "node:http";
+import { builtinModules } from "node:module";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { compile, int, obj, str } from "@earendil-works/pi-schema";
@@ -22,12 +23,60 @@ const listening = compile(obj({ port: int() }, { open: true }));
 
 let mf: Miniflare;
 
-/** What the fake model was asked, each request's body; it answers every one with REPLY, streamed in two parts. */
+/**
+ * What the fake model was asked, each request's body. It answers with REPLY, streamed in two parts; asked to remember
+ * (REMEMBER) it calls the remember tool first, and asked to reflect on a run it finds nothing to keep.
+ */
 const asked: string[] = [];
 const REPLY = "Hello from your own model.";
+const REMEMBER = "Remember that I like green tea";
+
+/** A tool call in a streamed reply. */
+type ToolCallDelta = {
+  readonly index: number;
+  readonly id: string;
+  readonly type: "function";
+  readonly function: { readonly name: string; readonly arguments: string };
+};
 
 /** A part of a streamed reply. */
-type Delta = { readonly role?: string; readonly content?: string };
+type Delta = {
+  readonly role?: string;
+  readonly content?: string;
+  readonly tool_calls?: readonly ToolCallDelta[];
+};
+
+/** What the model says to a request: a tool call, or words. */
+function answerTo(body: string): readonly Delta[] {
+  if (body.includes("long-term memory of Imp")) {
+    return [
+      { role: "assistant", content: '{"remember":[],"relate":[],"forget":[]}' },
+    ];
+  }
+
+  if (body.includes(REMEMBER) && !body.includes('"role":"tool"')) {
+    const args = { about: "user", facts: ["Likes green tea"] };
+
+    return [
+      {
+        role: "assistant",
+        tool_calls: [
+          {
+            index: 0,
+            id: "call-1",
+            type: "function",
+            function: { name: "remember", arguments: JSON.stringify(args) },
+          },
+        ],
+      },
+    ];
+  }
+
+  return [
+    { role: "assistant", content: REPLY.slice(0, 6) },
+    { content: REPLY.slice(6) },
+  ];
+}
 
 /** An API that speaks OpenAI's Chat Completions, as the person's key reaches it. */
 const model = http.createServer((req, res) => {
@@ -50,9 +99,13 @@ const model = http.createServer((req, res) => {
     const chunk = (delta: Delta, finish: string | null = null) =>
       `data: ${JSON.stringify({ id: "r", object: "chat.completion.chunk", created: 1, model: "m", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
 
-    res.write(chunk({ role: "assistant", content: REPLY.slice(0, 6) }));
-    res.write(chunk({ content: REPLY.slice(6) }));
-    res.write(chunk({}, "stop"));
+    const parts = answerTo(body);
+
+    for (const part of parts) {
+      res.write(chunk(part));
+    }
+
+    res.write(chunk({}, parts[0]?.tool_calls ? "tool_calls" : "stop"));
     res.end("data: [DONE]\n\n");
   });
 });
@@ -70,7 +123,8 @@ before(async () => {
     target: "es2024",
     conditions: ["workerd", "worker", "browser"],
     mainFields: ["module", "main"],
-    external: ["cloudflare:workers", "node:*"],
+    // Node's modules, also by their bare names, as the reference memory server imports them: workerd has them.
+    external: ["cloudflare:workers", "node:*", ...builtinModules],
     write: false,
     logLevel: "silent",
   });
@@ -317,6 +371,46 @@ test("a person connects their own key, and their imp answers in the chat; nobody
   assert.doesNotMatch(graces, /What can you do|Hello from/);
   assert.match(
     await liveUntil("account", grace, () => true),
-    /"status":"signedOut"/
+    /"status":"signedOut".*"edition":"cloud"/
   );
+});
+
+test("the imp remembers what a person tells it, Settings lists it for them alone, and they can forget it", async () => {
+  const ada = await signedIn("ada-memory", "ada.memory@example.com");
+  const grace = await signedIn("grace-memory", "grace.memory@example.com");
+  const address = model.address();
+
+  assert.ok(listening.check(address));
+  await call(
+    "accountUseKey",
+    [`http://127.0.0.1:${String(address.port)}/v1`, "sk-ada", "m"],
+    ada
+  );
+  assert.deepEqual(await call("chatSend", [REMEMBER], ada), {
+    ok: true,
+    error: "",
+  });
+  assert.match(
+    await liveUntil("account", ada, (answer) =>
+      answer.includes("Likes green tea")
+    ),
+    /"title":"You"/
+  );
+  assert.match(
+    await liveUntil(
+      "chat",
+      ada,
+      (answer) => answer.includes('"busy":false') && answer.includes(REPLY)
+    ),
+    /Remembered 1 new fact/
+  );
+  assert.doesNotMatch(
+    await liveUntil("account", grace, () => true),
+    /green tea/
+  );
+  assert.deepEqual(
+    await call("memoryForget", ["user", "Likes green tea"], ada),
+    { ok: true, error: "" }
+  );
+  assert.doesNotMatch(await liveUntil("account", ada, () => true), /green tea/);
 });

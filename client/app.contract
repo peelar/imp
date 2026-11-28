@@ -287,7 +287,7 @@ component App
   // The home page on a wide window: no bar over it, and the greeting, what to try and the apps over the composer.
   derive homeWide = wide and chat.messages.length == 0 and not chat.busy and chat.routine == ""
   // What the home page offers to try: the todos ones only while Todos is installed.
-  derive asks = (apps.map(a => a.id).includes("todos") ? ["Add todo: Buy flowers", "What's on my todo list?"] : []).concat(["Build me an app that tracks my runs"])
+  derive asks = (apps.map(a => a.id).includes("todos") ? ["Add todo: Buy flowers", "What's on my todo list?"] : []).concat(inCloud ? [] : ["Build me an app that tracks my runs"])
   // The ⌘ chords are the app's in the Mac app (and an installed desktop app), where no browser takes them first: only
   // there does the screen hint at them.
   derive keyboard = media.pointer == "fine" and media.displayMode != "browser"
@@ -307,10 +307,21 @@ component App
   // The home page: the chat with nothing said yet.
   derive atHome = nav.tab == "chat" and chat.messages.length == 0 and not chat.busy and chat.routine == ""
   derive signedIn = account.status == "signedIn"
+  // Imp's cloud, which provides the computer and offers only what it runs so far (host.contract, `edition`).
+  derive inCloud = account.edition == "cloud"
+  // Settings' sections, those the cloud has where it answers.
+  derive settingsSections = inCloud ? ["general", "memory"] : ["general", "computer", "memory", "secrets", "connections", "assistants", "experimental"]
+  // The open section, the general one where the open one isn't offered.
+  derive settingsShown = settingsSections.includes(settingsPane) ? settingsPane : "general"
+  // What the home page says the imp does: in the cloud, only what it does there so far.
+  derive homeIntro = (inCloud ? "Ask for anything. Your imp answers here; your apps and a computer of its own are on their way to Imp's cloud."
+    : "Ask for anything. Your imp uses your apps, works on a computer of its own, and builds new apps for you.")
+  // How many steps the onboarding has: the cloud asks only for a model.
+  derive onboardingSteps = inCloud ? 1 : 3
   derive signingIn = account.status == "starting" or account.status == "waiting"
   derive onKey = account.kind == "apiKey"
   // Onboarding's second step: a computer, until the imp has one or the person tries the chat without.
-  derive needsComputer = signedIn and computer.status == "none"
+  derive needsComputer = signedIn and computer.status == "none" and not inCloud
   // Its third: the first app, until the person asks the imp to build it or skips it.
   derive needsFirstApp = signedIn and not needsComputer and account.introduceApps and not firstBuild
   // The app the imp built for the first app, once the shell lists it: the host had none before.
@@ -1020,11 +1031,11 @@ component App
                                   text computer.name class=Label
                             column gap="space.ms" padding-top="space.lg"
                               Initialled(word=salutation, size="4.75rem", heading=1)
-                              text "Ask for anything. Your imp uses your apps, works on a computer of its own, and builds new apps for you."
+                              text homeIntro
                                 color="ink.muted" class=Lead max-width="measure.note"
                             column gap="space.xxl" padding-top="space.lg"
                               Suggestions(asks=asks, disabled=pending(sent), send=suggest)
-                              HomeApps(apps=apps, computer=computer, tile=true, level=2, open=pick, build=startApp)
+                              HomeApps(apps=apps, computer=computer, tile=true, level=2, builds=(not inCloud), open=pick, build=startApp)
                     else if chat.messages.length == 0 and not chat.busy and chat.routine == ""
                       // Home on a narrow window: a greeting, the apps, and what to try, over the composer.
                       scroll id="home-scroll" flex=1 min-height=0
@@ -1032,12 +1043,13 @@ component App
                           width="100%" testId="home"
                           column gap="space.ms"
                             Initialled(word=salutation, size="2.5rem", heading=2)
-                            text "Ask for anything. Your imp uses your apps, works on a computer of its own, and builds new apps for you."
+                            text homeIntro
                               color="ink.muted" class=Lead max-width="measure.note"
-                          HomeApps(apps=apps, computer=computer, tile=false, level=3, open=pick, build=startApp)
-                          column gap="space.sm"
-                            text "Try" class=Label
-                            Suggestions(asks=asks, disabled=pending(sent), send=suggest)
+                          HomeApps(apps=apps, computer=computer, tile=false, level=3, builds=(not inCloud), open=pick, build=startApp)
+                          if asks.length > 0
+                            column gap="space.sm"
+                              text "Try" class=Label
+                              Suggestions(asks=asks, disabled=pending(sent), send=suggest)
                     else
                       Transcript(prefix="", compact=false, messages=chat.messages, lastId=lastId, still=still, origin=host.origin)
                     // What the imp asked for, where the person pastes it: the value goes to the vault, not the conversation.
@@ -1062,12 +1074,12 @@ component App
                         // Settings' sections, one at a time.
                         row role="group" aria-label="Settings sections" gap="space.ms" overflow-x="auto"
                           border-bottom="1px solid line.subtle" testId="settings-sections"
-                          for s in ["general", "computer", "memory", "secrets", "connections", "assistants", "experimental"] key=s
-                            button press=openSettings(s) aria-pressed=(settingsPane == s) testId=`settings-pane-${s}`
+                          for s in settingsSections key=s
+                            button press=openSettings(s) aria-pressed=(settingsShown == s) testId=`settings-pane-${s}`
                               cursor="pointer"
                               appearance="none" display="flex" align-items="baseline" padding="space.sm 0" margin-bottom="-1px" border="none"
-                              border-bottom=(settingsPane == s ? "2px solid ink.strong" : "2px solid transparent")
-                              background-color="transparent" color=(settingsPane == s ? "ink.strong" : "ink.muted")
+                              border-bottom=(settingsShown == s ? "2px solid ink.strong" : "2px solid transparent")
+                              background-color="transparent" color=(settingsShown == s ? "ink.strong" : "ink.muted")
                               class=Label
                               white-space="nowrap"
                               :hover
@@ -1076,19 +1088,19 @@ component App
                               if settingsCount(s, memory, secrets) != ""
                                 text settingsCount(s, memory, secrets) color="ink.faint" margin-left="space.xs"
                                   testId=`settings-count-${s}`
-                        if settingsPane == "computer"
+                        if settingsShown == "computer"
                           ComputerSettings(computer=computer, switching=pending(computerSwitched) or pending(computerKeySaved),
                             switchError=(keyError != "" ? keyError : switchError), setCloudKey=setCloudKey,
                             refreshing=pending(computerRefreshed), useContainer=useContainer, useCloud=useCloud, useOwn=useOwn, refresh=refreshDevices,
                             retry=retryComputer, openScreen=pick("computer"), copyPrompt=copySetupPrompt)
-                        else if settingsPane == "memory"
+                        else if settingsShown == "memory"
                           MemorySettings(memory=memory, forget=forget)
-                        else if settingsPane == "secrets"
+                        else if settingsShown == "secrets"
                           for r in [secretRound] key=`${r}`
                             SecretSettings(secrets=secrets, saving=(pending(secretSaved) or pending(loginSaved)), error=secretError,
                               loginError=loginError, deleteError=secretDeleteError, save=saveSecret, saveLogin=saveLogin,
                               remove=deleteSecret, dismiss=dismissSecret)
-                        else if settingsPane == "connections"
+                        else if settingsShown == "connections"
                           SettingsPage(intro="The accounts and services your imp reaches for you, and where your apps' code is kept.",
                             testId="connections-page")
                             ConnectionsSettings(github=github, backup=backup,
@@ -1099,9 +1111,9 @@ component App
                               McpServerSettings(servers=account.mcpServers, adding=pending(serverAdded), error=serverError,
                                 removeError=serverRemoveError, add=addServer, signIn=signInServer, cancel=cancelServer,
                                 remove=removeServer)
-                        else if settingsPane == "assistants"
+                        else if settingsShown == "assistants"
                           AssistantsSettings(apps=account.assistants, url=`${host.origin}/mcp`, copyUrl=copyMcpUrl, share=shareApp)
-                        else if settingsPane == "experimental"
+                        else if settingsShown == "experimental"
                           ExperimentalSettings(flags=account.flags, choose=chooseFlag)
                         else
                           GeneralSettings(account=account, onKey=onKey, scheme=scheme, setAppearance=setAppearance, alerts=alerts,
@@ -1144,7 +1156,7 @@ component App
                 text aria-hidden=true class=Title
                   text "I" class=Initial margin-right="0.04em"
                   text "mp"
-            Sidebar(prefix="", conversations=chat.conversations, threads=chat.threads, apps=apps, current=chat.current, tab=nav.tab, atHome=atHome, home=goHome, tricks=tricks.length,
+            Sidebar(prefix="", conversations=chat.conversations, threads=chat.threads, apps=apps, current=chat.current, tab=nav.tab, atHome=atHome, home=goHome, tricksOn=(not inCloud), tricks=tricks.length,
               routines=routines, olderOpen=olderOpen, newChat=newChat, show=showChat, archive=archiveChat, touch=(media.pointer == "coarse"),
                 archived=chat.archived, archivedOpen=archivedOpen, toggleArchived=toggleArchived, restore=restoreChat, openRoutine=showRoutine,
               openTricks=openTricks, openDirectory=openDirectory, toggleOlder=toggleOlder, keyboard=keyboard,
@@ -1249,7 +1261,7 @@ component App
             aside width="17rem" max-width="85%" box-sizing="border-box" display="flex" flex-direction="column"
               padding-top="env(safe-area-inset-top)" background-color="surface.soft" border-right="1px solid line.strong"
               aria-label="Conversations, threads and tricks"
-              Sidebar(prefix="drawer-", conversations=chat.conversations, threads=chat.threads, apps=apps, current=chat.current, tab=nav.tab, atHome=atHome, home=goHome,
+              Sidebar(prefix="drawer-", conversations=chat.conversations, threads=chat.threads, apps=apps, current=chat.current, tab=nav.tab, atHome=atHome, home=goHome, tricksOn=(not inCloud),
                 tricks=tricks.length, routines=routines, olderOpen=olderOpen, newChat=newChat, show=showChat, archive=archiveChat, touch=(media.pointer == "coarse"),
                 archived=chat.archived, archivedOpen=archivedOpen, toggleArchived=toggleArchived, restore=restoreChat,
                 openRoutine=showRoutine, openTricks=openTricks, openDirectory=openDirectory, toggleOlder=toggleOlder,
@@ -1282,7 +1294,8 @@ component App
                       background-color="surface.soft"
                     image "symbol:icon.back" width=12 height=12 aria-hidden=true
                     text "Back"
-                text `${onboardingStep} / 3` class=Label testId="onboarding-step"
+                if onboardingSteps > 1
+                  text `${onboardingStep} / ${onboardingSteps}` class=Label testId="onboarding-step"
             if unreachable
               column gap="space.ms" testId="host-connect" animation=(still ? "none" : "rise 260ms ease-out both")
                 // A framed page has no address to ask for: the Mac app around it has one, and the page tries again.
@@ -1316,15 +1329,16 @@ component App
                 WizardTitle(title="Connect a model", note="Your imp thinks with it.")
                 if account.status == "failed"
                   text account.error color="ink.danger" class=Body testId="signin-error"
-                WizardFold(label="Continue with ChatGPT", press=foldChatGPT, testId="signin", primary=(not signingIn),
-                  open=signingIn, disabled=(pending(signInStarted) or pending(signInCancelled)))
-                  if account.status == "waiting"
-                    DeviceCode(code=account.code, url=account.url, site="ChatGPT", copy=copyCode, prefix="signin-")
-                  else
-                    row gap="space.sm" align-items="center"
-                      progress aria-label="Connecting"
-                      text "Connecting…" font-style="italic" color="ink.muted"
-                WizardFold(label="Use an API key", press=toggleKeyForm, testId="key-open", primary=false, open=keyForm,
+                if not inCloud
+                  WizardFold(label="Continue with ChatGPT", press=foldChatGPT, testId="signin", primary=(not signingIn),
+                    open=signingIn, disabled=(pending(signInStarted) or pending(signInCancelled)))
+                    if account.status == "waiting"
+                      DeviceCode(code=account.code, url=account.url, site="ChatGPT", copy=copyCode, prefix="signin-")
+                    else
+                      row gap="space.sm" align-items="center"
+                        progress aria-label="Connecting"
+                        text "Connecting…" font-style="italic" color="ink.muted"
+                WizardFold(label="Use an API key", press=toggleKeyForm, testId="key-open", primary=inCloud, open=(keyForm or inCloud),
                   disabled=false)
                   column gap="space.ms" testId="key-form"
                     KeyField(label="API address", value=keyBase, edit=editKeyBase, secret=false,

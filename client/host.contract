@@ -41,6 +41,10 @@ shape Account
   introduceApps: bool
   // The release the host runs, such as "v0.20.3"; "dev" for a checkout, "main-<commit>" for a build of main.
   version: string
+  // Which Imp answers: "selfHosted" (a host the person runs) or "cloud" (Imp's cloud, signed in with Google). The cloud
+  // provides the computer, so it never asks for one, and offers only what it runs so far: no app building yet, and
+  // Settings without the sections it doesn't have (docs/cloud.md).
+  edition: string
 
 // An app as Settings → Assistants lists it: whether other assistants, such as Claude Code, may use it.
 shape SharedApp

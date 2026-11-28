@@ -11,7 +11,9 @@
 import type { Extension } from "@earendil-works/pi-durable";
 
 // What the other parts of the host use of this context's inner files (scripts/boundaries.ts).
-export { graphMemory } from "./graph.ts";
+export { graphMemory, knowledgeGraph } from "./graph.ts";
+
+export type { Graph } from "./facts.ts";
 
 export { memoryCalls } from "./shell.ts";
 

@@ -173,6 +173,7 @@ function shellSources(options: ShellApiOptions) {
     assistants: assistants.state(),
     introduceApps: studio.introduceApps(),
     version,
+    edition: "selfHosted",
   });
 
   return new Map<string, LiveSource>([

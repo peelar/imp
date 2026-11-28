@@ -1,5 +1,6 @@
 // The default memory: the Model Context Protocol's reference memory server (@modelcontextprotocol/server-memory), used
-// as a library. What the imp knows is a knowledge graph of entities (a person, a project, a place), the facts it
+// as a library on a self-hosted host (graphMemory); Imp's cloud hands knowledgeGraph a graph of its own with the same
+// behavior. What the imp knows is a knowledge graph of entities (a person, a project, a place), the facts it
 // observed about each, and relations between them, kept in one JSONL file in the host's data directory that a person
 // can also open in any editor. Two entities are the imp's own: `user`, the person it works for, and `imp`, itself,
 // which is how its identity grows past the preamble (a name it is given, how it should speak).
@@ -14,14 +15,14 @@ import {
   section,
 } from "@earendil-works/pi-durable";
 import { arr, obj, opt, str } from "@earendil-works/pi-schema";
-import {
-  type Entity,
-  type KnowledgeGraph,
-  KnowledgeGraphManager,
+import type {
+  Entity,
+  KnowledgeGraph,
 } from "@modelcontextprotocol/server-memory/dist/index.js";
-import type { MemoryEntry, MemorySystem } from "./memory.ts";
+import type { MemoryEntry, MemoryProvider, MemorySystem } from "./memory.ts";
 import {
   forgetEntry,
+  type Graph,
   type Memory,
   rememberFacts,
   SELF,
@@ -53,11 +54,53 @@ const find = (all: KnowledgeGraph, name: string) =>
 
 export const graphMemory: MemorySystem = ({ dataDir, changed }) => {
   const file = path.join(dataDir, "memory.jsonl");
-  const memory: Memory = { graph: new KnowledgeGraphManager(file), changed };
+
+  return knowledgeGraph({ graph: graphFile(file), location: file, changed });
+};
+
+/**
+ * The reference server's graph on a file. The package is loaded on first use, not on import: loading it reads its
+ * own package.json, which a Worker can't, and Imp's cloud imports this context too.
+ */
+function graphFile(file: string): Graph {
+  const manager =
+    import("@modelcontextprotocol/server-memory/dist/index.js").then(
+      ({ KnowledgeGraphManager }) => new KnowledgeGraphManager(file)
+    );
+
+  return {
+    createEntities: async (entities) =>
+      await (await manager).createEntities(entities),
+    createRelations: async (relations) =>
+      await (await manager).createRelations(relations),
+    addObservations: async (observations) =>
+      await (await manager).addObservations(observations),
+    deleteEntities: async (names) =>
+      await (await manager).deleteEntities(names),
+    deleteObservations: async (deletions) =>
+      await (await manager).deleteObservations(deletions),
+    readGraph: async () => await (await manager).readGraph(),
+    searchNodes: async (query, options) =>
+      await (await manager).searchNodes(query, options),
+  };
+}
+
+export type KnowledgeGraphOptions = Memory & {
+  /** Where the graph is kept, in words for the person. */
+  readonly location: string;
+};
+
+/** The memory on any knowledge graph: the file graphMemory opens, or a Durable Object's storage in Imp's cloud. */
+export function knowledgeGraph({
+  graph,
+  location,
+  changed,
+}: KnowledgeGraphOptions): MemoryProvider {
+  const memory: Memory = { graph, changed };
 
   return {
     name: "Knowledge graph",
-    location: file,
+    location,
     extension: defineExtension({
       name: "memory",
       sections: [section("memory", async () => await prompt(memory.graph))],
@@ -74,10 +117,10 @@ export const graphMemory: MemorySystem = ({ dataDir, changed }) => {
       await forgetEntry(memory, entry, fact);
     },
   };
-};
+}
 
 /** What the agent knows before it recalls anything: itself, its person, and the names of everything else. */
-async function prompt(graph: KnowledgeGraphManager): Promise<string> {
+async function prompt(graph: Graph): Promise<string> {
   const all = await graph.readGraph();
   const self = find(all, SELF)?.observations ?? [];
   const user = find(all, USER)?.observations ?? [];
@@ -175,7 +218,7 @@ function relateTool({ graph, changed }: Memory) {
   });
 }
 
-function recallTool(graph: KnowledgeGraphManager) {
+function recallTool(graph: Graph) {
   return defineTool({
     name: "recall",
     description:
@@ -224,7 +267,7 @@ function order(entity: Entity): number {
 }
 
 /** Everything remembered, as the person reads it. */
-async function inspect(graph: KnowledgeGraphManager): Promise<MemoryEntry[]> {
+async function inspect(graph: Graph): Promise<MemoryEntry[]> {
   const all = await graph.readGraph();
 
   return [...all.entities]

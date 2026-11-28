@@ -1,7 +1,8 @@
 // The parts of one person's Imp that run in the cloud today, put together on their Durable Object's storage: the
 // model account (an API key only), the Pi Durable harness and the conversations, and what the shell reads and changes
 // of them. The host's own contexts do the work; this file hands them the object's storage instead of a data directory.
-// What the cloud does not run yet (apps, the computer, memory, secrets) the shell reads as empty (docs/cloud.md).
+// What the cloud does not run yet (apps, the computer, secrets) the shell reads as empty, and as the cloud's
+// edition it leaves out what would offer them (client/host.contract, `edition`; docs/cloud.md).
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai/models";
 import {
@@ -31,6 +32,13 @@ import {
   type LiveSource,
   Topics,
 } from "../../host/src/live/live.ts";
+import {
+  knowledgeGraph,
+  memoryCalls,
+  type MemoryProvider,
+  TOPIC as MEMORY,
+} from "../../host/src/memory/memory.ts";
+import { objectGraph } from "./graph.ts";
 import { objectIndex, objectSql } from "./storage.ts";
 
 const context = BACKGROUND_CONTEXT;
@@ -47,10 +55,10 @@ const NO_MODEL = { provider: API, modelId: "" };
 /** What Settings shows of the parts the cloud does not run yet, in the shapes client/host.contract names. */
 const NOT_YET = {
   computer: {
-    kind: "dev",
-    status: "ready",
+    kind: "none",
+    status: "none",
     error: "",
-    name: "No computer in Imp's cloud yet",
+    name: "",
     size: "",
     device: "",
     containerAvailable: false,
@@ -61,7 +69,6 @@ const NOT_YET = {
     tailnetError: "",
     setupPrompt: "",
   },
-  memory: { name: "", location: "", entries: [] },
   secrets: {
     status: "ready",
     error: "",
@@ -87,19 +94,29 @@ const NOT_YET = {
   assistants: [],
   introduceApps: false,
   version: VERSION,
+  edition: "cloud",
 } satisfies Record<string, Answer>;
 
 /** The shell's live sources, by the names client/app.ts opens. */
 function sources(
   account: ModelAccount,
+  memory: MemoryProvider,
   chat: LiveSource
 ): Map<string, LiveSource> {
   return new Map<string, LiveSource>([
     [
       "account",
       {
-        topics: [ACCOUNT],
-        load: async () => ({ ...account.state(), ...NOT_YET }),
+        topics: [ACCOUNT, MEMORY],
+        load: async () => ({
+          ...account.state(),
+          ...NOT_YET,
+          memory: {
+            name: memory.name,
+            location: memory.location,
+            entries: await memory.inspect(),
+          },
+        }),
       },
     ],
     ["chat", chat],
@@ -138,6 +155,17 @@ export async function openImp(
     })
   );
 
+  // What the imp remembers, in the object's storage, which the agent and Settings both change.
+  const memory = knowledgeGraph({
+    graph: objectGraph(storage),
+    location: "Your Imp, in Imp's cloud",
+    changed: () => {
+      topics.changed(MEMORY);
+    },
+  });
+
+  registry.install(memory.extension);
+
   const harness = await Harness.open(
     await openDurableObjectSqliteStorage(storage),
     { models, registry, onWake },
@@ -171,6 +199,7 @@ export async function openImp(
 
   const calls = new Map<string, Call>([
     ...accountCalls(account),
+    ...memoryCalls(memory),
     ...chatCalls(chats, {
       usable: async () => await account.usable(),
       apps: () => [],
@@ -180,7 +209,7 @@ export async function openImp(
   return {
     harness,
     topics,
-    sources: sources(account, chatSource(chats)),
+    sources: sources(account, memory, chatSource(chats)),
     calls,
     image: async (conversation: string, entry: number, nth: number) =>
       await chats.image(conversation, entry, nth),

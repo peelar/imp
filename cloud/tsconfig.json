@@ -11,6 +11,13 @@
       "../node_modules/@types"
     ]
   },
-  "include": ["src", "test", "alchemy.run.ts", "compatibility.ts"],
+  // The reference memory server's types, which the host's memory declares.
+  "include": [
+    "src",
+    "test",
+    "alchemy.run.ts",
+    "compatibility.ts",
+    "../host/src/memory/server-memory.d.ts"
+  ],
   "exclude": []
 }
