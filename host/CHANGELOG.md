@@ -1,5 +1,15 @@
 # @imp/host
 
+## 0.25.0
+
+### Minor Changes
+
+- a6613a6: An app now knows who made each call: you on its screen, the imp, another assistant over MCP, or its sync. Ask your imp to show who added or changed what.
+
+### Patch Changes
+
+- d283c82: Imp now runs on the newest Pi packages, Exact and agent-browser. The imp retries more of a model provider's passing failures on its own, and the imp's browser handles keyboard shortcuts, iframes and form fields more reliably.
+
 ## 0.24.0
 
 ### Minor Changes
