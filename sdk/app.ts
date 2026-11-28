@@ -32,8 +32,16 @@ export type FetchAnswer = {
   readonly body: string;
 };
 
+/**
+ * Who made a call, so a write can record it: the person on the app's screen (`owner`), the imp through `run_action`,
+ * another assistant over MCP (`assistant`), or the host running the app's `sync`.
+ */
+export type Caller = "owner" | "imp" | "assistant" | "sync";
+
 export type AppContext = {
   readonly id: string;
+  /** Who made this call. Each call gets its own context, so read it in the operation, not at the module's top. */
+  readonly caller: Caller;
   /**
    * Reads from a service the app names in `connections`, such as `app.fetch("https://api.github.com/notifications")`.
    * The host sends it, with the owner's key when the connection names one; the key never reaches the app. Only reads:

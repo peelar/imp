@@ -100,6 +100,7 @@ export function openAssistants(options: AssistantsOptions) {
           name: action,
           args,
           draft: false,
+          caller: "assistant",
         });
 
         return {

@@ -8,7 +8,7 @@
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { type RawData, WebSocket } from "ws";
-import type { Json } from "../../../sdk/app.ts";
+import type { Caller, Json } from "../../../sdk/app.ts";
 import type { AppData } from "./data.ts";
 import { type AppInfo, appTopic, OPERATIONS_TOPIC } from "./folders.ts";
 import { checkManifest, type Loaded } from "./manifest.ts";
@@ -46,6 +46,14 @@ const asError = (cause: unknown) =>
 
 const send = (ws: WebSocket, message: ToAgentd) => {
   ws.send(JSON.stringify(message));
+};
+
+/** A call of an operation of the version in `slot`, by `caller`. */
+type SlotCall = {
+  readonly slot: string;
+  readonly name: string;
+  readonly args: Args;
+  readonly caller: Caller;
 };
 
 export function appMachine(options: AppMachineOptions) {
@@ -156,7 +164,7 @@ export function appMachine(options: AppMachineOptions) {
       return app;
     },
     /** Runs an operation of the version in `slot`. The caller has checked the arguments against its params. */
-    async call(slot: string, name: string, args: Args) {
+    async call({ slot, name, args, caller }: SlotCall) {
       const { ws } = await ready(slot);
 
       const { id, answer } = calls.start(
@@ -164,7 +172,7 @@ export function appMachine(options: AppMachineOptions) {
           `The ${slots.get(slot)?.id ?? slot} app did not answer ${name} within ${CALL_TIMEOUT_MS / 1000} s.`
       );
 
-      send(ws, { t: "call", id, app: slot, name, args });
+      send(ws, { t: "call", id, app: slot, name, args, caller });
 
       return await answer;
     },

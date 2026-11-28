@@ -100,6 +100,7 @@ function appWith(fetch: AppContext["fetch"]): AppContext {
 
   return {
     id: "github",
+    caller: "owner",
     fetch,
     db: {
       all: async <T>(query: string, ...params: (string | number | null)[]) =>

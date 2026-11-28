@@ -519,6 +519,7 @@ function call(message: Extract<ToAgentd, { t: "call" }>) {
     id: message.id,
     name: message.name,
     args: message.args,
+    caller: message.caller,
   });
 }
 

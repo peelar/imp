@@ -30,7 +30,13 @@ import {
   union,
   unknown,
 } from "@earendil-works/pi-schema";
-import type { Connection, Json, Param, SyncEvery } from "../../../sdk/app.ts";
+import type {
+  Caller,
+  Connection,
+  Json,
+  Param,
+  SyncEvery,
+} from "../../../sdk/app.ts";
 
 const json = recursive<Json>("json", (self) =>
   union([nul(), bool(), num(), str(), arr(self), map(self)])
@@ -147,11 +153,18 @@ export type DbResult =
 export type ToAgentd =
   | { t: "load"; app: string; hash: string; code: string }
   | { t: "unload"; app: string }
-  | { t: "call"; id: string; app: string; name: string; args: Args }
+  | {
+      t: "call";
+      id: string;
+      app: string;
+      name: string;
+      args: Args;
+      caller: Caller;
+    }
   | DbResult;
 
 export type ToWorker =
-  | { t: "call"; id: string; name: string; args: Args }
+  | { t: "call"; id: string; name: string; args: Args; caller: Caller }
   | DbResult;
 
 export type FromWorker =

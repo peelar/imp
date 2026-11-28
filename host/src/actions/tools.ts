@@ -194,6 +194,7 @@ export function actionsExtension(options: ActionsOptions) {
             name: action,
             args,
             draft,
+            caller: "imp",
           });
 
           return text(isText(value) ? value : JSON.stringify(value));

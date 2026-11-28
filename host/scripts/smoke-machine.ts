@@ -199,7 +199,14 @@ toAgentd({ t: "load", app: "smoke", hash: "1", code });
 
 lap(`app socket: ${JSON.stringify(await fromAgentd())}`);
 
-toAgentd({ t: "call", id: "1", app: "smoke", name: "ping", args: {} });
+toAgentd({
+  t: "call",
+  id: "1",
+  app: "smoke",
+  name: "ping",
+  args: {},
+  caller: "owner",
+});
 
 lap(`app call: ${JSON.stringify(await fromAgentd())}`);
 
@@ -269,6 +276,7 @@ const proxyPort = Number(
 toAgentd({
   t: "call",
   id: "2",
+  caller: "sync",
   app: "smoke",
   name: "probe",
   args: { port: proxyPort },

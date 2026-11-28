@@ -24,13 +24,15 @@ import {
 } from "./harness.ts";
 
 const server = (extra: string) => `export default {
-  schema: ["CREATE TABLE notes (text TEXT NOT NULL)"],
+  schema: ["CREATE TABLE notes (text TEXT NOT NULL, author TEXT NOT NULL)"],
   operations: {
     count: { kind: "read", description: "How many notes there are.", params: {},
       run: async (_args, app) => (await app.db.get("SELECT count(*) AS n FROM notes")).n },
     add: { kind: "write", description: "Add a note.",
       params: { text: { type: "string", description: "What the note says." }, pinned: { type: "boolean", optional: true } },
-      run: async ({ text }, app) => { await app.db.run("INSERT INTO notes (text) VALUES (?)", text); return { ok: true, error: "" }; } },
+      run: async ({ text }, app) => { await app.db.run("INSERT INTO notes (text, author) VALUES (?, ?)", text, app.caller); return { ok: true, error: "" }; } },
+    authors: { kind: "read", description: "Who added each note.", params: {}, agent: false,
+      run: async (_args, app) => (await app.db.all("SELECT author FROM notes ORDER BY rowid")).map((row) => row.author) },
     wipe: { kind: "write", description: "Delete every note.", params: {}, agent: false,
       run: async (_args, app) => { await app.db.run("DELETE FROM notes"); return { ok: true, error: "" }; } },
     ${extra}
@@ -278,6 +280,10 @@ test("a tool call runs the operation in the saved app, and the owner's open view
   );
 
   assert.equal(await first("notesCount"), 1);
+
+  // The app is told who wrote: the assistant over MCP, then the person on its screen.
+  assert.deepEqual(await call("notesAdd", ["eggs"]), done);
+  assert.deepEqual(await first("notesAuthors"), ["assistant", "owner"]);
 });
 
 test("an app the owner stops sharing is no assistant's, and a page on another site is turned away", async () => {

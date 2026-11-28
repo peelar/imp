@@ -96,7 +96,8 @@ const db = async (request: DbRequest) => {
 // row or null for `get`, the change counts for `run` and `batch`; and a fetch with its answer (src/secrets/app-fetch.ts).
 // The types are the ones sdk/app.ts promises the app.
 /* oxlint-disable typescript/no-unsafe-type-assertion -- a database answer crosses the wire as JSON */
-const app: AppContext = Object.freeze({
+// Every call gets these with its own `caller` (`answer`).
+const shared: Omit<AppContext, "caller"> = Object.freeze({
   id: appId,
   fetch: async (url: string, init: FetchInit = {}) =>
     (await db({
@@ -204,6 +205,7 @@ async function answer(call: Call, runs: ReadonlyMap<string, Run>) {
       throw new Error(`${appId} has no operation named ${call.name}`);
     }
 
+    const app: AppContext = Object.freeze({ ...shared, caller: call.caller });
     const value = await run(call.args, app);
 
     post({ t: "result", id: call.id, ok: true, value: value ?? null });

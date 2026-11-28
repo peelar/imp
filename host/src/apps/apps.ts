@@ -12,7 +12,7 @@
 // and every watched URL it asks, to the app's connections and sends it with `send`, which the owner's secrets provide.
 import path from "node:path";
 import { bool, compile, obj, str } from "@earendil-works/pi-schema";
-import type { FetchAnswer, Json } from "../../../sdk/app.ts";
+import type { Caller, FetchAnswer, Json } from "../../../sdk/app.ts";
 import { checkFetch } from "./connections.ts";
 import { openAppData } from "./data.ts";
 import {
@@ -62,6 +62,8 @@ export type AgentApps = {
     readonly name: string;
     readonly args: Args;
     readonly draft: boolean;
+    /** The imp, or another assistant over MCP. */
+    readonly caller: "imp" | "assistant";
   }) => Promise<Json>;
 };
 
@@ -121,8 +123,8 @@ type Run = {
   readonly args: Args;
   /** The kind the operation must be, when the caller may run only one. */
   readonly kind?: Operation["kind"] | undefined;
-  /** The agent is calling: the operation must be one the app lets it run. */
-  readonly agent?: boolean | undefined;
+  /** Who calls; the imp and other assistants may run only what the app lets the agent run. */
+  readonly caller: Caller;
 };
 
 type Slots = ReadonlyMap<string, AppInfo>;
@@ -172,7 +174,7 @@ export function appGateway(options: GatewayOptions) {
     awake: machine.awake,
     waiting: (id) => needs(id) !== "",
     run: async (id) => {
-      await machine.call(id, SYNC, {});
+      await machine.call({ slot: id, name: SYNC, args: {}, caller: "sync" });
     },
     changed: () => {
       topics.changed(SYNC_TOPIC);
@@ -269,12 +271,12 @@ const agentApps = (machine: AppMachine): AgentApps => ({
   apps: () => saved(machine.slots()),
   operations: async (id) => (await machine.loaded(id)).manifest.operations,
   known: (id) => machine.known(id)?.manifest.operations,
-  run: async ({ app, name, args, draft }) =>
+  run: async ({ app, name, args, draft, caller }) =>
     await run(machine, {
       slot: draft ? draftSlot(app) : app,
       name,
       args,
-      agent: true,
+      caller,
     }),
 });
 
@@ -372,7 +374,7 @@ function route(slots: Slots, source: string) {
 
 /** Runs an operation in a slot with named arguments, checked against its params. */
 async function run(machine: AppMachine, call: Run) {
-  const { slot, name, args, kind, agent } = call;
+  const { slot, name, args, kind, caller } = call;
   const id = machine.slots().get(slot)?.id;
 
   if (!id) {
@@ -391,7 +393,7 @@ async function run(machine: AppMachine, call: Run) {
     );
   }
 
-  if (agent && !entry.operation.agent) {
+  if (caller !== "owner" && !entry.operation.agent) {
     throw new Error(`The ${id} app keeps ${name} from the agent.`);
   }
 
@@ -407,7 +409,7 @@ async function run(machine: AppMachine, call: Run) {
     );
   }
 
-  return await machine.call(slot, name, args);
+  return await machine.call({ slot, name, args, caller });
 }
 
 /**
@@ -436,7 +438,13 @@ async function fromShell(machine: AppMachine, call: ShellCall) {
     params.slice(0, args.length).map((param, i) => [param, args[i] ?? null])
   );
 
-  const value = await run(machine, { slot, name, args: named, kind });
+  const value = await run(machine, {
+    slot,
+    name,
+    args: named,
+    kind,
+    caller: "owner",
+  });
 
   if (kind === "read") {
     return value;

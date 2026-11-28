@@ -74,6 +74,7 @@ export default {
 
 - **Operation names are camelCase.** Each needs a `description`, which is what the imp searches, and `params` (`{}` for none). Param types are `string`, `number`, `integer`, `boolean` and `enum` (with `values`); `optional: true` makes one optional.
 - **`app.db` is SQLite**, kept on the host: `all`, `get`, `run`, and `batch`, which runs statements in one transaction. The host applies the migrations a database has not had yet, before the first call.
+- **`app.caller` says who called**: `owner` (you, on the screen), `imp`, `assistant` (another assistant over MCP) or `sync`. Store it with a write when the app should show who changed what.
 - **A write may refuse** by returning `{ ok: false, error: "why" }`. Anything else counts as done.
 - **Every operation is the imp's too**, unless it says `agent: false`. Use that only for what must stay yours.
 
