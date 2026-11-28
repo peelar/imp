@@ -4,7 +4,7 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "deploy": "(cd ../client && API_BASE_URL= bun exact.mjs web-build --out dist) && alchemy deploy",
+    "deploy": "API_BASE_URL= pnpm --filter @imp/client build && alchemy deploy",
     "destroy": "alchemy destroy",
     "test": "node --test 'test/*.test.ts'"
   },
