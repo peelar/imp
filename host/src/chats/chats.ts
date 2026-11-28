@@ -38,6 +38,7 @@ import {
   titleOf,
 } from "./chat.ts";
 import type { Topics } from "../live/live.ts";
+import { meetingTranscript } from "./origin.ts";
 import { rowThreads } from "./threads.ts";
 
 // What the other parts of the host use of this context's inner files (scripts/boundaries.ts).
@@ -339,6 +340,47 @@ function routineConversations({ options, index, save, conversation }: Shared) {
   };
 }
 
+/**
+ * A meeting the Mac app recorded: its transcript starts a conversation of its own, named by the meeting and listed
+ * under Recent like any chat, which opens, and the imp summarizes it there. Resolves once the imp has taken it.
+ */
+function meetings({ options, index, save, conversation }: Shared) {
+  const { harness, topics, context, agent } = options;
+
+  return {
+    async meeting(
+      meeting: Parameters<typeof meetingTranscript>[0],
+      transcript: string
+    ) {
+      const made = await harness.createConversation(
+        { ownership: { kind: "ownerless" }, agent: agent() },
+        context
+      );
+
+      index.list.push({
+        id: made.id,
+        title: meeting.title,
+        updated: Date.now(),
+      });
+      index.current = made.id;
+      save();
+      const home = await conversation(made.id);
+
+      topics.changed(TOPIC);
+      await home.submit(
+        {
+          type: "input",
+          content: meetingTranscript(meeting, transcript),
+          whenBusy: "followUp",
+        },
+        context
+      );
+
+      return String(made.id);
+    },
+  };
+}
+
 /** The chats that build an app sit beside it. */
 function builtApps(
   { index, save }: Pick<Shared, "index" | "save">,
@@ -603,6 +645,7 @@ export async function openChats(options: ChatsOptions) {
     ...sidebarChats({ options, index, save, conversation }),
     ...routineConversations({ options, index, save, conversation }),
     ...sentImages({ options, index, save, conversation }),
+    ...meetings({ options, index, save, conversation }),
     /** The model or machine changed: every conversation in use runs with it from its next start. */
     configure: conversations.configure,
     close: conversations.close,

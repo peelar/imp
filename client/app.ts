@@ -1,7 +1,7 @@
 // The one data module every app shares. Reads are live: each opens a server-sent event stream from the host, which
 // sends a new answer whenever it changes, whoever changed it. Writes are POSTs. The host routes each name to the
 // shell or to the app that owns it, so the client needs no grant beyond its host.
-import type { Answer, MutationSource, Storage, StreamEvent } from './app.contract.d.ts';
+import type { Answer, MutationSource, NativeModule, Storage, StreamEvent } from './app.contract.d.ts';
 
 // The host's origin. Development, tests and native builds name it. On the web the host serves this client, so a build
 // with API_BASE_URL set empty asks the page's own origin, whatever address `tailscale serve` gives it: Exact hides
@@ -148,15 +148,48 @@ async function chatSend(storage: Storage, args: unknown[]) {
   return call('chatSend', [message, beside, images]);
 }
 
+// Meetings, which only the Mac app records (modules/apple/Meetings.swift): `meeting` is how the one on this Mac stands,
+// asked again whenever the module says it changed; `meetingDo` starts, stops, dismisses or forgets it. Neither leaves
+// this device. Where there is no module (the web) there is no meeting to record.
+const NO_MEETING = {
+  available: false,
+  phase: 'idle',
+  app: '',
+  title: '',
+  error: '',
+  note: '',
+  transcript: '',
+  id: '',
+  startedAt: 0,
+  endedAt: 0,
+};
+
+function meeting(native: NativeModule | null | undefined) {
+  if (!native?.available) return NO_MEETING;
+  native.watch('meetings');
+  try {
+    return { ...NO_MEETING, ...(native.call({ op: 'state' }) as object) };
+  } catch {
+    return NO_MEETING;
+  }
+}
+
+async function meetingDo(native: NativeModule | null | undefined, args: unknown[]) {
+  if (!native?.available) throw new Error('Meetings are recorded in the Mac app.');
+  const [op, value] = args;
+  return { ...NO_MEETING, ...((await native.later({ op, on: value === 'on', title: String(value ?? '') })) as object) };
+}
+
 // Any origin, because the host's address is the person's (their tailnet name, later one they type on a phone). The
 // microphone and speech recognition are the composer's dictation; notifications tell the person what needs them. The
-// files are the images attached to a message.
+// files are the images attached to a message. A meeting also records what the Mac plays, the other side of a call.
 export const grants =
-  `net.fetch https:\nnet.fetch http:\ndevice.microphone purpose.microphone\ndevice.speech-recognition purpose.dictation\ndevice.notifications purpose.notifications\nfs.read ${UPDATE}\nfs.write ${RESTART}\nfs.read app:/tmp\nfs.write app:/tmp\nfs.read doc:/`;
+  `net.fetch https:\nnet.fetch http:\ndevice.microphone purpose.microphone\ndevice.speech-recognition purpose.dictation\ndevice.system-audio-recording purpose.meetings\ndevice.notifications purpose.notifications\nfs.read ${UPDATE}\nfs.write ${RESTART}\nfs.read app:/tmp\nfs.write app:/tmp\nfs.read doc:/`;
 
 // Every write the shell sends to the host. Typed against the compiled plan, so adding or removing a mutation without
 // listing it here fails the build. A restart for an update, and attaching an image, stay on this device.
-const mutations: Record<Exclude<MutationSource, 'updateRestart' | 'chatAttach'>, true> = {
+const mutations: Record<Exclude<MutationSource, 'updateRestart' | 'chatAttach' | 'meetingDo'>, true> = {
+  chatMeeting: true,
   accountSignIn: true,
   accountCancel: true,
   accountUseKey: true,
@@ -226,7 +259,9 @@ async function call(source: MutationSource, args: unknown[]) {
   return response.json();
 }
 
-export const answer: Answer = (source, args, _store, storage) => {
+export const answer: Answer = (source, args, _store, storage, native) => {
+  if (source === 'meeting') return meeting(native);
+  if (source === 'meetingDo') return meetingDo(native, args);
   if (source === 'hostOrigin') return hostOrigin(String(args[0] ?? ''), String(args[1] ?? ''));
   if (source === 'updateReady') return updateReady(storage);
   if (source === 'updateRestart') return updateRestart(storage);

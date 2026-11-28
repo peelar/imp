@@ -8,7 +8,15 @@ import {
   text,
   why,
 } from "../live/live.ts";
-import { arr, compile, lit, obj, oneOf, str } from "@earendil-works/pi-schema";
+import {
+  arr,
+  compile,
+  lit,
+  num,
+  obj,
+  oneOf,
+  str,
+} from "@earendil-works/pi-schema";
 import { TOPIC } from "./chat.ts";
 import type { Chats, ChatsOptions } from "./chats.ts";
 
@@ -30,6 +38,19 @@ const attachedImages = compile(
     }),
     { maxItems: MAX_IMAGES }
   )
+);
+
+/**
+ * A meeting the Mac app transcribed: its title, when it was as the person's clock says it, how long it lasted, and its
+ * transcript, a line a turn. Two hours of talk is about 20,000 words; 400,000 characters leaves room for longer ones.
+ */
+const meetingArgs = compile(
+  obj({
+    title: str({ minLength: 1, maxLength: 200 }),
+    when: str({ maxLength: 100 }),
+    minutes: num({ minimum: 0 }),
+    transcript: str({ minLength: 1, maxLength: 400_000 }),
+  })
 );
 
 /** The open conversation as the shell shows it, and the list of them. */
@@ -75,6 +96,27 @@ export function chatCalls(
         const open = apps().find((app) => app.id === args[1]);
 
         await chats.submit(message, open, images);
+
+        return ok;
+      },
+    ],
+    [
+      // A meeting's transcript from the Mac app, which the imp takes in a conversation of its own, opened.
+      "chatMeeting",
+      async (args) => {
+        const [meeting] = args;
+
+        if (!meetingArgs.check(meeting)) {
+          return refused("That meeting's transcript is not one Imp reads.");
+        }
+
+        if (!(await usable())) {
+          return refused("Sign in first.");
+        }
+
+        const { transcript, ...about } = meeting;
+
+        await chats.meeting(about, transcript);
 
         return ok;
       },

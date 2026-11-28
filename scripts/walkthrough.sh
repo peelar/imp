@@ -13,7 +13,8 @@
 #                                      that release build, so agent-browser does (npm i -g agent-browser)
 #   sh scripts/walkthrough.sh mac      the native Mac app (on macOS, after setup.sh mac), shot whole with its toolbar and
 #                                      safe areas, which no browser shows: onboarding, with ⌘ held the shortcuts it hints
-#                                      at, the places, then the imp changes GitHub's heading, and the preview, Save, Undo's
+#                                      at, the places, a meeting recorded and handed to the imp in a thread of its own
+#                                      (the agent's stand-in records nothing), then the imp changes GitHub's heading, and the preview, Save, Undo's
 #                                      question and Manage. The changed GitHub is no longer the one Imp ships, so the Mac
 #                                      app frames the host's own page for it: the preview and the saved app show the new
 #                                      heading. Last the imp builds a new app (Notes), which this build has no tab for:
@@ -50,10 +51,13 @@ mac() {
 		"screenshot $out/mac-github.png window" \
 		"type app key Meta down" "clock +800" "screenshot $out/mac-github-keys.png window" "type app key Meta up" \
 		"tap home-entry" "clock settle" "screenshot $out/mac-home.png window" \
-		"tap routines-entry" "clock settle" "screenshot $out/mac-routines.png window" \
 		"tap tricks-entry" "clock settle" "screenshot $out/mac-tricks.png window" \
 		"tap directory-entry" "clock settle" "screenshot $out/mac-directory.png window" \
 		"tap tab-settings" "clock settle" "screenshot $out/mac-settings.png window" \
+		"tap meeting-start" "clock settle" "screenshot $out/mac-meeting-recording.png window" \
+		"resize 900x700" "clock settle" "screenshot $out/mac-meeting-recording-small.png window" "resize 1280x800" \
+		"tap meeting-stop" 'clock until state meeting.phase == "idle" within 10000' \
+		"clock until state chat.busy == false within 15000" "clock settle" "screenshot $out/mac-meeting-thread.png window" \
 		"tap chat-new" "type composer What can you do?" "type composer key Enter" \
 		"clock until state chat.busy == false within 10000" "clock settle" "screenshot $out/mac-chat.png window" \
 		"resize 900x700" "clock settle" "screenshot $out/mac-chat-small.png window" \

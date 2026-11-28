@@ -50,9 +50,28 @@ export const saidNothingNew = (reply: string) =>
     .trim()
     .toLowerCase() === "nothing new";
 
+// A meeting the Mac app recorded and transcribed on the person's Mac starts its own conversation with a line saying what
+// it is and what the imp does with it. The transcript shows the meeting's words without the line.
+const MEETING = /^\[Meeting transcript: [^\]\n]*\]\n\n/;
+
+/** The message that hands a meeting's transcript to the imp: its title, when it was and how long it lasted. */
+export const meetingTranscript = (
+  meeting: {
+    readonly title: string;
+    readonly when: string;
+    readonly minutes: number;
+  },
+  transcript: string
+) =>
+  `[Meeting transcript: ${plain(meeting.title)}, ${plain(meeting.when)}, ${String(meeting.minutes)} min. The person's Mac recorded and transcribed it on the device; "You" is the person, "Them" everyone else on the call. Summarize it in a few lines, then list what was decided and what each side promised to do, with who and by when where it was said. Offer to act on the person's promises, and ask before doing anything another person would see.]\n\n${transcript}`;
+
 /** Whether the person's side of a message is a routine's run, which they did not write. */
 export const isRoutineRun = (text: string) => ROUTINE.test(text);
 
 /** What the person reads of a message: without the lines the host added to it. */
 export const personText = (text: string) =>
-  text.replace(CONTEXT, "").replace(ROW, "").replace(ROUTINE, "");
+  text
+    .replace(CONTEXT, "")
+    .replace(ROW, "")
+    .replace(ROUTINE, "")
+    .replace(MEETING, "");

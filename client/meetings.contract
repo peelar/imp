@@ -1,0 +1,99 @@
+// Meetings, which the Mac app records and transcribes on the Mac (modules/apple/Meetings.swift): the bar across the top
+// of the page while a call is noticed, recorded or transcribed, and the sidebar's Record a meeting. The transcript goes
+// to the host once it is written, which gives it to the imp in a conversation of its own (app.contract, `handMeeting`).
+
+use Label, Body, Small, pulse from "./look.contract"
+use Button from "./controls.contract"
+
+// How the meeting on this Mac stands (app.ts, `meeting`). `phase` is "idle", "offered" (a call is on and the person
+// has not answered), "recording", "transcribing", "done" (a transcript waits to be handed over) or "failed". `app` is
+// the call's app, `note` what the person should know while it records (only their side is recorded, the call app
+// left), and `startedAt` and `endedAt` epoch milliseconds.
+shape Meeting
+  available: bool
+  phase: string
+  app: string
+  title: string
+  error: string
+  note: string
+  transcript: string
+  id: string
+  startedAt: number
+  endedAt: number
+
+// Whether the bar shows: a call to answer, a recording, a transcription, or one that failed.
+fn meetingShown(m: Meeting): bool = m.available and ["offered", "recording", "transcribing", "failed"].includes(m.phase)
+
+fn meetingHeadline(m: Meeting): string =
+  (m.phase == "offered" ? `${m.app} call. Transcribe it?`
+    : m.phase == "recording" ? `Recording ${m.title}`
+    : m.phase == "transcribing" ? `Transcribing ${m.title}`
+    : "The meeting couldn't be transcribed")
+
+fn meetingLine(m: Meeting): string =
+  (m.phase == "offered" ? "Imp records both sides on this Mac, transcribes them here and hands your imp the transcript. Tell the others you're recording."
+    : m.phase == "recording" ? (m.note != "" ? m.note : "On this Mac. Tell the others you're recording.")
+    : m.phase == "transcribing" ? "On this Mac. Your imp gets the transcript in a thread of its own."
+    : m.error)
+
+// The bar across the top of the page: what is going on, in one line, and what the person can do about it.
+component MeetingBar
+  props
+    meeting: Meeting
+    still: bool
+    record: action
+    dismiss: action
+    stop: action
+  view
+    row height="measure.bar" box-sizing="border-box" align-items="center" gap="space.ms" padding="0 space.md"
+      border-bottom="1px solid line.subtle" background-color=(meeting.phase == "failed" ? "danger.soft" : "surface.soft")
+      role="status" testId="meeting-bar"
+      row width=8 height=8 min-width=8 aria-hidden=true
+        background-color=(meeting.phase == "recording" ? "ink.danger" : meeting.phase == "failed" ? "ink.danger" : "AccentColor")
+        animation=(still or meeting.phase == "offered" or meeting.phase == "failed" ? "none" : "pulse 1.2s ease-in-out infinite")
+      column flex=1 min-width=0 gap="space.xxs"
+        text meetingHeadline(meeting) class=Label color="ink.strong" white-space="nowrap" overflow="hidden"
+          text-overflow="ellipsis" testId="meeting-headline"
+        text meetingLine(meeting) class=Small color="ink.muted" white-space="nowrap" overflow="hidden"
+          text-overflow="ellipsis" testId="meeting-line"
+      if meeting.phase == "offered"
+        Button(press=dismiss, variant="quiet", disabled=false, testId="meeting-dismiss")
+          text "Not now"
+        Button(press=record, variant="primary", disabled=false, testId="meeting-record")
+          text "Transcribe"
+      else if meeting.phase == "recording"
+        Button(press=stop, variant="danger", disabled=false, testId="meeting-stop")
+          text "Stop and transcribe"
+      else if meeting.phase == "failed"
+        Button(press=dismiss, variant="quiet", disabled=false, testId="meeting-dismiss")
+          text "Dismiss"
+
+// The sidebar's way to record a meeting no call app announced (an in-person one, a call in an app Imp doesn't know).
+component MeetingEntry
+  props
+    prefix: string
+    press: action
+  view
+    button press=press testId=`${prefix}meeting-start` appearance="none" display="flex"
+      cursor="pointer"
+      align-items="center" gap="space.sm" padding="space.sm space.sm" border="none" text-align="start" color="ink.strong"
+      border-left="2px solid transparent" background-color="transparent"
+      :hover
+        background-color="line.subtle"
+      image "symbol:icon.microphone" width=15 height=15 aria-hidden=true
+      text "Record a meeting" class=Body flex=1
+
+// A meeting as the host takes it (`chatMeeting`): its title, when it began on the person's clock, how many minutes it
+// lasted, and its transcript.
+shape MeetingHandOver
+  title: string
+  when: string
+  minutes: number
+  transcript: string
+
+fn twoDigits(n: number): string = n < 10 ? `0${n}` : `${n}`
+
+fn meetingHandOver(m: Meeting, offset: number): MeetingHandOver =
+  MeetingHandOver(title=m.title,
+    when=`${formatDate(m.startedAt, offset, "medium")}, ${twoDigits(floor(((m.startedAt + offset * 60000) % 86400000) / 3600000))}:${twoDigits(floor(((m.startedAt + offset * 60000) % 3600000) / 60000))}`,
+    minutes=max(1, round((m.endedAt - m.startedAt) / 60000)), transcript=m.transcript)

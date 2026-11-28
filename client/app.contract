@@ -34,6 +34,7 @@ use withSpoken, Transcript, Composer from "./chat.contract"
 use KeyBadge, Initialled, Confirm, SettingsPage, RestartButton from "./parts.contract"
 use HomeApps, Suggestions, computerMark from "./home.contract"
 use RoutineBar from "./routines.contract"
+use Meeting, MeetingBar, MeetingEntry, MeetingHandOver, meetingShown, meetingHandOver from "./meetings.contract"
 use TrickList from "./tricks.contract"
 use ComputerSettings, ComputerScreen, ComputerWizard, ScreenPreview from "./computer.contract"
 use AppPage, AppBar, AppTab, FirstAppWizard from "./apps.contract"
@@ -223,6 +224,8 @@ component App
   resource apps = apps() when signedIn and not page.frozen as shape AppTile[] else empty()
   resource build = build() when signedIn and not page.frozen as shape Build else empty()
   resource update = updateReady() as shape Update else empty()
+  // The meeting on this Mac (Meetings.swift): a noticed call, a recording, a transcription, a transcript to hand over.
+  resource meeting = meeting() as shape Meeting else empty()
   // Restart asks the updater to put the ready release in place and open it, then quits.
   mutation restarting as shape Reply then quitForUpdate
   mutation signInStarted as shape Reply
@@ -271,6 +274,8 @@ component App
   mutation unheard as shape SpeechRecognitionInfo
   mutation micOpened as shape MediaStream then micReady
   mutation micClosed as shape MediaStreamTrack
+  mutation meetingChanged as shape Meeting queue
+  mutation meetingHanded as shape Reply then afterMeetingHanded
   derive still = media.prefersReducedMotion
   // Wide enough for the three columns: the sidebar (the imp's pages, the apps and the conversations), the page, and
   // the chat beside every page but the chat's own, which takes that room itself. Narrower windows have a tab bar and
@@ -427,6 +432,11 @@ component App
     change(announceNotices)
   task badge when signedIn and alerts.badge and not embedded key=waiting
     change(showWaiting)
+  // The Mac app notices calls while Imp is set up, and hands each transcript to the host once it is written.
+  task noticeCalls when signedIn and meeting.available key=true
+    change(watchCalls)
+  task handOver when signedIn and meeting.phase == "done" and meeting.transcript != "" key=meeting.id
+    change(handMeeting)
   task leaveOffTab when offTab
     after(1, toChat)
   // Opening Imp asks the host for the chat it opens on beside the account stream, not after it. A host that refuses still lets
@@ -726,6 +736,23 @@ component App
       setAppBadge(contents=waiting)
     else
       clearAppBadge()
+  action watchCalls
+    send meetingChanged = meetingDo("watch", "on")
+  action recordMeeting
+    send meetingChanged = meetingDo("start", "")
+  action stopMeeting
+    send meetingChanged = meetingDo("stop", "")
+  // Not now for a call it offered; Dismiss for one that failed, whose audio stays on the Mac.
+  action dismissMeeting
+    send meetingChanged = meetingDo(meeting.phase == "failed" ? "forget" : "dismiss", "")
+  // The transcript goes to the host, which opens it in a conversation of its own; once there, the Mac lets it go.
+  action handMeeting
+    send meetingHanded = chatMeeting(meetingHandOver(meeting, time.utcOffset))
+  action afterMeetingHanded
+    if match meetingHanded { case some(r) => r.ok, case none => false }
+      send meetingChanged = meetingDo("forget", "")
+      drawer = false
+      nav = select(nav, "chat")
   action allowNotifications
     send alertsAsked = requestNotificationPermission()
   action runRoutine(id: string)
@@ -953,7 +980,12 @@ component App
         // The routes. On a wide window they sit between the sidebar and, beside every page but the chat's, the chat.
         // They, the sidebar and the chat start below the window's top inset: on the Mac the page covers the title bar,
         // and the window's toolbar there would hide each column's bar.
-        column position="absolute" left=(wide ? "measure.sidebar" : "0px") bottom="0px" top="env(safe-area-inset-top)" right=(docked ? "measure.chat" : "0px")
+        // A meeting's bar sits across the top of the page while a call is noticed, recorded or transcribed.
+        if meetingShown(meeting)
+          column position="absolute" left=(wide ? "measure.sidebar" : "0px") top="env(safe-area-inset-top)" right=(docked ? "measure.chat" : "0px")
+            MeetingBar(meeting=meeting, still=still, record=recordMeeting, dismiss=dismissMeeting, stop=stopMeeting)
+        column position="absolute" left=(wide ? "measure.sidebar" : "0px") bottom="0px"
+          top=(meetingShown(meeting) ? "calc(env(safe-area-inset-top) + 3.5rem)" : "env(safe-area-inset-top)") right=(docked ? "measure.chat" : "0px")
           for t in nav.tabs key=t.name
             column role="tabpanel" id=`panel-${t.name}` position="absolute" inset=0
               for e in t.stack key=e.id
@@ -1182,6 +1214,8 @@ component App
             // no open state.
             column box-sizing="border-box" justify-content="center" gap="space.xs" padding="space.sm space.sm"
               border-top="1px solid line.subtle"
+              if meeting.available and not meetingShown(meeting)
+                MeetingEntry(prefix="", press=recordMeeting)
               if update.version != ""
                 RestartButton(version=update.version, busy=pending(restarting), press=restartToUpdate,
                   testId="update-restart")
@@ -1266,7 +1300,11 @@ component App
                 archived=chat.archived, archivedOpen=archivedOpen, toggleArchived=toggleArchived, restore=restoreChat,
                 openRoutine=showRoutine, openTricks=openTricks, openDirectory=openDirectory, toggleOlder=toggleOlder,
                 keyboard=keyboard, directory=directoryOn, still=still)
-              // A narrow window's drawer has the sidebar's foot too: the ready release (Settings is in the tab bar).
+              // A narrow window's drawer has the sidebar's foot too: Record a meeting and the ready release (Settings is
+              // in the tab bar).
+              if meeting.available and not meetingShown(meeting)
+                column padding="space.sm space.sm" border-top="1px solid line.subtle"
+                  MeetingEntry(prefix="drawer-", press=recordMeeting)
               if update.version != ""
                 column padding="space.sm space.sm" border-top="1px solid line.subtle"
                   RestartButton(version=update.version, busy=pending(restarting), press=restartToUpdate,
