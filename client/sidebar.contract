@@ -1,8 +1,11 @@
-// The sidebar, tinted beside the page: New chat, its places (Home, Routines, Tricks, App directory), the apps on a wide
+// The sidebar, tinted beside the page: New chat, its places (Home, Tricks, App directory), the threads, the apps on a wide
 // window, and the conversations. The open place is the page's paper with an ink bar down its left.
 
 use Label, pulse, Key, Body, Mono from "./look.contract"
-use ChatSummary, Routine from "./host.contract"
+use AppTile, ChatSummary, RowThread, Routine from "./host.contract"
+
+// What an app is called, by its id; the id itself for an app that is gone.
+fn appName(id: string, apps: AppTile[]): string = match first(apps.filter(a => a.id == id)) { case some(a) => a.name, case none => id }
 
 // A place in the sidebar the chat tab opens: its symbol, its name, a mark in `mark`'s colour ("" for none) and how
 // many it holds, when any.
@@ -75,12 +78,48 @@ component ChatEntry
             color="ink.strong"
           image (verb == "Archive" ? "symbol:icon.archive" : "symbol:icon.restore") width=14 height=14 aria-hidden=true
 
-// The left sidebar: a new chat, the imp's pages (home, routines, tricks, the app directory), then the
+// One thread in the sidebar: what it is about, a label after it (the app a row is of, or when a repeated task runs),
+// and how it stands, a pulsing cobalt mark while the imp works in it and an ink one when its work is ready for the
+// person. `kind` names its test ids: "thread" for a row's thread, "repeat" for work the imp repeats on a schedule.
+component ThreadEntry
+  props
+    prefix: string
+    kind: string
+    index: number
+    id: string
+    title: string
+    label: string
+    working: bool
+    ready: bool
+    still: bool
+    selected: bool
+    show: action
+  view
+    button press=show(id) aria-pressed=selected testId=`${prefix}${kind}-${index}` appearance="none" display="flex"
+      cursor="pointer"
+      align-items="center" gap="space.sm" padding="space.sm space.sm" border="none" text-align="start" min-width=0
+      border-left=(selected ? "2px solid ink.strong" : "2px solid transparent")
+      background-color=(selected ? "surface.page" : "transparent") color=(selected ? "ink.strong" : "ink.muted")
+      :hover
+        color="ink.strong"
+      text title class=Body min-width=0 white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+      text label class=Label flex=1 white-space="nowrap" overflow="hidden" text-overflow="ellipsis" min-width=0
+      if working
+        row width=6 height=6 min-width=6 background-color="AccentColor" aria-label="Imp at work"
+          testId=`${prefix}${kind}-working-${index}` animation=(still ? "none" : "pulse 1.2s ease-in-out infinite")
+      if ready
+        row width=6 height=6 min-width=6 background-color="ink.strong" aria-label="Ready for you"
+          testId=`${prefix}${kind}-ready-${index}`
+
+// The left sidebar: a new chat, the imp's pages (home, tricks, the app directory), the threads, then the
 // three latest conversations and, folded under them, the rest, and pinned at its foot the archived ones, folded too.
 component Sidebar
   props
     prefix: string
     conversations: ChatSummary[]
+    // The rows' threads, and the apps they are rows of.
+    threads: RowThread[]
+    apps: AppTile[]
     current: string
     // The open tab, and whether it is the home page.
     tab: string
@@ -99,7 +138,8 @@ component Sidebar
     restore: action
     // A touch screen, where Archive cannot wait to be pointed at.
     touch: bool
-    openRoutines: action
+    // Opens the thread of something the imp repeats on a schedule.
+    openRoutine: action
     openTricks: action
     openDirectory: action
     toggleOlder: action
@@ -110,8 +150,8 @@ component Sidebar
     still: bool
   // The apps, on a wide window (app.contract's tablist), between the places and the conversations.
   slot
-  // A routine at work shows cobalt on the Routines entry, else one with a run the person has not read shows ink.
-  derive routineMark = routines.filter(r => r.running).length > 0 ? "AccentColor" : routines.filter(r => r.unread).length > 0 ? "ink.strong" : ""
+  // How many threads the imp is at work in, rows' and repeated ones alike.
+  derive working = threads.filter(t => t.state == "working").length + routines.filter(r => r.running).length
   view
     column flex=1 min-height=0 testId=`${prefix}sidebar`
       column gap="space.xxs" padding="space.ms space.sm space.sm"
@@ -129,8 +169,6 @@ component Sidebar
             text "⌘N" class=Key testId=`${prefix}chat-new-keys` aria-hidden=true
         PlaceEntry(id=`${prefix}home`, label="Home", symbol="symbol:icon.home", count=0, mark="", selected=atHome,
           press=home)
-        PlaceEntry(id=`${prefix}routines`, label="Routines", symbol="symbol:icon.repeat", count=routines.length,
-          mark=routineMark, selected=(tab == "routines"), press=openRoutines)
         PlaceEntry(id=`${prefix}tricks`, label="Tricks", symbol="symbol:icon.sparkles", count=tricks, mark="",
           selected=(tab == "tricks"), press=openTricks)
         if directory
@@ -138,6 +176,19 @@ component Sidebar
             selected=(tab == "directory"), press=openDirectory)
       children
       scroll flex=1 min-height=0
+        // The rows' threads come first: each is an imp looking after one thing, which may be ready for the person.
+        // So does what the imp repeats on a schedule, each a thread of its own that every run continues.
+        if threads.length + routines.length > 0
+          column gap="space.xxs" padding="space.sm space.sm 0" testId=`${prefix}threads`
+            text (working > 0 ? `Threads (${working} working)` : "Threads") class=Label padding="0 space.ms space.xs"
+            for r, i in routines key=r.id
+              ThreadEntry(prefix=prefix, kind="repeat", index=i, id=r.id, title=r.name, label=(r.paused ? "Paused" : r.when),
+                working=r.running, ready=(r.unread and not r.running), still=still, selected=(tab == "chat" and r.id == current),
+                show=openRoutine)
+            for t, i in threads key=t.id
+              ThreadEntry(prefix=prefix, kind="thread", index=i, id=t.id, title=t.title, label=appName(t.app, apps),
+                working=(t.state == "working"), ready=(t.state == "ready"), still=still,
+                selected=(tab == "chat" and t.id == current), show=show)
         if conversations.length > 0
           column gap="space.xxs" padding="space.sm space.sm space.md"
             text "Recent" class=Label padding="0 space.ms space.xs"

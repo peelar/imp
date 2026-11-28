@@ -20,7 +20,7 @@ an app that stays: a screen you keep using, which the imp can also operate for y
 - **Apps it builds for you.** New apps open as a preview on a copy of their data, with Save, Discard and Undo. Every
   version of their code is kept, and can be backed up to a private GitHub repository.
 - **Memory.** It remembers what it learns about you and about itself, and Settings lets you forget any of it.
-- **Routines.** Ask for something on a schedule, and it runs in a conversation of its own.
+- **Threads.** Ask for something on a schedule, or for the same work on many rows of an app, and each runs in a thread of its own in the sidebar.
 - **Secrets it never holds.** API keys and website logins live in a vault on the host, and are added to the imp's
   requests on their way out, so neither the imp nor its computer ever sees them.
 - **Yours to host.** Your ChatGPT plan (or any OpenAI-compatible API key) is the model, your data stays on your machine, and Tailscale decides who gets

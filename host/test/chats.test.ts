@@ -520,6 +520,86 @@ test("an image needs no words, and names its chat; images the model cannot take 
   );
 });
 
+test("work handed to rows runs in each row's own thread, which stays out of Recent and is ready until opened", async () => {
+  // Installed by the test before; installing again only refuses.
+  await call("appsInstall", ["todos"]);
+  assert.deepEqual(await call("chatNew", []), done);
+
+  const asked =
+    "Check these, hand to rows: todos | 1=Pay rent, 2=Book dentist | reply: Checked.";
+
+  assert.deepEqual(await call("chatSend", [asked, ""]), done);
+
+  const handed = await until(
+    "chat",
+    (answer) => {
+      const threads = isRow(answer) ? rows(answer.threads) : [];
+
+      return threads.length === 2 && threads.every((t) => t.state === "ready")
+        ? { answer, threads }
+        : undefined;
+    },
+    30_000
+  );
+
+  assert.deepEqual(
+    handed.threads
+      .map(({ app, row, title }) => [app, row, title])
+      .toSorted((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
+    [
+      ["todos", "1", "Pay rent"],
+      ["todos", "2", "Book dentist"],
+    ]
+  );
+  assert.ok(isRow(handed.answer));
+  assert.deepEqual(
+    rows(handed.answer.conversations)
+      .map((c) => c.title)
+      .filter((title) => title === "Pay rent" || title === "Book dentist"),
+    []
+  );
+
+  // Opening a thread shows the instruction as handed, without the line the host adds, and clears its ready mark.
+  const rent = handed.threads.find((t) => t.title === "Pay rent");
+
+  assert.deepEqual(await call("chatShow", [rent?.id ?? ""]), done);
+
+  const opened = await until("chat", (answer) =>
+    isRow(answer) && answer.current === rent?.id && answer.busy === false
+      ? answer
+      : undefined
+  );
+
+  assert.deepEqual(
+    rows(opened.messages).map(({ role, text }) => [role, text]),
+    [
+      ["user", "reply: Checked."],
+      ["assistant", "Checked."],
+    ]
+  );
+  assert.deepEqual(
+    rows(opened.threads)
+      .map(({ title, state }) => [title, state])
+      .toSorted((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
+    [
+      ["Book dentist", "ready"],
+      ["Pay rent", "idle"],
+    ]
+  );
+
+  // The chat beside Todos is a chat about the app, not one of its rows' threads.
+  assert.deepEqual(await call("chatBeside", ["todos"]), done);
+
+  const beside = await until("chat", (answer) =>
+    isRow(answer) && answer.current !== rent?.id ? answer : undefined
+  );
+
+  assert.ok(
+    !rows(beside.threads).some((t) => t.id === beside.current),
+    "the chat beside Todos is a row's thread"
+  );
+});
+
 test("a host started again keeps the conversations, and one from before there were several adopts its only one", async () => {
   const kept = await until(
     "chat",

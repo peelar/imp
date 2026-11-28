@@ -16,7 +16,7 @@ const text = (value: string) => ({
 const why = (cause: unknown) =>
   cause instanceof Error ? cause.message : String(cause);
 
-const ABOUT = `A routine is an instruction you carry out on a schedule while the person is away, in a conversation of its own that they can open and reply in. When the person asks for something to happen regularly or at a time ("every morning", "each Friday", "keep an eye on"), save it with save_routine: give the schedule as cron on the clock of their time zone, and write the instruction so it stands on its own, since each run reads only it and that routine's conversation. Prefer tricks and app actions in the instruction, which run fast. Routines run at most every 15 minutes. Say in a sentence what you saved and when it first runs.`;
+const ABOUT = `A routine is an instruction you carry out on a schedule while the person is away, in a conversation of its own that they can open and reply in. When the person asks for something to happen regularly or at a time ("every morning", "each Friday", "keep an eye on"), save it with save_routine: give the schedule as cron on the clock of their time zone, and write the instruction so it stands on its own, since each run reads only it and that routine's conversation. Prefer tricks and app actions in the instruction, which run fast. Routines run at most every 15 minutes. The person never sees the word routine: to them it is a thread of yours under Threads in the sidebar, which every run continues. So confirm it in plain words, as a person would, such as "I'll check your pull requests every weekday at 8 and tell you what needs you", and never say "routine" or "saved".`;
 
 function prompt(routines: Routines) {
   const listed = routines.list();
@@ -80,7 +80,7 @@ export function routinesExtension(routines: Routines) {
             });
 
             return text(
-              `Saved. It first runs ${saved.next} (${saved.zone}). The person sees it under Routines in the sidebar.`
+              `Saved. It first runs ${saved.next} (${saved.zone}). The person sees it as a thread under Threads in the sidebar, by its name.`
             );
           } catch (error) {
             return text(`Not saved: ${why(error)}`);

@@ -83,6 +83,14 @@ The host keeps the last three web builds in `DATA_DIR/builds/`, and `builds/curr
 
 On a wide window an app's page has the chat beside it, and the imp is told which app you have open when you write there. Each app keeps its own chat: opening an app shows the latest chat you started beside it, or a new chat until you write in one, whichever chat was open before. A chat you pick in the sidebar opens on the chat page. A chat started on the chat page in which the imp previews a new app sits beside that app from then on, so the app opens on the chat that built it. The host remembers which app each chat sits beside in `DATA_DIR/conversations.json` (`host/src/chats/chats.ts`), so a reload, or opening Imp on an app's page, shows the same chat. On any other page Imp opens on a new chat.
 
+## A thread for each row
+
+A row of an app, such as one pull request in GitHub or one account in an app you had built, can have a thread of its own: a standing conversation where the imp looks after that row alone. Ask for the same work on several rows ("check each PR waiting for me"), and the imp reads the rows, then hands the work to them with its `hand_to_rows` tool. Every row's thread does it at the same time, in a conversation of its own, so no row waits behind another (`host/src/chats/threads.ts`).
+
+The sidebar lists the threads under **Threads**, above Recent, each by its row's name and its app, with a pulsing cobalt mark while the imp works in it and an ink one once the work is ready and you have not opened it. Opening a thread clears its mark. What you write in a thread reaches the imp with the row it is about, and the imp's next work on that row continues the same thread, so it keeps what it found last time. Row threads stay out of Recent and out of the chat beside their app. The host keeps which row each thread belongs to in `DATA_DIR/conversations.json`.
+
+A routine still waits while any thread works, since the imp has one computer and one browser.
+
 ## Install and uninstall
 
 No app runs until it is installed. A new host has none until the onboarding installs GitHub.

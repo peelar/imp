@@ -131,7 +131,7 @@ test "managing an app: its bar, Manage, and the app directory"
   screenshot ".exact/walkthrough/apps-2-manage-phone.png"
   resize 1280x800
 
-test "the places: home, a chat, routines, tricks and the computer"
+test "the places: home, a chat, its threads, tricks and the computer"
   size 1280x800
   request POST "/api/call/accountSignIn" []
   request POST "/api/call/appsInstall" ["github"]
@@ -155,15 +155,25 @@ test "the places: home, a chat, routines, tricks and the computer"
   resize 390x844
   screenshot ".exact/walkthrough/places-2-chat-phone.png"
   resize 1280x800
-  tap "routines-entry"
-  expect tree has "routines"
+  // Something to repeat on a schedule, and work handed to two rows of GitHub, are threads in the sidebar.
+  type "composer" "Please save routine: Morning pull requests | 0 8 * * 1-5 | Check my pull requests"
+  type "composer" key "Enter"
+  clock until state routines.length == 1 within 10000
+  clock until state chat.busy == false within 10000
+  type "composer" "Check both, hand to rows: github | 41=Fix the login redirect, 52=Review the pricing page | reply: Nothing blocks it."
+  type "composer" key "Enter"
+  clock until state chat.threads.0.state == "ready" within 20000
+  clock until state chat.threads.1.state == "ready" within 20000
+  expect tree has "threads"
   clock settle
-  screenshot ".exact/walkthrough/places-3-routines-wide.png"
+  screenshot ".exact/walkthrough/places-2-threads-wide.png"
   resize 900x700
-  screenshot ".exact/walkthrough/places-3-routines-mac.png"
-  resize 390x844
-  screenshot ".exact/walkthrough/places-3-routines-phone.png"
+  screenshot ".exact/walkthrough/places-2-threads-mac.png"
   resize 1280x800
+  tap "thread-0"
+  clock until state chat.busy == false within 10000
+  clock settle
+  screenshot ".exact/walkthrough/places-2-thread-open-wide.png"
   tap "tricks-entry"
   expect tree has "tricks"
   clock settle

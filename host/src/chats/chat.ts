@@ -167,18 +167,13 @@ const KNOWN = new Map<string, readonly [string, string, string, string]>([
   ["sign_in", ["Signed in", "Couldn't sign in", "symbol:icon.lock", "secret"]],
   [
     "save_routine",
-    [
-      "Saved a routine",
-      "Couldn't save a routine",
-      "symbol:icon.repeat",
-      "name",
-    ],
+    ["Will repeat", "Couldn't set it to repeat", "symbol:icon.repeat", "name"],
   ],
   [
     "delete_routine",
     [
-      "Deleted a routine",
-      "Couldn't delete a routine",
+      "Stopped repeating",
+      "Couldn't stop repeating",
       "symbol:icon.repeat",
       "name",
     ],

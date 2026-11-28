@@ -5,7 +5,8 @@
 // user asks to add "todo: <title>", the model runs the todos app's add action, then says "Done."; "remember: <fact>",
 // "app code: <id>", "preview app: <id>", "ask for a key: <service>", "ask for an api key: <hosts> | <header> | <prefix>",
 // "ask for a login: <site>", "sign in: <login>", "run: <command>" (with " | then run: <command>" for each step after
-// it) and "save routine: <name> | <cron> | <instruction>" make it call the memory's, the studio's, the secrets', the
+// it) and "save routine: <name> | <cron> | <instruction>" and
+// "hand to rows: <app> | <row>=<title>, … | <instruction>" make it call the memory's, the studio's, the secrets', the
 // shell's and the routines' tools the same way, and "reply: <words>" makes it answer those words. Its
 // The model is "faux-1", with "faux-2" to fall back on: "refuse: <model>" (or "all") makes that model refuse as
 // ChatGPT refuses one the account's plan does not cover, and "which model?" answers the one that took it. Its
@@ -97,6 +98,23 @@ const TOOL_CALLS = [
       fauxToolCall("bash", {
         command: commands.split(" | then run: ")[0] ?? "",
       }),
+  },
+  {
+    // "hand to rows: <app> | <row>=<title>, <row>=<title> | <instruction>": the same work in each row's thread.
+    pattern: /hand to rows: ([^"\\]+)/,
+    call: (asked: string) => {
+      const [app = "", rows = "", instruction = ""] = asked.split(" | ");
+
+      return fauxToolCall("hand_to_rows", {
+        app,
+        rows: rows.split(", ").map((pair) => {
+          const [row = "", title = ""] = pair.split("=");
+
+          return { row, title };
+        }),
+        instruction,
+      });
+    },
   },
   {
     pattern: /todo: ([^"\\]+)/,

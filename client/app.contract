@@ -5,7 +5,7 @@
 // black ink, engraved art, square corners, mono labels and one cobalt action.
 //
 // This file is the root: the routes, every resource, mutation and action, and the page around the screens. The screens
-// are in files named as the app names them: chat, sidebar, routines, tricks, app-directory, apps (an installed app's
+// are in files named as the app names them: chat, sidebar, routines (the bar of a repeated task's thread), tricks, app-directory, apps (an installed app's
 // tab and page), computer, and settings/<section>. host.contract holds the shapes of what the host answers, and look,
 // parts and onboarding what the screens share. Contract refuses a file that uses one that uses it, so none of them
 // uses this one. An Exact module a screen uses is named here too: scripts/link-exact.sh and the host's build
@@ -33,7 +33,7 @@ use repoPath, AppDirectory, directory from "./app-directory.contract"
 use withSpoken, Transcript, Composer from "./chat.contract"
 use KeyBadge, Initialled, Confirm, SettingsPage, RestartButton from "./parts.contract"
 use HomeApps, Suggestions, computerMark from "./home.contract"
-use RoutineList, RoutineBar from "./routines.contract"
+use RoutineBar from "./routines.contract"
 use TrickList from "./tricks.contract"
 use ComputerSettings, ComputerScreen, ComputerWizard, ScreenPreview from "./computer.contract"
 use AppPage, AppBar, AppTab, FirstAppWizard from "./apps.contract"
@@ -61,7 +61,6 @@ routes nav
   tab hosted "/hosted"
     hostedApp "/hosted/:app"
   // The imp's own pages, which the sidebar opens.
-  tab routines "/routines"
   tab tricks "/tricks"
   tab directory "/directory"
   tab settings "/settings"
@@ -98,7 +97,7 @@ fn capitalized(s: string): string = s == "" ? "" : `${s.slice(0, 1).toUpperCase(
 fn hourOf(ms: number, offset: number): number = floor(((ms + offset * 60000) % 86400000) / 3600000)
 fn greeting(hour: number): string = hour < 5 ? "Good evening" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"
 fn tabLabel(name: string, apps: AppTile[]): string =
-  (name == "chat" ? "Chat" : name == "settings" ? "Settings" : name == "computer" ? "Computer" : name == "routines" ? "Routines"
+  (name == "chat" ? "Chat" : name == "settings" ? "Settings" : name == "computer" ? "Computer"
     : name == "tricks" ? "Tricks" : name == "directory" ? "App directory" : match first(apps.filter(a => a.id == name)) { case some(a) => a.name, case none => capitalized(name) })
 fn tabSymbol(name: string, apps: AppTile[]): string =
   name == "chat" ? "symbol:icon.messages" : name == "settings" ? "symbol:icon.settings" : name == "computer" ? "symbol:icon.computer" : match first(apps.filter(a => a.id == name)) { case some(a) => a.symbol, case none => "symbol:icon.layers" }
@@ -302,7 +301,7 @@ component App
   derive barTabs = wide ? appTabs : ["chat"].concat(appTabs).concat(["settings"])
   // A tab nothing shows, such as an app a flag keeps off, opened by its address: the host has nothing for it.
   derive offTab = signedIn and current(apps) and not (appTabs.includes(nav.tab) or hostedApps.includes(tabApp)
-    or ["chat", "settings", "routines", "tricks"].includes(nav.tab) or (nav.tab == "directory" and directoryOn))
+    or ["chat", "settings", "tricks"].includes(nav.tab) or (nav.tab == "directory" and directoryOn))
   // What the chat beside the page is about: the open app or the computer, "" for the imp's own pages.
   derive sideSubject = nav.tab == "computer" ? "the computer" : match first(apps.filter(a => a.id == tabApp)) { case some(a) => a.name, case none => "" }
   // The home page: the chat with nothing said yet.
@@ -726,12 +725,6 @@ component App
     showModal("confirm-routine-delete")
   action deleteRoutine
     send routineDeleted = routinesDelete(chat.current)
-  action openRoutines
-    drawer = false
-    nav = select(nav, "routines")
-  // A routine asked for from the Routines page: the message starts with a schedule, and the person adds the rest.
-  action askRoutine
-    into("Every weekday at 8, ")
   action openTricks
     drawer = false
     nav = select(nav, "tricks")
@@ -953,7 +946,7 @@ component App
           for t in nav.tabs key=t.name
             column role="tabpanel" id=`panel-${t.name}` position="absolute" inset=0
               for e in t.stack key=e.id
-                column navigationKey=`${e.id}` navigationScroll=(e.name == "chat" ? "transcript" : e.name == "settings" ? "settings-list" : ["routines", "tricks", "directory"].includes(e.name) ? `${e.name}-list` : `${e.name}-screen`)
+                column navigationKey=`${e.id}` navigationScroll=(e.name == "chat" ? "transcript" : e.name == "settings" ? "settings-list" : ["tricks", "directory"].includes(e.name) ? `${e.name}-list` : `${e.name}-screen`)
                   position="absolute" inset=0 display="flex" flex-direction="column" box-sizing="border-box"
                   padding-bottom=(wide or embedded ? "0" : "calc(3.5rem + env(safe-area-inset-bottom))")
                   // On a wide window every page's header is the same bar, as tall as the sidebar's and the chat
@@ -963,8 +956,8 @@ component App
                     border-bottom="1px solid line.subtle" background-color="surface.page"
                     row width="100%" max-width=(wide ? "none" : "measure.page") align-items="center" gap="space.ms"
                       height=(wide ? "measure.bar" : "auto") box-sizing="border-box" padding=(wide ? "0" : "space.ms 0 space.ms")
-                      if ["chat", "routines", "tricks", "directory"].includes(e.name) and not wide
-                        button press=toggleDrawer aria-label="Conversations, routines and tricks" aria-expanded=drawer
+                      if ["chat", "tricks", "directory"].includes(e.name) and not wide
+                        button press=toggleDrawer aria-label="Conversations, threads and tricks" aria-expanded=drawer
                           cursor="pointer"
                           aria-keyshortcuts="Control+Meta+S" testId="drawer-toggle" appearance="none" width=32 height=32
                           padding=0 display="flex" align-items="center" justify-content="center"
@@ -999,9 +992,7 @@ component App
                           image "symbol:icon.compose" width=15 height=15
                           if keys
                             KeyBadge(chord="Meta+N", at="end")
-                  if e.name == "routines"
-                    RoutineList(routines=routines, open=showRoutine, ask=askRoutine)
-                  else if e.name == "tricks"
+                  if e.name == "tricks"
                     TrickList(tricks=tricks, use=useTrick)
                   else if e.name == "directory"
                     AppDirectory(entries=directory(), installed=apps, sending=pending(sent),
@@ -1010,8 +1001,8 @@ component App
                     for r in routines.filter(r => r.id == chat.current) key=r.id
                       RoutineBar(routine=r, busy=(pending(routineRan) or pending(routinePaused) or pending(routineDeleted)),
                         run=runRoutine, pause=pauseRoutine, remove=askDeleteRoutine, keys=keys)
-                    Confirm(id="confirm-routine-delete", question="Delete this routine?",
-                      message="It stops running, and its conversation goes with it.", label="Delete",
+                    Confirm(id="confirm-routine-delete", question="Stop doing this?",
+                      message="Your imp stops repeating it, and this thread goes with it.", label="Delete",
                       confirm=deleteRoutine, testId="routine-delete")
                     if homeWide
                       // Home on a wide window: the day and the computer over an ink rule, the greeting, what to try
@@ -1139,7 +1130,7 @@ component App
         if wide
           aside position="absolute" top="env(safe-area-inset-top)" left=0 bottom=0 width="measure.sidebar" box-sizing="border-box"
             display="flex" flex-direction="column" border-right="1px solid line.subtle" background-color="surface.soft"
-            aria-label="Apps, conversations, routines and settings"
+            aria-label="Apps, threads, conversations and settings"
             // The wordmark, in a bar as tall as the page's: home.
             row height="measure.bar" min-height="measure.bar" box-sizing="border-box" align-items="center" padding="0 space.md"
               border-bottom="1px solid line.subtle"
@@ -1153,9 +1144,9 @@ component App
                 text aria-hidden=true class=Title
                   text "I" class=Initial margin-right="0.04em"
                   text "mp"
-            Sidebar(prefix="", conversations=chat.conversations, current=chat.current, tab=nav.tab, atHome=atHome, home=goHome, tricks=tricks.length,
+            Sidebar(prefix="", conversations=chat.conversations, threads=chat.threads, apps=apps, current=chat.current, tab=nav.tab, atHome=atHome, home=goHome, tricks=tricks.length,
               routines=routines, olderOpen=olderOpen, newChat=newChat, show=showChat, archive=archiveChat, touch=(media.pointer == "coarse"),
-                archived=chat.archived, archivedOpen=archivedOpen, toggleArchived=toggleArchived, restore=restoreChat, openRoutines=openRoutines,
+                archived=chat.archived, archivedOpen=archivedOpen, toggleArchived=toggleArchived, restore=restoreChat, openRoutine=showRoutine,
               openTricks=openTricks, openDirectory=openDirectory, toggleOlder=toggleOlder, keyboard=keyboard,
               directory=directoryOn, still=still)
               // The apps, and the computer once there is one. The chat's, Settings' and the imp's pages' tabs stay
@@ -1257,11 +1248,11 @@ component App
           row position="absolute" inset=0 testId="drawer"
             aside width="17rem" max-width="85%" box-sizing="border-box" display="flex" flex-direction="column"
               padding-top="env(safe-area-inset-top)" background-color="surface.soft" border-right="1px solid line.strong"
-              aria-label="Conversations, routines and tricks"
-              Sidebar(prefix="drawer-", conversations=chat.conversations, current=chat.current, tab=nav.tab, atHome=atHome, home=goHome,
+              aria-label="Conversations, threads and tricks"
+              Sidebar(prefix="drawer-", conversations=chat.conversations, threads=chat.threads, apps=apps, current=chat.current, tab=nav.tab, atHome=atHome, home=goHome,
                 tricks=tricks.length, routines=routines, olderOpen=olderOpen, newChat=newChat, show=showChat, archive=archiveChat, touch=(media.pointer == "coarse"),
                 archived=chat.archived, archivedOpen=archivedOpen, toggleArchived=toggleArchived, restore=restoreChat,
-                openRoutines=openRoutines, openTricks=openTricks, openDirectory=openDirectory, toggleOlder=toggleOlder,
+                openRoutine=showRoutine, openTricks=openTricks, openDirectory=openDirectory, toggleOlder=toggleOlder,
                 keyboard=keyboard, directory=directoryOn, still=still)
               // A narrow window's drawer has the sidebar's foot too: the ready release (Settings is in the tab bar).
               if update.version != ""

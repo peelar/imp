@@ -3,7 +3,7 @@
 // one conversation, the harness's root. A new chat stays out of the sidebar until something is said in it, and an
 // archived one leaves it but is kept. Each
 // routine's conversation is kept here too, named by the routine, so it can be shown, written in and counted as busy
-// like any other, but the sidebar lists it under Routines (routines/routines.ts), not under Recent. chat.ts draws one
+// like any other, but the sidebar lists it under Threads (routines/routines.ts), not under Recent. chat.ts draws one
 // conversation; this module decides which.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -37,7 +37,7 @@ import {
   titleOf,
 } from "./chat.ts";
 import type { Topics } from "../live/live.ts";
-import { withAppContext } from "./origin.ts";
+import { rowThreads } from "./threads.ts";
 
 // What the other parts of the host use of this context's inner files (scripts/boundaries.ts).
 export { TOPIC } from "./chat.ts";
@@ -48,6 +48,8 @@ export { isRoutineRun, routineRun, saidNothingNew } from "./origin.ts";
 
 export { chatCalls, chatSource } from "./shell.ts";
 
+export { threadsExtension } from "./tools.ts";
+
 type Id = Conversation["id"];
 
 /**
@@ -55,16 +57,20 @@ type Id = Conversation["id"];
  * it was started beside (whose page it sits beside again), and whether the person archived it, which keeps it but
  * takes it out of the sidebar.
  */
-type Stored = {
+export type Stored = {
   readonly id: Id;
   title: string;
   updated: number;
   routine?: boolean;
   app?: string;
+  /** The row of `app` this conversation looks after: a row's thread, which hangs off its row, not the sidebar. */
+  row?: string;
+  /** A row's thread finished work handed to it that the person has not opened yet. */
+  unread?: boolean;
   archived?: boolean;
 };
 
-type Index = { current: Id; list: Stored[] };
+export type Index = { current: Id; list: Stored[] };
 
 // Open objects: a later release may keep more about a conversation than this one reads.
 const stored = compile(
@@ -79,6 +85,8 @@ const stored = compile(
             updated: num(),
             routine: opt(bool()),
             app: opt(str()),
+            row: opt(str()),
+            unread: opt(bool()),
             archived: opt(bool()),
           },
           { open: true }
@@ -187,7 +195,7 @@ function watched(options: ChatsOptions) {
   };
 }
 
-type Shared = {
+export type Shared = {
   readonly options: ChatsOptions;
   readonly index: Index;
   readonly save: () => void;
@@ -385,12 +393,18 @@ function sidebarChats({ options, index, save, conversation }: Shared) {
      * chat stays when it is that app's.
      */
     async beside(app: string) {
-      if (index.list.find((c) => c.id === index.current)?.app === app) {
+      const open = index.list.find((c) => c.id === index.current);
+
+      // A row's thread carries its app too, but it is not the chat about the app.
+      if (open?.app === app && open.row === undefined) {
         return;
       }
 
       const [latest] = index.list
-        .filter((c) => c.app === app && !c.routine && !c.archived)
+        .filter(
+          (c) =>
+            c.app === app && c.row === undefined && !c.routine && !c.archived
+        )
         .toSorted((a, b) => b.updated - a.updated);
 
       if (latest) {
@@ -409,6 +423,7 @@ function sidebarChats({ options, index, save, conversation }: Shared) {
       }
 
       await conversation(shown.id);
+      shown.unread = false;
       showing(shown.id);
     },
     /** Takes a chat out of the sidebar, keeping it; the open one gives way to a new chat. */
@@ -434,29 +449,34 @@ function sidebarChats({ options, index, save, conversation }: Shared) {
   };
 }
 
+/** The list from before there were several: the root conversation, named by its first message. */
+async function adopt({
+  harness,
+  context,
+  agent,
+}: ChatsOptions): Promise<Index> {
+  const root = await harness.root(context, { agent: agent() });
+  const title = await firstWords(root, context);
+
+  return { current: root.id, list: [{ id: root.id, title, updated: 0 }] };
+}
+
 export async function openChats(options: ChatsOptions) {
-  const { harness, context, agent } = options;
+  const { harness, context } = options;
   const file = path.join(options.dataDir, "conversations.json");
   const conversations = watched(options);
   const conversation = conversations.get;
 
-  /** The list from before there were several: the root conversation, named by its first message. */
-  async function adopt(): Promise<Index> {
-    const root = await harness.root(context, { agent: agent() });
-    const title = await firstWords(root, context);
-
-    return { current: root.id, list: [{ id: root.id, title, updated: 0 }] };
-  }
-
-  const index = readIndex(file) ?? (await adopt());
+  const index = readIndex(file) ?? (await adopt(options));
 
   const save = () => {
     writeFileSync(file, JSON.stringify(index), { mode: 0o600 });
   };
 
   save();
-  // The open conversation is watched from the start; the others from when they are opened.
+  // The open conversation is watched from the start, and the rows' threads; the others from when they are opened.
   await conversation(index.current);
+  const threads = await rowThreads({ options, index, save, conversation });
 
   return {
     /** The open conversation, and every one with something said in it, the latest written in first. */
@@ -476,7 +496,10 @@ export async function openChats(options: ChatsOptions) {
         index.list
           .filter(
             (c) =>
-              c.title !== "" && !c.routine && (c.archived === true) === archived
+              c.title !== "" &&
+              !c.routine &&
+              c.row === undefined &&
+              (c.archived === true) === archived
           )
           .toSorted((a, b) => b.updated - a.updated)
           .map(({ id, title }) => ({
@@ -493,6 +516,7 @@ export async function openChats(options: ChatsOptions) {
         conversations: listed(false),
         // The chats the person archived, which the sidebar folds under Archived.
         archived: listed(true),
+        threads: threads.threads(working),
       };
     },
     /** The open conversation's id. */
@@ -544,7 +568,7 @@ export async function openChats(options: ChatsOptions) {
       await home.submit(
         {
           type: "input",
-          content: personInput(withAppContext(text, app), images),
+          content: personInput(threads.said(text, app), images),
           whenBusy: "steer",
         },
         context
@@ -553,6 +577,7 @@ export async function openChats(options: ChatsOptions) {
     async stop() {
       await (await conversation(index.current)).abort(context);
     },
+    ...threads.calls,
     ...builtApps({ index, save }, conversations.working),
     ...sidebarChats({ options, index, save, conversation }),
     ...routineConversations({ options, index, save, conversation }),

@@ -670,28 +670,21 @@ test "the app directory installs an app from a GitHub link through the imp, and 
   expect tree has "chat-panel"
   expect text "todo-1" == "Pack camera"
 
-test "a routine the imp saves is listed in the Routines pane, runs now in its own conversation, pauses and is deleted"
+test "something the imp repeats on a schedule is a thread in the sidebar, runs now, pauses and is stopped"
   size 1280x800
   request POST "/api/call/accountSignIn" []
   request POST "/api/call/appsInstall" ["github"]
   clock until state account.status == "signedIn" within 5000
   tap "chat-new"
   clock until state chat.messages.length == 0 within 5000
-  tap "routines-entry"
-  expect state nav.tab == "routines"
-  expect tree has "routines-empty"
-  expect tree has "chat-panel"
-  tap "routine-new"
-  expect tree has "routines"
-  expect text "side-composer" == "Every weekday at 8, "
-  type "side-composer" "Please save routine: Weather | 0 8 * * 1-5 | Check the weather"
-  tap "side-send"
+  expect tree missing "routines-entry"
+  expect tree missing "repeat-0"
+  type "composer" "Please save routine: Weather | 0 8 * * 1-5 | Check the weather"
+  type "composer" key "Enter"
   clock until state routines.length == 1 within 10000
   clock until state chat.busy == false within 10000
-  expect text "routines-count" == "1"
-  tap "routines-entry"
-  expect text "routine-name-0" == "Weather"
-  tap "routine-0"
+  expect tree has "threads"
+  tap "repeat-0"
   clock until state chat.routine == "Weather" within 5000
   expect tree has "routine-bar"
   expect text "routine-instruction" == "Check the weather"
@@ -700,7 +693,7 @@ test "a routine the imp saves is listed in the Routines pane, runs now in its ow
   clock until state chat.messages.1.text == "Hello from the test model." within 10000
   expect state chat.messages.0.text == "Check the weather"
   clock until state routines.0.running == false within 5000
-  expect tree missing "routine-unread-0"
+  expect tree missing "repeat-ready-0"
   tap "routine-pause"
   clock until state routines.0.paused == true within 5000
   expect text "routine-status" == "Paused"
@@ -711,8 +704,7 @@ test "a routine the imp saves is listed in the Routines pane, runs now in its ow
   clock until state routines.length == 0 within 5000
   clock until state chat.routine == "" within 5000
   expect tree missing "routine-bar"
-  tap "routines-entry"
-  expect tree has "routines-empty"
+  expect tree missing "repeat-0"
 
 test "the composer's microphone dictates until it is pressed again"
   request POST "/api/call/accountSignIn" []

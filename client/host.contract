@@ -90,6 +90,18 @@ shape ChatState
   conversations: ChatSummary[]
   // The chats the person archived, the latest written in first.
   archived: ChatSummary[]
+  // The rows' threads, the latest written in first.
+  threads: RowThread[]
+
+// A row's thread: the standing conversation where the imp looks after one row of an app (`app` its id, `row` the row's
+// id there), titled by the row. `state` is "working" while the imp is at it, "ready" when work handed to it ended and
+// the person has not opened it since, and "idle" otherwise.
+shape RowThread
+  id: string
+  app: string
+  row: string
+  title: string
+  state: string
 
 // An installed app. `cover` is its engraving in the client's assets ("" for none), `symbol` its fallback icon.
 // `draft` is true while the app shows a preview of a new version; `undo` says what undoing its last save does: ""

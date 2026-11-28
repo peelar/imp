@@ -13,7 +13,7 @@ import { type AppGateway, appGateway, hasAppData } from "./apps/apps.ts";
 import { openAssistants } from "./assistants/assistants.ts";
 import { type AppBackup, appBackup, type GithubApi } from "./backup/backup.ts";
 import { openConnections } from "./connections/connections.ts";
-import { TOPIC as CHAT, openChats } from "./chats/chats.ts";
+import { TOPIC as CHAT, openChats, threadsExtension } from "./chats/chats.ts";
 import {
   type Computer,
   openComputer,
@@ -323,6 +323,9 @@ async function openAgent(
     dataDir: options.dataDir,
     agent,
   });
+
+  // The rows' threads: the imp hands work to many rows of an app, each row's thread doing it at once.
+  registry.install(threadsExtension(chats, gateway.apps));
 
   // What the imp does on a schedule, in conversations of their own, once it is signed in.
   const routines = openRoutines({
