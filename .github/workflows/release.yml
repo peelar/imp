@@ -77,8 +77,9 @@ jobs:
           - part: host
             runner: ubuntu-latest
           - part: mac
-            # Exact's Mac host needs the macOS 26 SDK or newer.
-            runner: macos-26
+            # Exact's Apple host needs Xcode 27.1 or newer (Swift 6.4, the 27.1 SDKs), which only GitHub's xcode-27
+            # image carries; macos-26 stops at Xcode 26.6.
+            runner: xcode-27
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
