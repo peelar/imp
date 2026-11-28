@@ -28,6 +28,8 @@ export const Worker = Cloudflare.Worker("Imp", {
     DB: AuthDb,
     // One per person, named by their account (src/imp.ts).
     IMP: Cloudflare.DurableObject("Imp"),
+    // Runs each app's code as a Dynamic Worker, in a facet of its person's Imp (src/apps.ts).
+    LOADER: Cloudflare.WorkerLoader(),
     GOOGLE_CLIENT_ID: Config.String("GOOGLE_CLIENT_ID"),
     GOOGLE_CLIENT_SECRET: Config.Redacted("GOOGLE_CLIENT_SECRET"),
     IMP_CLOUD_URL: Config.String("IMP_CLOUD_URL"),

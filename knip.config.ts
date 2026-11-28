@@ -26,9 +26,14 @@ export default {
       ignoreBinaries: ["openssl"],
     },
     cloud: {
-      // Alchemy loads the stack, and the stack names the Worker's file.
-      entry: ["alchemy.run.ts", "src/worker.ts", "test/*.test.ts"],
-      project: ["*.ts", "src/**/*.ts", "test/*.ts"],
+      // Alchemy loads the stack, and the stack names the Worker's file. scripts/shipped.ts is run by hand.
+      entry: [
+        "alchemy.run.ts",
+        "src/worker.ts",
+        "scripts/*.ts",
+        "test/*.test.ts",
+      ],
+      project: ["*.ts", "src/**/*.ts", "scripts/*.ts", "test/*.ts"],
     },
     client: {
       // The shell's data module and each app's server code, which Exact and the host load.

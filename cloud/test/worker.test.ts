@@ -142,6 +142,7 @@ before(async () => {
     compatibilityFlags: COMPATIBILITY_FLAGS,
     d1Databases: { DB: "auth" },
     durableObjects: { IMP: { className: "Imp", useSQLite: true } },
+    workerLoaders: { LOADER: {} },
     bindings: {
       GOOGLE_CLIENT_ID: "test-client.apps.googleusercontent.com",
       GOOGLE_CLIENT_SECRET: "test-secret",
@@ -413,4 +414,28 @@ test("the imp remembers what a person tells it, Settings lists it for them alone
     { ok: true, error: "" }
   );
   assert.doesNotMatch(await liveUntil("account", ada, () => true), /green tea/);
+});
+
+test("a new Imp has Todos, which keeps each person's todos in their own Imp", async () => {
+  const ada = await signedIn("ada-todos", "ada.todos@example.com");
+  const grace = await signedIn("grace-todos", "grace.todos@example.com");
+  const done = { ok: true, error: "" };
+
+  assert.match(await liveUntil("apps", ada, () => true), /"id":"todos"/);
+  assert.equal(await liveUntil("todosList", ada, () => true), "[]");
+  assert.deepEqual(await call("todosAdd", ["Pack camera"], ada), done);
+  assert.deepEqual(await call("todosAdd", ["  "], ada), {
+    ok: false,
+    error: "A todo needs a title.",
+  });
+  assert.match(
+    await liveUntil("todosList", ada, (answer) => answer.includes("Pack")),
+    /"title":"Pack camera","done":false/
+  );
+  assert.deepEqual(await call("todosSetDone", ["1", true], ada), done);
+  assert.match(
+    await liveUntil("todosList", ada, (answer) => answer.includes("true")),
+    /"done":true/
+  );
+  assert.equal(await liveUntil("todosList", grace, () => true), "[]");
 });

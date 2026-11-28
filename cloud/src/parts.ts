@@ -1,7 +1,7 @@
 // The parts of one person's Imp that run in the cloud today, put together on their Durable Object's storage: the
-// model account (an API key only), the Pi Durable harness and the conversations, and what the shell reads and changes
-// of them. The host's own contexts do the work; this file hands them the object's storage instead of a data directory.
-// What the cloud does not run yet (apps, the computer, secrets) the shell reads as empty, and as the cloud's
+// model account (an API key only), the Pi Durable harness and the conversations, memory, the apps (apps.ts), and what
+// the shell reads and changes of them. The host's own contexts do the work; this file hands them the object's storage instead of a data directory.
+// What the cloud does not run yet (building apps, the computer, secrets) the shell reads as empty, and as the cloud's
 // edition it leaves out what would offer them (client/host.contract, `edition`; docs/cloud.md).
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai/models";
@@ -21,11 +21,14 @@ import {
   type ModelAccount,
   TOPIC as ACCOUNT,
 } from "../../host/src/account/account.ts";
+import { actionsExtension } from "../../host/src/actions/actions.ts";
+import { appCall, appSource, appsOn } from "../../host/src/apps/apps.ts";
 import {
   chatCalls,
   chatSource,
   openChats,
 } from "../../host/src/chats/chats.ts";
+import type { Json } from "../../sdk/app.ts";
 import {
   type Answer,
   type Call,
@@ -38,6 +41,7 @@ import {
   type MemoryProvider,
   TOPIC as MEMORY,
 } from "../../host/src/memory/memory.ts";
+import { facetApps } from "./apps.ts";
 import { objectGraph } from "./graph.ts";
 import { objectIndex, objectSql } from "./storage.ts";
 
@@ -47,7 +51,7 @@ const context = BACKGROUND_CONTEXT;
 const VERSION = "cloud";
 
 const PREAMBLE =
-  "You are Imp, the user's own imp: a small, clever, loyal helper that runs their errands in the Imp app. In Imp's cloud you have no computer of your own yet, so you answer in words only. Keep answers short.";
+  "You are Imp, the user's own imp: a small, clever, loyal helper that runs their errands in the Imp app. In Imp's cloud you have no computer of your own yet, so you can't build apps; you answer in words, and use the user's apps through their actions. Keep answers short.";
 
 /** The model a conversation is made with before the person connects one; their key's model replaces it. */
 const NO_MODEL = { provider: API, modelId: "" };
@@ -98,11 +102,17 @@ const NOT_YET = {
 } satisfies Record<string, Answer>;
 
 /** The shell's live sources, by the names client/app.ts opens. */
-function sources(
-  account: ModelAccount,
-  memory: MemoryProvider,
-  chat: LiveSource
-): Map<string, LiveSource> {
+function sources({
+  account,
+  memory,
+  chat,
+  apps,
+}: {
+  readonly account: ModelAccount;
+  readonly memory: MemoryProvider;
+  readonly chat: LiveSource;
+  readonly apps: LiveSource;
+}): Map<string, LiveSource> {
   return new Map<string, LiveSource>([
     [
       "account",
@@ -120,21 +130,50 @@ function sources(
       },
     ],
     ["chat", chat],
-    ["apps", { topics: [], load: async () => [] }],
+    ["apps", apps],
     ["build", { topics: [], load: async () => ({ id: "" }) }],
     ["computer", { topics: [], load: async () => NOT_YET.computer }],
     ["version", { topics: [], load: async () => ({ version: VERSION }) }],
   ]);
 }
 
-/**
- * Opens one person's Imp on their object's storage. `onWake` hears when the harness has work to resume, so the object
- * keeps an alarm armed for it.
- */
-export async function openImp(
-  storage: DurableObjectStorage,
-  onWake: (wake: Wake) => void
-) {
+export type ImpOptions = {
+  readonly ctx: DurableObjectState;
+  /** Loads the apps' code as Dynamic Workers. */
+  readonly loader: WorkerLoader;
+  /** Hears when the harness has work to resume, so the object keeps an alarm armed for it. */
+  readonly onWake: (wake: Wake) => void;
+};
+
+/** The imp's registry: who it is, what it remembers, and its apps' actions. */
+function impRegistry(memory: MemoryProvider, apps: ReturnType<typeof appsOn>) {
+  const registry = createRegistry();
+
+  registry.install(
+    defineExtension({
+      name: "imp",
+      sections: [section("preamble", () => PREAMBLE, { tag: false })],
+    })
+  );
+  registry.install(memory.extension);
+  // The apps' operations, behind the catalogue's search and run; the cloud connects no MCP servers yet.
+  registry.install(
+    actionsExtension({
+      apps: apps.agent,
+      servers: {
+        list: () => [],
+        tools: async () => [],
+        call: async () => ({ text: "", error: true }),
+      },
+    })
+  );
+
+  return registry;
+}
+
+/** Opens one person's Imp on their object's storage. */
+export async function openImp({ ctx, loader, onWake }: ImpOptions) {
+  const { storage } = ctx;
   const topics = new Topics();
 
   const models = createModels({
@@ -146,15 +185,6 @@ export async function openImp(
 
   await account.ready;
 
-  const registry = createRegistry();
-
-  registry.install(
-    defineExtension({
-      name: "imp",
-      sections: [section("preamble", () => PREAMBLE, { tag: false })],
-    })
-  );
-
   // What the imp remembers, in the object's storage, which the agent and Settings both change.
   const memory = knowledgeGraph({
     graph: objectGraph(storage),
@@ -164,11 +194,12 @@ export async function openImp(
     },
   });
 
-  registry.install(memory.extension);
+  const installed = facetApps({ ctx, loader, topics });
+  const apps = appsOn(installed.runtime);
 
   const harness = await Harness.open(
     await openDurableObjectSqliteStorage(storage),
-    { models, registry, onWake },
+    { models, registry: impRegistry(memory, apps), onWake },
     context
   );
 
@@ -177,13 +208,52 @@ export async function openImp(
   const chats = await openChats({
     harness,
     topics,
-    apps: () => [],
+    apps: installed.labels,
     context,
     store: objectIndex(storage),
     agent,
   });
 
-  // A key added or removed moves the conversations to its model from their next start.
+  followModel(topics, agent, chats);
+
+  const calls = new Map<string, Call>([
+    ...accountCalls(account),
+    ...memoryCalls(memory),
+    ...installed.calls,
+    ...chatCalls(chats, {
+      usable: async () => await account.usable(),
+      apps: installed.labels,
+    }),
+  ]);
+
+  const shell = sources({
+    account,
+    memory,
+    chat: chatSource(chats),
+    apps: installed.source,
+  });
+
+  return {
+    harness,
+    topics,
+    /** What the shell reads under `source`, the shell's own or an app's, with its arguments in order. */
+    live: (source: string, args: readonly Json[]) =>
+      shell.get(source) ?? appSource(apps, source, args),
+    /** The change the shell names, the shell's own or an app's. */
+    call: (name: string) => calls.get(name) ?? appCall(apps, name),
+    image: async (conversation: string, entry: number, nth: number) =>
+      await chats.image(conversation, entry, nth),
+  };
+}
+
+/** A key added or removed moves the conversations to its model from their next start. */
+function followModel(
+  topics: Topics,
+  agent: () => {
+    readonly model: { readonly provider: string; readonly modelId: string };
+  },
+  chats: { readonly configure: () => Promise<void> }
+) {
   let current = JSON.stringify(agent().model);
 
   topics.on(ACCOUNT, () => {
@@ -196,24 +266,6 @@ export async function openImp(
       });
     }
   });
-
-  const calls = new Map<string, Call>([
-    ...accountCalls(account),
-    ...memoryCalls(memory),
-    ...chatCalls(chats, {
-      usable: async () => await account.usable(),
-      apps: () => [],
-    }),
-  ]);
-
-  return {
-    harness,
-    topics,
-    sources: sources(account, memory, chatSource(chats)),
-    calls,
-    image: async (conversation: string, entry: number, nth: number) =>
-      await chats.image(conversation, entry, nth),
-  };
 }
 
 export type OpenImp = Awaited<ReturnType<typeof openImp>>;

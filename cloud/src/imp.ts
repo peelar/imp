@@ -33,17 +33,23 @@ function argumentList(written: string): Json[] {
 const json = (value: Answer, status = 200) =>
   Response.json(value, { status, headers: { "cache-control": "no-store" } });
 
-export class Imp extends DurableObject {
+type ImpEnv = { readonly LOADER: WorkerLoader };
+
+export class Imp extends DurableObject<ImpEnv> {
   #imp: Promise<OpenImp> | undefined;
 
   /** Opens the person's Imp once per instance, and resumes work a lost instance left and sleeps that are due. */
   async #open(): Promise<OpenImp> {
     this.#imp ??= (async () => {
-      const imp = await openImp(this.ctx.storage, (wake) => {
-        // A failed alarm write resets the object; it arms again when it next starts.
-        this.#arm(wake).catch(() => {
-          this.ctx.abort("Alarm write failed");
-        });
+      const imp = await openImp({
+        ctx: this.ctx,
+        loader: this.env.LOADER,
+        onWake: (wake) => {
+          // A failed alarm write resets the object; it arms again when it next starts.
+          this.#arm(wake).catch(() => {
+            this.ctx.abort("Alarm write failed");
+          });
+        },
       });
 
       await this.#arm({ ...imp.harness.wake(), active: true });
@@ -109,7 +115,10 @@ export class Imp extends DurableObject {
     const [, live] = /^\/api\/live\/(\w+)$/.exec(url.pathname) ?? [];
 
     if (live !== undefined) {
-      const source = imp.sources.get(live);
+      const source = imp.live(
+        live,
+        argumentList(url.searchParams.get("args") ?? "[]")
+      );
 
       return source
         ? liveResponse(imp.topics, source)
@@ -153,7 +162,7 @@ export class Imp extends DurableObject {
       return json({ error: "JSON only" }, 415);
     }
 
-    const call = imp.calls.get(name);
+    const call = imp.call(name);
 
     if (!call) {
       return json({ error: `no mutation ${name}` }, 404);

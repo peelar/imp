@@ -46,7 +46,7 @@ export {
 
 export type { AppFiles, AppInfo } from "./folders.ts";
 
-export { OPERATIONS_TOPIC } from "./folders.ts";
+export { appTopic, OPERATIONS_TOPIC } from "./folders.ts";
 
 /** The saved apps' operations the agent may run, which the gateway offers as `agent`. */
 export type AgentApps = {
@@ -71,7 +71,9 @@ export { SYNC_TOPIC } from "./sync.ts";
 
 export { hasAppData } from "./data.ts";
 
-export { paramsSchema } from "./manifest.ts";
+export { checkManifest, paramsSchema } from "./manifest.ts";
+
+export { json, reportedManifestCheck } from "./protocol.ts";
 
 export { appCall, appSource, appsCalls } from "./shell.ts";
 
@@ -130,6 +132,28 @@ type Run = {
 type Slots = ReadonlyMap<string, AppInfo>;
 
 export type AppGateway = ReturnType<typeof appGateway>;
+
+/**
+ * What runs the apps' versions, by slot: the app socket to the agent's machine on a self-hosted host (socket.ts), a
+ * Durable Object facet per slot in Imp's cloud.
+ */
+export type AppRuntime = Pick<
+  AppMachine,
+  "slots" | "loaded" | "known" | "call"
+>;
+
+/** What the shell's app reads and writes (shell.ts) reach: the gateway, or `appsOn` a runtime. */
+export type AppRoutes = Pick<AppGateway, "route" | "fromShell">;
+
+/**
+ * The apps on a runtime of their own, as the shell and the agent reach them: by the same checks the gateway runs. Imp's
+ * cloud uses it; a self-hosted host has the whole gateway.
+ */
+export const appsOn = (runtime: AppRuntime) => ({
+  agent: agentApps(runtime),
+  route: (source: string) => route(runtime.slots(), source),
+  fromShell: async (call: ShellCall) => await fromShell(runtime, call),
+});
 
 export type { Which } from "./versions.ts";
 
@@ -267,7 +291,7 @@ export function appGateway(options: GatewayOptions) {
 }
 
 /** The saved apps' operations, as the imp's catalogue finds and runs them, and other assistants over MCP. */
-const agentApps = (machine: AppMachine): AgentApps => ({
+const agentApps = (machine: AppRuntime): AgentApps => ({
   apps: () => saved(machine.slots()),
   operations: async (id) => (await machine.loaded(id)).manifest.operations,
   known: (id) => machine.known(id)?.manifest.operations,
@@ -373,7 +397,7 @@ function route(slots: Slots, source: string) {
 }
 
 /** Runs an operation in a slot with named arguments, checked against its params. */
-async function run(machine: AppMachine, call: Run) {
+async function run(machine: AppRuntime, call: Run) {
   const { slot, name, args, kind, caller } = call;
   const id = machine.slots().get(slot)?.id;
 
@@ -416,7 +440,7 @@ async function run(machine: AppMachine, call: Run) {
  * Runs an operation the shell names, in the version the shell shows: the draft while there is one. A write answers
  * the shell's Reply, `{ ok, error }`, whatever the operation returns, unless it returns one itself.
  */
-async function fromShell(machine: AppMachine, call: ShellCall) {
+async function fromShell(machine: AppRuntime, call: ShellCall) {
   const { app: id, kind, name, args } = call;
   const slots = machine.slots();
   const slot = slots.has(draftSlot(id)) ? draftSlot(id) : id;

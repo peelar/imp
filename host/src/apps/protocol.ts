@@ -38,7 +38,7 @@ import type {
   SyncEvery,
 } from "../../../sdk/app.ts";
 
-const json = recursive<Json>("json", (self) =>
+export const json = recursive<Json>("json", (self) =>
   union([nul(), bool(), num(), str(), arr(self), map(self)])
 );
 
@@ -174,3 +174,6 @@ export type FromWorker =
   | { t: "db"; id: number; request: DbRequest };
 
 export const fromAgentdCheck = compile(fromAgentd);
+
+/** A manifest as a runtime other than agentd reports it: Imp's cloud's facets. */
+export const reportedManifestCheck = compile(reportedManifest);

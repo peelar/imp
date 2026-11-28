@@ -10,12 +10,12 @@ import {
   text,
   why,
 } from "../live/live.ts";
-import type { AppGateway } from "./apps.ts";
+import type { AppGateway, AppRoutes } from "./apps.ts";
 import { appTopic } from "./folders.ts";
 
 /** What an app's screen reads under `source`, with its arguments in order; undefined when no app owns the name. */
 export function appSource(
-  gateway: AppGateway,
+  gateway: AppRoutes,
   source: string,
   args: readonly Json[]
 ): LiveSource | undefined {
@@ -31,7 +31,7 @@ export function appSource(
 }
 
 /** The change an app owns under `source`, if any; a write that fails says why. */
-export function appCall(gateway: AppGateway, source: string): Call | undefined {
+export function appCall(gateway: AppRoutes, source: string): Call | undefined {
   const route = gateway.route(source);
 
   return route
