@@ -1,0 +1,16 @@
+{
+  // The cloud runs on Cloudflare's runtime, not Node's, so it checks against workers-types; its tests and
+  // alchemy.run.ts run on Node and check against both.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["es2024", "dom.iterable"],
+    "types": ["node", "@cloudflare/workers-types"],
+    "typeRoots": [
+      "./node_modules",
+      "./node_modules/@types",
+      "../node_modules/@types"
+    ]
+  },
+  "include": ["src", "test", "alchemy.run.ts", "compatibility.ts"],
+  "exclude": []
+}

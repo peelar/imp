@@ -1,12 +1,16 @@
 packages:
   - host
   - client
+  - cloud
 
-# Dependencies whose install scripts pnpm may run. Neither needs one: @google/genai's prepare builds its own checkout,
-# and protobufjs's postinstall only checks its CLI's version.
+# Dependencies whose install scripts pnpm may run. @google/genai's prepare builds its own checkout and protobufjs's
+# postinstall only checks its CLI's version, so neither runs. The cloud's esbuild and workerd (cloud/) download their
+# platform's binary in theirs.
 allowBuilds:
   "@google/genai": false
   protobufjs: false
+  esbuild: true
+  workerd: true
 
 # Releases younger than pnpm's minimum release age, taken on purpose when Imp moved to them. Drop an entry once it is
 # older than that.
@@ -19,3 +23,12 @@ minimumReleaseAgeExclude:
   - "@earendil-works/pi-schema@1.7.0"
   - "@earendil-works/pi-telemetry@1.7.0"
   - ws@8.23.1
+  - "@better-auth/core@1.7.29"
+  - "@better-auth/drizzle-adapter@1.7.29"
+  - "@better-auth/kysely-adapter@1.7.29"
+  - "@better-auth/memory-adapter@1.7.29"
+  - "@better-auth/mongo-adapter@1.7.29"
+  - "@better-auth/prisma-adapter@1.7.29"
+  - "@better-auth/telemetry@1.7.29"
+  - "@cloudflare/workers-types@5.20261128.1"
+  - better-auth@1.7.29

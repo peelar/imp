@@ -25,6 +25,11 @@ export default {
       // The egress tests make a certificate with the system's openssl.
       ignoreBinaries: ["openssl"],
     },
+    cloud: {
+      // Alchemy loads the stack, and the stack names the Worker's file.
+      entry: ["alchemy.run.ts", "src/worker.ts", "test/*.test.ts"],
+      project: ["*.ts", "src/**/*.ts", "test/*.ts"],
+    },
     client: {
       // The shell's data module and each app's server code, which Exact and the host load.
       entry: ["app.ts", "apps/*/server.ts"],

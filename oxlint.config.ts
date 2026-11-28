@@ -28,8 +28,14 @@ export default defineConfig({
     },
     ...(core.overrides ?? []),
     {
-      // Tool configs and an app's server code are default exports by their loaders' contract (see sdk/app.ts).
-      files: ["*.config.ts", "client/apps/*/server.ts"],
+      // Tool configs, an app's server code, the cloud's Worker and its Alchemy stack are default exports by their
+      // loaders' contract (see sdk/app.ts, and Cloudflare's and Alchemy's module formats).
+      files: [
+        "*.config.ts",
+        "client/apps/*/server.ts",
+        "cloud/src/worker.ts",
+        "cloud/alchemy.run.ts",
+      ],
       rules: { "import/no-default-export": "off" },
     },
   ],

@@ -24,6 +24,10 @@ These docs are for the people who run an Imp: how to install it, how its parts f
 - [Configuration](configuration.md): the host's environment variables and its data directory
 - [Updates and releases](updates.md): how the host and the Mac app stay current, and how a release is made
 
+**Imp's cloud (an experiment)**
+
+- [Imp's cloud](cloud.md): Imp as a web service on Cloudflare, where you sign in with Google and see only your own Imp
+
 **How it works**
 
 - [Architecture](architecture.md): the host, the machine, the client, and how a request travels between them
