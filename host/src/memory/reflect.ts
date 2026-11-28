@@ -8,7 +8,7 @@ import {
   type EntryRecord,
   GenerationTask,
   hook,
-  runEndTask,
+  hookTask,
   type TaskRuntime,
 } from "@earendil-works/pi-durable";
 import {
@@ -362,9 +362,7 @@ export function reflection(memory: Memory) {
     hooks: [
       hook(GenerationTask, {
         afterRun: (run) => ({
-          tasks: [
-            runEndTask(StartReflect, { first: run.first, last: run.last }),
-          ],
+          tasks: [hookTask(StartReflect, { first: run.first, last: run.last })],
         }),
       }),
     ],

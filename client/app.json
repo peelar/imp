@@ -1,5 +1,5 @@
 {
-  "$schema": "../../../tools/exact/scripts/app.schema.json",
+  "$schema": ".exact/checkout/scripts/app.schema.json",
   "name": "Imp",
   "short_name": "Imp",
   "description": "Your own imp: an assistant that runs errands in your apps and builds new ones for you.",

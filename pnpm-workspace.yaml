@@ -7,3 +7,15 @@ packages:
 allowBuilds:
   "@google/genai": false
   protobufjs: false
+
+# Releases younger than pnpm's minimum release age, taken on purpose when Imp moved to them. Drop an entry once it is
+# older than that.
+minimumReleaseAgeExclude:
+  - "@earendil-works/chord@1.7.0"
+  - "@earendil-works/pi-ai@1.7.0"
+  - "@earendil-works/pi-codemode@1.7.0"
+  - "@earendil-works/pi-durable@1.7.0"
+  - "@earendil-works/pi-env@1.7.0"
+  - "@earendil-works/pi-schema@1.7.0"
+  - "@earendil-works/pi-telemetry@1.7.0"
+  - ws@8.23.1
