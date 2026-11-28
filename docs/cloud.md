@@ -17,19 +17,40 @@ Imp's cloud is Imp as a web service: you sign in with Google and see only your o
 
 The decisions behind this shape, and what each edition gets, are in the [cloud decisions](https://ampcode.com/artifacts/imp-cloud-decisions-dd24f2a2-e4fb-420f-abb0-55437ac50103).
 
-## Deploy it
+## Production
 
-1. Create a Google OAuth **Web application** client in the Google Cloud console, with `<your address>/api/auth/callback/google` as its redirect URI.
-2. Write `cloud/.env` (keep it out of git):
+Production is the Alchemy stage `prod` in Imp's Cloudflare account. Every push to `main` deploys it: the [Cloud workflow](../.github/workflows/cloud.yml) builds the shell, runs `pnpm --filter @imp/cloud run deploy`, then `sh cloud/scripts/smoke.sh` against the live address. Alchemy keeps the stack's state in a state-store Worker inside the same Cloudflare account, not on any one machine, so CI and anyone signed in to that account see and change the same stack. Always pass `--stage prod` (the package scripts do): without it Alchemy deploys a separate stack named `live_<your user>`.
 
-   ```dotenv
-   GOOGLE_CLIENT_ID=…
-   GOOGLE_CLIENT_SECRET=…
-   IMP_CLOUD_URL=https://imp.example.com
-   INVITED_EMAILS=you@example.com,a-friend@example.com
-   ```
+### Repository secrets
 
-3. Run `pnpm --filter @imp/cloud deploy`. It builds the shell for the web first (`client/dist`, with Exact from `sh scripts/setup.sh`), then Alchemy asks you to sign in to Cloudflare the first time and keeps the profile in `~/.alchemy`. It creates the D1 database, applies `cloud/migrations`, and uploads the Worker. The session-signing secret is minted on the first deploy and kept in Alchemy's state, so later deploys don't sign anyone out.
+The workflow reads these from the repository's Actions secrets. While any is missing its first step fails and names them.
+
+| Secret | What it is | How to make it |
+| --- | --- | --- |
+| `CLOUDFLARE_ACCOUNT_ID` | The account the stack deploys into | Cloudflare dashboard → Account home → the account's ⋯ menu → Copy account ID, or `npx alchemy profile login` in `cloud/` and read it from the prompt. |
+| `CLOUDFLARE_API_TOKEN` | How CI signs in to Cloudflare | In `cloud/`, signed in with `npx alchemy profile login`: `npx alchemy provider cloudflare token --name imp-cloud-ci --account-id <id>` creates a token scoped to what Alchemy deploys. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in | Google Cloud console → APIs & Services → Credentials → Create OAuth client ID → Web application, with `<IMP_CLOUD_URL>/api/auth/callback/google` as an authorized redirect URI. Its consent screen needs the `email` and `profile` scopes. |
+| `IMP_CLOUD_URL` | The address people open, with no trailing slash | The Worker's `workers.dev` address, which the first deploy prints as the stack's `url`, or a custom domain routed to the Worker. |
+| `INVITED_EMAILS` | Who may create an account, comma-separated | The Google accounts to let in. |
+
+Set each with `gh secret set <NAME> --repo peelar/imp` (it reads the value from stdin), then rerun the latest Cloud run from the Actions tab or with `gh workflow run cloud.yml --repo peelar/imp`.
+
+The first deploy can't know its `workers.dev` address yet. Set `IMP_CLOUD_URL` to any https address, let the deploy run (the smoke check fails), read the `url` the deploy step printed, then set `IMP_CLOUD_URL` to it, add its callback to the Google client, and rerun.
+
+### Looking at production
+
+From `cloud/`, signed in to the account with `npx alchemy profile login` (or with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the environment). Each command evaluates the stack, so it also needs the four app values in `cloud/.env` or fails with `SchemaError(Expected string at ["GOOGLE_CLIENT_ID"])`. GitHub won't show a secret again once set, so keep the real values somewhere you can read; for `logs` alone, placeholders do, since it changes nothing.
+
+- `pnpm run plan` shows what a deploy of the checkout would change.
+- `pnpm run logs --since 1h`, or `--tail`, reads the Worker's logs: each request, `console` output and exceptions, including those of every person's Imp object. Workers Logs are on (Alchemy's default for a Worker).
+- `sh scripts/smoke.sh <IMP_CLOUD_URL>` checks that the address answers as it should to someone signed out.
+- `gh run list --workflow cloud.yml --repo peelar/imp` and `gh run view <id> --log-failed` show what the last deploys did.
+
+The Cloudflare dashboard shows the same under Workers & Pages (the Worker, its Durable Objects and logs) and Storage & Databases → D1 (accounts and sessions).
+
+### Fixing it
+
+Fix production in code and push to `main`; the workflow deploys it. Run `pnpm run deploy` from a laptop only when CI itself is broken: it deploys the checkout as it is, uncommitted changes included, and needs the values above in `cloud/.env` or the environment. A person's data lives in their Durable Object and accounts live in D1, and neither changes with a deploy. Deploying an older commit rolls back the code.
 
 ## What is left
 
