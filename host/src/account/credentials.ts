@@ -1,9 +1,9 @@
 // pi-ai's CredentialStore on the host's SQLite: model sign-ins survive restarts, and the file is readable by the host
 // alone. Writes for one provider run one at a time, so a token refresh and a new sign-in cannot interleave.
 import { chmodSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
 import type { CreateModelsOptions } from "@earendil-works/pi-ai/models";
 import { compile, obj, str } from "@earendil-works/pi-schema";
+import { openSqliteFile, type SqlDatabase } from "../sql/sql.ts";
 
 // pi-ai does not export its auth types by name; these are the same types, read off createModels.
 type CredentialStore = NonNullable<CreateModelsOptions["credentials"]>;
@@ -24,17 +24,26 @@ const parseCredential = (text: string) => JSON.parse(text) as Credential;
 export function openCredentialStore(
   path: string
 ): CredentialStore & { close: () => void } {
-  const db = new DatabaseSync(path);
+  const db = openSqliteFile(path);
 
   chmodSync(path, 0o600);
+
+  return credentialStore(db);
+}
+
+/** The store on any SQL database: a file on a self-hosted host, a Durable Object's SQLite in the cloud. */
+function credentialStore(
+  db: SqlDatabase
+): CredentialStore & { close: () => void } {
   db.exec(
     "CREATE TABLE IF NOT EXISTS credentials (provider TEXT PRIMARY KEY, credential TEXT NOT NULL)"
   );
 
   const read = (provider: string): Credential | undefined => {
-    const row = db
-      .prepare("SELECT credential FROM credentials WHERE provider = ?")
-      .get(provider);
+    const row = db.get(
+      "SELECT credential FROM credentials WHERE provider = ?",
+      [provider]
+    );
 
     return credentialRow.check(row)
       ? parseCredential(row.credential)
@@ -60,9 +69,7 @@ export function openCredentialStore(
       return read(provider);
     },
     async list() {
-      const rows = db
-        .prepare("SELECT provider, credential FROM credentials")
-        .all();
+      const rows = db.all("SELECT provider, credential FROM credentials");
 
       return rows.flatMap((row): CredentialInfo[] =>
         providerRow.check(row)
@@ -80,9 +87,10 @@ export function openCredentialStore(
         const next = await fn(read(provider));
 
         if (next !== undefined) {
-          db.prepare(
-            "INSERT INTO credentials (provider, credential) VALUES (?, ?) ON CONFLICT (provider) DO UPDATE SET credential = excluded.credential"
-          ).run(provider, JSON.stringify(next));
+          db.run(
+            "INSERT INTO credentials (provider, credential) VALUES (?, ?) ON CONFLICT (provider) DO UPDATE SET credential = excluded.credential",
+            [provider, JSON.stringify(next)]
+          );
         }
 
         return read(provider);
@@ -90,7 +98,7 @@ export function openCredentialStore(
     },
     async delete(provider) {
       await serialized(provider, async () => {
-        db.prepare("DELETE FROM credentials WHERE provider = ?").run(provider);
+        db.run("DELETE FROM credentials WHERE provider = ?", [provider]);
       });
     },
     close() {

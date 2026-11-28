@@ -216,6 +216,12 @@ const crossings = [
     says: "imports e2b, which only machine/e2b.ts may",
   },
   {
+    crosses:
+      "a part opening a database file itself, so it runs only where node:sqlite does",
+    files: [["apps/data.ts", 'import { DatabaseSync } from "node:sqlite";']],
+    says: "imports node:sqlite, which only sql/sql.ts may",
+  },
+  {
     crosses: "a setting read from the environment outside server.ts",
     files: [["host.ts", "const key = process.env.FLAGS;"]],
     says: "host.ts reads process.env.FLAGS: only server.ts",

@@ -25,7 +25,7 @@ export const CONTEXTS = new Map<string, Context>([
     "apps",
     {
       owns: "The app gateway: each app's code in a worker on the computer, its data in SQLite on the host, its versions, what it reads from outside and its syncs, and the operations the agent may run",
-      uses: ["machine", "live", "datadir"],
+      uses: ["machine", "live", "datadir", "sql"],
     },
   ],
   [
@@ -116,7 +116,7 @@ export const CONTEXTS = new Map<string, Context>([
     "account",
     {
       owns: "The model account: the ChatGPT sign-in or an API key, their credentials, and the model the person chose",
-      uses: ["live", "datadir"],
+      uses: ["live", "datadir", "sql"],
     },
   ],
   [
@@ -162,6 +162,13 @@ export const CONTEXTS = new Map<string, Context>([
     },
   ],
   [
+    "sql",
+    {
+      owns: "The SQLite databases the host keeps, behind one interface a file on a self-hosted host or a Durable Object's storage in the cloud fills",
+      uses: [],
+    },
+  ],
+  [
     "processes",
     {
       owns: "The programs the host runs beside itself, killed when it exits, and the ports they take on its loopback",
@@ -174,8 +181,8 @@ export const CONTEXTS = new Map<string, Context>([
 export const PACKAGES = new Map<string, readonly string[]>([
   // Only the E2B adapter talks to E2B: nothing else knows which provider runs the agent's computer.
   ["e2b", ["machine/e2b.ts"]],
-  // Only apps/data.ts opens an app's data; the model's sign-ins are the host's one other database.
-  ["node:sqlite", ["apps/data.ts", "account/credentials.ts"]],
+  // Only sql/sql.ts opens a database file, so every part that keeps SQLite runs on any runtime that fills its interface.
+  ["node:sqlite", ["sql/sql.ts"]],
   // Only flags/flags.ts decides a feature flag, so the owner's flags.json is always the first word on it.
   ["flags", ["flags/flags.ts"]],
   ["flags/next", ["flags/flags.ts"]],

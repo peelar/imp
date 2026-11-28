@@ -37,7 +37,7 @@ Imp has three places where things run, and one rule about what lives where: **wh
 
 | Folder | What it owns | May use |
 | --- | --- | --- |
-| `apps/` | The app gateway: each app's code in a worker on the computer, its data in SQLite on the host, its versions, what it reads from outside and its syncs, and the operations the agent may run | `machine`, `live`, `datadir` |
+| `apps/` | The app gateway: each app's code in a worker on the computer, its data in SQLite on the host, its versions, what it reads from outside and its syncs, and the operations the agent may run | `machine`, `live`, `datadir`, `sql` |
 | `actions/` | The catalogue of what the imp can do outside its computer: the apps' operations and the MCP servers' tools behind one search and one run, and the rules a run follows | `apps` |
 | `studio/` | Making apps: previews, Save, Discard and Undo, the code the host keeps, and the web builds with the apps in them | `apps`, `live`, `datadir`, `processes` |
 | `agent/` | Who the imp is, the registry the parts install their tools and prompt sections on, and the Pi Durable harness that runs it |  |
@@ -50,16 +50,17 @@ Imp has three places where things run, and one rule about what lives where: **wh
 | `machine/` | The machine adapter contract, every provider's adapter, and the runtime the host installs on every machine | `processes` |
 | `backup/` | Every saved version of the apps' code, in git and pushed to GitHub with the GitHub connection | `apps`, `live`, `datadir` |
 | `connections/` | The accounts the host connects to, GitHub and the owner's MCP servers: signing in, handing the sign-in to the vault as a key, and the MCP client | `live`, `datadir`, `processes` |
-| `account/` | The model account: the ChatGPT sign-in or an API key, their credentials, and the model the person chose | `live`, `datadir` |
+| `account/` | The model account: the ChatGPT sign-in or an API key, their credentials, and the model the person chose | `live`, `datadir`, `sql` |
 | `tricks/` | The browser tasks the imp keeps on its computer, and how it uses the web | `live` |
 | `update/` | The host's updates to the latest release |  |
 | `flags/` | The feature flags: each one's default, deciding them from the owner's `flags.json` or Vercel Flags, and keeping the choice Settings makes for the next start | `datadir`, `live` |
 | `assistants/` | Other assistants, such as Claude Code or Cursor, using the apps the owner shares with them: the MCP server at /mcp and the owner's choice of apps | `apps`, `live`, `datadir` |
 | `live/` | Live answers: the topics a change names, and the streams that answer again when one changes |  |
 | `datadir/` | Reading back the JSON files the host keeps in its data directory, so a damaged one never stops the host |  |
+| `sql/` | The SQLite databases the host keeps, behind one interface a file on a self-hosted host or a Durable Object's storage in the cloud fills |  |
 | `processes/` | The programs the host runs beside itself, killed when it exits, and the ports they take on its loopback |  |
 
-`pnpm check` enforces this map (`scripts/boundaries.ts`). It refuses an import of another part's inner file, a use of a part the table doesn't list, an import of the top files from inside a part, a setting read from the environment anywhere but `server.ts`, and code in `host/machine/` that imports more than types from a part's entry. It also keeps packages to one place each: `e2b` to the E2B adapter, `node:sqlite` to the apps' data and the credentials, and the Flags SDK (`flags`, `@flags-sdk/vercel`) to `flags/flags.ts`, which decides every [feature flag](configuration.md#feature-flags). A part never reads a flag itself: `host.ts` hands it what the flag changes for it. A part that needs another one, or a new part, changes the table there and here in the same commit, and the check refuses a table here that differs from the one there. A part the person can see is named as the app names it (`tricks/`, `routines/`, `secrets/`); one they never see is named for what it does.
+`pnpm check` enforces this map (`scripts/boundaries.ts`). It refuses an import of another part's inner file, a use of a part the table doesn't list, an import of the top files from inside a part, a setting read from the environment anywhere but `server.ts`, and code in `host/machine/` that imports more than types from a part's entry. It also keeps packages to one place each: `e2b` to the E2B adapter, `node:sqlite` to `sql/sql.ts`, which every part that keeps SQLite uses, and the Flags SDK (`flags`, `@flags-sdk/vercel`) to `flags/flags.ts`, which decides every [feature flag](configuration.md#feature-flags). A part never reads a flag itself: `host.ts` hands it what the flag changes for it. A part that needs another one, or a new part, changes the table there and here in the same commit, and the check refuses a table here that differs from the one there. A part the person can see is named as the app names it (`tricks/`, `routines/`, `secrets/`); one they never see is named for what it does.
 
 The agent and the client reach each part the same way. A part installs its tools and prompt section on the agent's registry from its `tools.ts`, and names its reads and changes for the client in its `shell.ts`, which `shell-api.ts` puts together. So a part's folder says what the imp can do with it, what the person can do with it, and what it keeps. A part tells the open views about a change by its topic (`live/live.ts`), never by calling the views.
 

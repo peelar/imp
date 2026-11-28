@@ -2,10 +2,10 @@
 // The database's `user_version` counts the migrations it has had.
 import { copyFileSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { copyJson } from "@earendil-works/chord/json";
 import { compile, int, obj } from "@earendil-works/pi-schema";
 import type { Json, SqlValue } from "../../../sdk/app.ts";
+import { openSqliteFile, type SqlDatabase } from "../sql/sql.ts";
 import type { SqlRequest } from "./protocol.ts";
 
 const userVersion = compile(obj({ user_version: int() }));
@@ -21,7 +21,7 @@ export function openAppData(dir: string) {
   mkdirSync(dir, { recursive: true });
 
   const file = (slot: string) => path.join(dir, `${slot}.sqlite`);
-  const open = new Map<string, DatabaseSync>();
+  const open = new Map<string, SqlDatabase>();
 
   const database = (slot: string) => {
     const existing = open.get(slot);
@@ -30,7 +30,7 @@ export function openAppData(dir: string) {
       return existing;
     }
 
-    const db = new DatabaseSync(file(slot));
+    const db = openSqliteFile(file(slot));
 
     open.set(slot, db);
 
@@ -55,7 +55,7 @@ export function openAppData(dir: string) {
       return 0;
     }
 
-    const row = database(slot).prepare("PRAGMA user_version").get();
+    const row = database(slot).get("PRAGMA user_version");
 
     return userVersion.check(row) ? row.user_version : 0;
   };
@@ -80,7 +80,7 @@ export function openAppData(dir: string) {
       }
 
       try {
-        atomically(db, () => {
+        db.transaction(() => {
           for (const sql of schema.slice(version)) {
             db.exec(sql);
           }
@@ -130,25 +130,9 @@ export function openAppData(dir: string) {
   };
 }
 
-/** Runs `work` in one transaction. */
-function atomically<T>(db: DatabaseSync, work: () => T): T {
-  db.exec("BEGIN");
-
-  try {
-    const value = work();
-
-    db.exec("COMMIT");
-
-    return value;
-  } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
-  }
-}
-
-function answer(db: DatabaseSync, request: SqlRequest): Json {
+function answer(db: SqlDatabase, request: SqlRequest): Json {
   if (request.op === "batch") {
-    return atomically(db, () =>
+    return db.transaction(() =>
       request.statements.map((statement) =>
         run(db, statement.sql, statement.params ?? [])
       )
@@ -159,12 +143,10 @@ function answer(db: DatabaseSync, request: SqlRequest): Json {
     return run(db, request.sql, request.params);
   }
 
-  const statement = db.prepare(request.sql);
-
   const rows =
     request.op === "all"
-      ? statement.all(...request.params)
-      : (statement.get(...request.params) ?? null);
+      ? db.all(request.sql, request.params)
+      : (db.get(request.sql, request.params) ?? null);
 
   try {
     // SQLite's rows have no prototype and may hold what JSON cannot; the copy is plain JSON or throws.
@@ -177,17 +159,14 @@ function answer(db: DatabaseSync, request: SqlRequest): Json {
   }
 }
 
-function run(db: DatabaseSync, sql: string, params: readonly SqlValue[]) {
-  const result = db.prepare(sql).run(...params);
+function run(db: SqlDatabase, sql: string, params: readonly SqlValue[]) {
+  const { changes, lastInsertRowid } = db.run(sql, params);
 
-  return {
-    changes: Number(result.changes),
-    lastInsertRowid: Number(result.lastInsertRowid),
-  };
+  return { changes, lastInsertRowid };
 }
 
-function totalChanges(db: DatabaseSync) {
-  const row = db.prepare("SELECT total_changes() AS n").get();
+function totalChanges(db: SqlDatabase) {
+  const row = db.get("SELECT total_changes() AS n");
 
   return changeCount.check(row) ? row.n : 0;
 }
