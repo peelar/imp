@@ -1,4 +1,5 @@
-// The model account the agent runs on: a ChatGPT plan, or a key for an OpenAI-compatible API (api-key.ts).
+// The model account the agent runs on: a ChatGPT plan, or a key for an OpenAI-compatible API (api-key.ts). Imp's
+// cloud runs on a key alone: it hands no ChatGPT models, and a ChatGPT sign-in fails there and says to use a key.
 //
 // ChatGPT: the host is usually opened from another device (a phone on the tailnet), where ChatGPT's browser flow
 // cannot reach its localhost callback, so this uses ChatGPT's device code flow: the shell shows a code and a link, the
@@ -19,7 +20,9 @@ import {
 import { chatgptChoice } from "./fallback.ts";
 
 // What the other parts of the host use of this context's inner files (scripts/boundaries.ts).
-export { openCredentialStore } from "./credentials.ts";
+export { credentialStore, openCredentialStore } from "./credentials.ts";
+
+export { API } from "./api-key.ts";
 
 export { accountCalls } from "./shell.ts";
 
@@ -59,6 +62,12 @@ const SIGNED_OUT: Account = {
   models: [],
 };
 
+/** Why a ChatGPT sign-in fails where the account signs in with a key alone. */
+const KEY_ONLY = "This Imp connects to a model with an API key.";
+
+/** Choosing a ChatGPT model where there are none. */
+const noChatgpt = (id: string) => `Imp doesn't run on ${id}.`;
+
 const withKey = ({ baseUrl, model }: ApiSettings): Account => ({
   ...SIGNED_OUT,
   status: "signedIn",
@@ -95,28 +104,35 @@ const choiceFile = compile(obj({ chatgpt: str() }));
 
 /**
  * `chatgptModels` are the models a ChatGPT sign-in runs on, best first: the person chooses one, and it moves down
- * them as ChatGPT refuses one (fallback.ts). An API key names its own model.
+ * them as ChatGPT refuses one (fallback.ts). Without them the account signs in with an API key only. An API key
+ * names its own model.
  */
 export function modelAccount(
   models: MutableModels,
   topics: Topics,
-  chatgptModels: ChatgptModels
+  chatgptModels?: ChatgptModels
 ) {
   let state: Account = { ...SIGNED_OUT, status: "checking" };
 
   let attempt: AbortController | undefined;
 
-  const chatgpt = chooseChatgptModel(models, topics, chatgptModels);
+  const chatgpt = chatgptModels
+    ? chooseChatgptModel(models, topics, chatgptModels)
+    : undefined;
 
   const set = (next: Partial<Account>) => {
     state = { ...state, ...next };
     topics.changed(TOPIC);
   };
 
-  const ready = stored(models).then(set);
+  const ready = stored(models, chatgpt !== undefined).then(set);
 
   /** Runs one sign-in attempt to its end. A newer attempt, or a cancel, takes the account's state from it. */
   async function signIn(controller: AbortController) {
+    if (!chatgpt) {
+      throw new Error(KEY_ONLY);
+    }
+
     const flow = deviceCodeFlow(controller.signal, (code, url) => {
       if (attempt === controller) {
         set({ status: "waiting", code, url });
@@ -183,7 +199,7 @@ export function modelAccount(
     },
 
     /** Runs a ChatGPT sign-in on one of its models from now on, and after a restart. Answers why not, or "". */
-    chooseModel: chatgpt.choose,
+    chooseModel: chatgpt?.choose ?? noChatgpt,
 
     /** Signs in with an API key, once the API takes it. Answers why not, or "". */
     async useKey(input: ApiSettings) {
@@ -219,7 +235,7 @@ export function modelAccount(
     async signOut() {
       attempt?.abort();
       attempt = undefined;
-      await models.logout(CHATGPT);
+      await (chatgpt && models.logout(CHATGPT));
       await signOutOfKey(models);
       set(SIGNED_OUT);
     },
@@ -231,9 +247,9 @@ export type ModelAccount = ReturnType<typeof modelAccount>;
 /** What a ChatGPT sign-in shows of its models: the one the agent runs on, and the ones to choose from. */
 const withChoice = (
   state: Account,
-  chatgpt: ReturnType<typeof chooseChatgptModel>
+  chatgpt: ReturnType<typeof chooseChatgptModel> | undefined
 ): Account =>
-  state.kind === "chatgpt"
+  state.kind === "chatgpt" && chatgpt
     ? { ...state, model: chatgpt.current(), models: chatgpt.offered() }
     : state;
 
@@ -342,8 +358,11 @@ function chooseChatgptModel(
 }
 
 /** The account stored when the host starts. A stored ChatGPT sign-in wins over a stored key. */
-async function stored(models: MutableModels): Promise<Account> {
-  if (await hasCredential(models)) {
+async function stored(
+  models: MutableModels,
+  chatgpt: boolean
+): Promise<Account> {
+  if (chatgpt && (await hasCredential(models))) {
     return await signedIn(models);
   }
 

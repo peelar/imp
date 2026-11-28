@@ -91,19 +91,27 @@ const HEARTBEAT_MS = 20_000;
 /** Changes that arrive together, such as a streamed reply's tokens, are sent as one answer at most this often. */
 const COALESCE_MS = 40;
 
-/** Serves one resource as an event stream until the client goes away. */
-export async function serveLive({ req, res, topics, source }: LiveStream) {
-  res.writeHead(200, {
-    "content-type": "text/event-stream",
-    "cache-control": "no-store",
-    connection: "keep-alive",
-    "x-accel-buffering": "no",
-  });
+const EVENT_STREAM = {
+  "content-type": "text/event-stream",
+  "cache-control": "no-store",
+  connection: "keep-alive",
+  "x-accel-buffering": "no",
+};
+
+/**
+ * The events of one resource, written with `write` until `stop`: the answer now, and a new one whenever a topic changes
+ * and the answer differs. `first` resolves once the first answer is written.
+ */
+function liveEvents(
+  topics: Topics,
+  source: LiveSource,
+  write: (event: string) => void
+) {
   let closed = false;
   let last = "";
   let loading = false;
   let again = false;
-  let timer: NodeJS.Timeout | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
 
   /** Sends the answer when it differs from the last one sent. */
   const send = async () => {
@@ -111,7 +119,7 @@ export async function serveLive({ req, res, topics, source }: LiveStream) {
 
     if (!closed && value !== last) {
       last = value;
-      res.write(`data: ${value}\n\n`);
+      write(`data: ${value}\n\n`);
     }
   };
 
@@ -132,7 +140,7 @@ export async function serveLive({ req, res, topics, source }: LiveStream) {
       again = false;
 
       if (!closed) {
-        res.write(
+        write(
           `event: failure\ndata: ${JSON.stringify(error instanceof Error ? error.message : String(error))}\n\n`
         );
       }
@@ -157,17 +165,53 @@ export async function serveLive({ req, res, topics, source }: LiveStream) {
   const off = source.topics.map((topic) => topics.on(topic, schedule));
 
   const heartbeat = setInterval(() => {
-    res.write(": heartbeat\n\n");
+    write(": heartbeat\n\n");
   }, HEARTBEAT_MS);
 
-  req.on("close", () => {
-    closed = true;
-    clearInterval(heartbeat);
-    clearTimeout(timer);
+  return {
+    first: push(),
+    stop: () => {
+      closed = true;
+      clearInterval(heartbeat);
+      clearTimeout(timer);
 
-    for (const stop of off) {
-      stop();
-    }
+      for (const stop of off) {
+        stop();
+      }
+    },
+  };
+}
+
+/** Serves one resource as an event stream until the client goes away. */
+export async function serveLive({ req, res, topics, source }: LiveStream) {
+  res.writeHead(200, EVENT_STREAM);
+
+  const events = liveEvents(topics, source, (event) => {
+    res.write(event);
   });
-  await push();
+
+  req.on("close", () => {
+    events.stop();
+  });
+  await events.first;
+}
+
+/** One resource as an event stream in a web Response, as a Worker serves it, until the client goes away. */
+export function liveResponse(topics: Topics, source: LiveSource): Response {
+  const encoder = new TextEncoder();
+  let events: ReturnType<typeof liveEvents> | undefined;
+
+  const body = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      events = liveEvents(topics, source, (event) => {
+        controller.enqueue(encoder.encode(event));
+      });
+      await events.first;
+    },
+    cancel() {
+      events?.stop();
+    },
+  });
+
+  return new Response(body, { headers: EVENT_STREAM });
 }

@@ -32,7 +32,7 @@ export function openCredentialStore(
 }
 
 /** The store on any SQL database: a file on a self-hosted host, a Durable Object's SQLite in the cloud. */
-function credentialStore(
+export function credentialStore(
   db: SqlDatabase
 ): CredentialStore & { close: () => void } {
   db.exec(

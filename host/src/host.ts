@@ -13,7 +13,12 @@ import { type AppGateway, appGateway, hasAppData } from "./apps/apps.ts";
 import { openAssistants } from "./assistants/assistants.ts";
 import { type AppBackup, appBackup, type GithubApi } from "./backup/backup.ts";
 import { openConnections } from "./connections/connections.ts";
-import { TOPIC as CHAT, openChats, threadsExtension } from "./chats/chats.ts";
+import {
+  TOPIC as CHAT,
+  indexFile,
+  openChats,
+  threadsExtension,
+} from "./chats/chats.ts";
 import {
   type Computer,
   openComputer,
@@ -320,7 +325,7 @@ async function openAgent(
     topics,
     apps: gateway.apps,
     context,
-    dataDir: options.dataDir,
+    store: indexFile(options.dataDir),
     agent,
   });
 

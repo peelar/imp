@@ -1,11 +1,44 @@
 // Imp's cloud Worker: the one door to every person's Imp. It serves Better Auth's routes under /api/auth, a sign-in
-// page to anyone who has not signed in, and sends every other request to the signed-in person's own Imp object.
+// page to anyone who has not signed in, the shell's web build to whoever has, and sends every other request under
+// /api to the signed-in person's own Imp object. Every request runs it before the build's files, so the shell itself
+// is only for people signed in.
 import { auth, type AuthEnv } from "./auth.ts";
 import { ACCOUNT_HEADER, Imp } from "./imp.ts";
 
 export { Imp };
 
-type Env = AuthEnv & { readonly IMP: DurableObjectNamespace<Imp> };
+type Env = AuthEnv & {
+  readonly IMP: DurableObjectNamespace<Imp>;
+  /** The shell's web build (client/dist), when the deploy carried one. */
+  readonly ASSETS?: Fetcher;
+};
+
+/**
+ * A file of the shell's web build. A path that is no file is one of the shell's routes, which it draws from
+ * shell.html, as a self-hosted host serves it (host/src/static.ts).
+ */
+async function shellFile(request: Request, assets: Fetcher | undefined) {
+  if (!assets) {
+    return new Response("This deploy carries no web build of the shell.", {
+      status: 503,
+    });
+  }
+
+  const url = new URL(request.url);
+
+  // The address the shell asks its host at, for a build with none baked in (client/app.ts).
+  if (url.pathname === "/assets/host.json") {
+    return Response.json({ origin: url.origin });
+  }
+
+  const file = await assets.fetch(request);
+
+  if (file.status !== 404 || request.method !== "GET") {
+    return file;
+  }
+
+  return await assets.fetch(new URL("/shell.html", url));
+}
 
 const SIGN_IN = `<!doctype html>
 <html lang="en">
@@ -57,6 +90,10 @@ export default {
         : new Response(SIGN_IN, {
             headers: { "content-type": "text/html; charset=utf-8" },
           });
+    }
+
+    if (!pathname.startsWith("/api/")) {
+      return await shellFile(request, env.ASSETS);
     }
 
     const headers = new Headers(request.headers);

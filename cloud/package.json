@@ -4,17 +4,20 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "deploy": "alchemy deploy",
+    "deploy": "(cd ../client && API_BASE_URL= bun exact.mjs web-build --out dist) && alchemy deploy",
     "destroy": "alchemy destroy",
     "test": "node --test 'test/*.test.ts'"
   },
   "dependencies": {
+    "@earendil-works/chord": "1.7.0",
+    "@earendil-works/pi-ai": "1.7.0",
+    "@earendil-works/pi-durable": "1.7.0",
+    "@earendil-works/pi-schema": "1.7.0",
     "better-auth": "1.7.29"
   },
   "devDependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.87",
     "@cloudflare/workers-types": "5.20261128.1",
-    "@earendil-works/pi-schema": "1.7.0",
     "@effect/platform-node": "4.1.7",
     "alchemy": "2.0.0-beta.87",
     "effect": "4.1.7",

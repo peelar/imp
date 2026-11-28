@@ -1,7 +1,8 @@
 // Imp's cloud: the shared resources every person's Imp runs on (docs/cloud.md). Nothing here is per person: a
 // person's Imp is a Durable Object, which exists as soon as the Worker addresses it by the person's account.
 //
-//   pnpm --filter @imp/cloud deploy     needs a Cloudflare profile (alchemy signs in on first use) and, in cloud/.env:
+//   pnpm --filter @imp/cloud deploy     builds the shell (client/dist) and deploys. It needs Exact (sh scripts/setup.sh),
+//   a Cloudflare profile (alchemy signs in on first use) and, in cloud/.env:
 //     GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET   a Google OAuth web client whose redirect URI is <url>/api/auth/callback/google
 //     IMP_CLOUD_URL                            the address people open, such as https://imp.example.com
 //     INVITED_EMAILS                           who may create an account, comma-separated, while the cloud is invite-only
@@ -18,6 +19,9 @@ export const AuthDb = Cloudflare.D1.Database("AuthDb", {
 
 export const Worker = Cloudflare.Worker("Imp", {
   main: "./src/worker.ts",
+  // The shell's web build, which scripts/setup.sh makes (API_BASE_URL empty, so it asks the page's own origin). The
+  // Worker runs first, so only a person signed in gets it.
+  assets: { directory: "../client/dist", runWorkerFirst: true },
   compatibility: { date: COMPATIBILITY_DATE, flags: COMPATIBILITY_FLAGS },
   env: {
     DB: AuthDb,

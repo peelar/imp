@@ -1,5 +1,6 @@
 // The person's conversations with the imp. The host keeps their list, the one open in the shell, and each one's title
-// (its first message) in `conversations.json` in its data directory; a host from before there were several adopts its
+// (its first message) where it is handed to keep them: `conversations.json` in a self-hosted host's data directory
+// (indexFile), a Durable Object's storage in Imp's cloud. A host from before there were several adopts its
 // one conversation, the harness's root. A new chat stays out of the sidebar until something is said in it, and an
 // archived one leaves it but is kept. Each
 // routine's conversation is kept here too, named by the routine, so it can be shown, written in and counted as busy
@@ -103,31 +104,52 @@ export type ChatsOptions = {
   /** The apps whose actions the transcript names. */
   readonly apps: () => readonly AppLabel[];
   readonly context: Context;
-  readonly dataDir: string;
+  /** Where the list of conversations is kept. */
+  readonly store: IndexStore;
   /** The model and working directory every conversation runs with, read again on every start and switch. */
   readonly agent: () => AgentChange;
 };
 
-/** The list a file holds; none when there is no file or it does not hold one. */
-function readIndex(file: string): Index | undefined {
-  if (!existsSync(file)) {
+/** Where the list of conversations is kept, as JSON: `read` answers what was last written, undefined before the first write. */
+export type IndexStore = {
+  readonly read: () => string | undefined;
+  readonly write: (json: string) => void;
+};
+
+/** The list in DATA_DIR/conversations.json, which only the host can read. */
+export function indexFile(dataDir: string): IndexStore {
+  const file = path.join(dataDir, "conversations.json");
+
+  return {
+    read: () => (existsSync(file) ? readFileSync(file, "utf-8") : undefined),
+    write: (json) => {
+      writeFileSync(file, json, { mode: 0o600 });
+    },
+  };
+}
+
+/** The list that is kept; none when none was written or what was does not hold one. */
+function readIndex(store: IndexStore): Index | undefined {
+  const written = store.read();
+
+  if (written === undefined) {
     return undefined;
   }
 
   try {
-    const value: unknown = JSON.parse(readFileSync(file, "utf-8"));
+    const value: unknown = JSON.parse(written);
 
     if (stored.check(value) && value.list.some((c) => c.id === value.current)) {
-      // SAFETY: conversation ids are the harness's integers, which the file keeps as they were given.
+      // SAFETY: conversation ids are the harness's integers, which the list keeps as they were given.
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the schema checks an integer, the brand is the harness's
       return value as Index;
     }
   } catch {
-    // Not JSON: reported below like any other file that holds no list.
+    // Not JSON: reported below like anything else that holds no list.
   }
 
   console.error(
-    `chat: ${file} does not hold the list of conversations; starting from the first one.`
+    "chat: the kept list of conversations does not hold one; starting from the first one."
   );
 
   return undefined;
@@ -463,14 +485,13 @@ async function adopt({
 
 export async function openChats(options: ChatsOptions) {
   const { harness, context } = options;
-  const file = path.join(options.dataDir, "conversations.json");
   const conversations = watched(options);
   const conversation = conversations.get;
 
-  const index = readIndex(file) ?? (await adopt(options));
+  const index = readIndex(options.store) ?? (await adopt(options));
 
   const save = () => {
-    writeFileSync(file, JSON.stringify(index), { mode: 0o600 });
+    options.store.write(JSON.stringify(index));
   };
 
   save();

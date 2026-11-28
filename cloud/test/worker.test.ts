@@ -3,9 +3,10 @@
 // present them as the Mac app does, in an Authorization header.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
+import http from "node:http";
 import path from "node:path";
 import { after, before, test } from "node:test";
-import { compile, obj, str } from "@earendil-works/pi-schema";
+import { compile, int, obj, str } from "@earendil-works/pi-schema";
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
 import { COMPATIBILITY_DATE, COMPATIBILITY_FLAGS } from "../compatibility.ts";
@@ -16,9 +17,51 @@ const URL_ = "https://imp.example.test";
 /** What Better Auth answers a social sign-in with: where to send the browser. */
 const signInAnswer = compile(obj({ url: str() }, { open: true }));
 
+/** Where a Node server listens on TCP. */
+const listening = compile(obj({ port: int() }, { open: true }));
+
 let mf: Miniflare;
 
+/** What the fake model was asked, each request's body; it answers every one with REPLY, streamed in two parts. */
+const asked: string[] = [];
+const REPLY = "Hello from your own model.";
+
+/** A part of a streamed reply. */
+type Delta = { readonly role?: string; readonly content?: string };
+
+/** An API that speaks OpenAI's Chat Completions, as the person's key reaches it. */
+const model = http.createServer((req, res) => {
+  let body = "";
+
+  req.on("data", (chunk: Buffer) => {
+    body += chunk.toString();
+  });
+  req.on("end", () => {
+    if (req.url?.endsWith("/models")) {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ data: [{ id: "m" }] }));
+
+      return;
+    }
+
+    asked.push(body);
+    res.writeHead(200, { "content-type": "text/event-stream" });
+
+    const chunk = (delta: Delta, finish: string | null = null) =>
+      `data: ${JSON.stringify({ id: "r", object: "chat.completion.chunk", created: 1, model: "m", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
+
+    res.write(chunk({ role: "assistant", content: REPLY.slice(0, 6) }));
+    res.write(chunk({ content: REPLY.slice(6) }));
+    res.write(chunk({}, "stop"));
+    res.end("data: [DONE]\n\n");
+  });
+});
+
 before(async () => {
+  await new Promise<void>((resolve) => {
+    model.listen(0, "127.0.0.1", resolve);
+  });
+
   const bundle = await build({
     entryPoints: [path.join(root, "src", "worker.ts")],
     bundle: true,
@@ -72,6 +115,7 @@ before(async () => {
 
 after(async () => {
   await mf.dispose();
+  model.close();
 });
 
 /** A person Better Auth would have created after Google's callback, signed in with a session token. */
@@ -167,4 +211,112 @@ test("an Imp object refuses an account that isn't its owner's", async () => {
 
   assert.equal(other.status, 403);
   await other.body?.cancel();
+});
+
+const call = async (
+  name: string,
+  args: readonly unknown[],
+  headers: Record<string, string>
+) => {
+  const response = await mf.dispatchFetch(`${URL_}/api/call/${name}`, {
+    method: "POST",
+    headers: { ...headers, "content-type": "application/json" },
+    body: JSON.stringify(args),
+  });
+
+  return await response.json();
+};
+
+/** The first answer a live stream sends that `wanted` takes, read as the shell reads it. */
+async function liveUntil(
+  source: string,
+  headers: Record<string, string>,
+  wanted: (answer: string) => boolean
+) {
+  const response = await get(`/api/live/${source}`, headers);
+
+  assert.equal(response.status, 200);
+  assert.match(
+    response.headers.get("content-type") ?? "",
+    /text\/event-stream/
+  );
+
+  const reader: ReadableStreamDefaultReader<Uint8Array> | undefined =
+    response.body?.getReader();
+
+  const decoder = new TextDecoder();
+  let written = "";
+
+  assert.ok(reader);
+
+  try {
+    for (;;) {
+      // oxlint-disable-next-line no-await-in-loop -- a stream is read one chunk at a time
+      const { value, done } = await reader.read();
+
+      assert.ok(
+        !done,
+        `the ${source} stream ended before the answer: ${written}`
+      );
+      written += decoder.decode(value, { stream: true });
+
+      const found = [...written.matchAll(/^data: (.*)$/gm)]
+        .map((match) => match[1] ?? "")
+        .find(wanted);
+
+      if (found !== undefined) {
+        return found;
+      }
+    }
+  } finally {
+    await reader.cancel();
+  }
+}
+
+test("a person connects their own key, and their imp answers in the chat; nobody else's chat shows it", async () => {
+  const ada = await signedIn("ada-chat", "ada.chat@example.com");
+  const grace = await signedIn("grace-chat", "grace.chat@example.com");
+  const address = model.address();
+
+  assert.ok(listening.check(address));
+
+  const baseUrl = `http://127.0.0.1:${String(address.port)}/v1`;
+
+  assert.deepEqual(await call("chatSend", ["Hi"], ada), {
+    ok: false,
+    error: "Sign in first.",
+  });
+  assert.deepEqual(await call("accountSignIn", [], ada), {
+    ok: true,
+    error: "",
+  });
+  assert.match(
+    await liveUntil("account", ada, (answer) => answer.includes("failed")),
+    /connects to a model with an API key/
+  );
+  assert.deepEqual(await call("accountUseKey", [baseUrl, "sk-ada", "m"], ada), {
+    ok: true,
+    error: "",
+  });
+  assert.deepEqual(await call("chatSend", ["What can you do?"], ada), {
+    ok: true,
+    error: "",
+  });
+
+  const chat = await liveUntil(
+    "chat",
+    ada,
+    (answer) => answer.includes(REPLY) && answer.includes('"busy":false')
+  );
+
+  assert.match(chat, /What can you do\?/);
+  assert.match(asked.at(-1) ?? "", /What can you do\?/);
+
+  const graces = await liveUntil("chat", grace, () => true);
+
+  assert.doesNotMatch(graces, /What can you do|Hello from/);
+  assert.match(
+    await liveUntil("account", grace, () => true),
+    /"status":"signedOut"/
+  );
 });
