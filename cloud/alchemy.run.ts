@@ -23,36 +23,40 @@ export const AuthDb = Cloudflare.D1.Database("AuthDb", {
  * The Worker's custom domain: IMP_CLOUD_URL's host, unless that is the Worker's own workers.dev address, which needs
  * none (and is all a first deploy can know, docs/cloud.md).
  */
-const customDomain = Effect.map(Config.String("IMP_CLOUD_URL"), (url) => {
-  const { hostname } = new URL(url);
+const customDomain = Config.String("IMP_CLOUD_URL").pipe(
+  Effect.map((url) => {
+    const { hostname } = new URL(url);
 
-  return hostname.endsWith(".workers.dev") ? undefined : hostname;
-});
+    return hostname.endsWith(".workers.dev") ? undefined : hostname;
+  })
+);
 
 export const Worker = Cloudflare.Worker(
   "Imp",
-  Effect.map(customDomain, (domain) => ({
-    main: "./src/worker.ts",
-    ...(domain && { domain }),
-    // The shell's web build, which scripts/setup.sh makes (API_BASE_URL empty, so it asks the page's own origin). The
-    // Worker runs first, so only a person signed in gets it.
-    assets: { directory: "../client/dist", runWorkerFirst: true },
-    compatibility: { date: COMPATIBILITY_DATE, flags: COMPATIBILITY_FLAGS },
-    env: {
-      DB: AuthDb,
-      // One per person, named by their account (src/imp.ts).
-      IMP: Cloudflare.DurableObject("Imp"),
-      // Runs each app's code as a Dynamic Worker, in a facet of its person's Imp (src/apps.ts).
-      LOADER: Cloudflare.WorkerLoader(),
-      GOOGLE_CLIENT_ID: Config.String("GOOGLE_CLIENT_ID"),
-      GOOGLE_CLIENT_SECRET: Config.Redacted("GOOGLE_CLIENT_SECRET"),
-      IMP_CLOUD_URL: Config.String("IMP_CLOUD_URL"),
-      INVITED_EMAILS: Config.String("INVITED_EMAILS"),
-      // Signs sessions. Minted once and kept in Alchemy's state, so a deploy never signs everyone out. makeRandom binds
-      // the text itself; Random would bind the whole resource as a JSON object.
-      BETTER_AUTH_SECRET: Alchemy.makeRandom("BetterAuthSecret"),
-    },
-  }))
+  customDomain.pipe(
+    Effect.map((domain) => ({
+      main: "./src/worker.ts",
+      ...(domain && { domain }),
+      // The shell's web build, which scripts/setup.sh makes (API_BASE_URL empty, so it asks the page's own origin). The
+      // Worker runs first, so only a person signed in gets it.
+      assets: { directory: "../client/dist", runWorkerFirst: true },
+      compatibility: { date: COMPATIBILITY_DATE, flags: COMPATIBILITY_FLAGS },
+      env: {
+        DB: AuthDb,
+        // One per person, named by their account (src/imp.ts).
+        IMP: Cloudflare.DurableObject("Imp"),
+        // Runs each app's code as a Dynamic Worker, in a facet of its person's Imp (src/apps.ts).
+        LOADER: Cloudflare.WorkerLoader(),
+        GOOGLE_CLIENT_ID: Config.String("GOOGLE_CLIENT_ID"),
+        GOOGLE_CLIENT_SECRET: Config.Redacted("GOOGLE_CLIENT_SECRET"),
+        IMP_CLOUD_URL: Config.String("IMP_CLOUD_URL"),
+        INVITED_EMAILS: Config.String("INVITED_EMAILS"),
+        // Signs sessions. Minted once and kept in Alchemy's state, so a deploy never signs everyone out. makeRandom binds
+        // the text itself; Random would bind the whole resource as a JSON object.
+        BETTER_AUTH_SECRET: Alchemy.makeRandom("BetterAuthSecret"),
+      },
+    }))
+  )
 );
 
 export default Alchemy.Stack(
