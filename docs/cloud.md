@@ -29,14 +29,14 @@ The workflow reads these from the repository's Actions secrets. While any is mis
 | Secret | What it is | How to make it |
 | --- | --- | --- |
 | `CLOUDFLARE_ACCOUNT_ID` | The account the stack deploys into | Cloudflare dashboard → Account home → the account's ⋯ menu → Copy account ID. |
-| `CLOUDFLARE_API_TOKEN` | How CI signs in to Cloudflare | Cloudflare dashboard → My Profile → API Tokens → Create Token → Custom token, named `imp-cloud-ci`, for the one account, with Workers Scripts Edit, D1 Edit, Secrets Store Edit, Account Settings Read, Workers Tail Read and Workers Observability Read. |
+| `CLOUDFLARE_API_TOKEN` | How CI signs in to Cloudflare | Cloudflare dashboard → My Profile → API Tokens → Create Token → Custom token, named `imp-cloud-ci`, for the one account, with Workers Scripts Edit, D1 Edit, Secrets Store Edit, Account Settings Read, Workers Tail Read and Workers Observability Read, plus Zone Read, Workers Routes Edit and DNS Edit on the zone of a custom domain. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in | Google Cloud console → APIs & Services → Credentials → Create OAuth client ID → Web application, with `<IMP_CLOUD_URL>/api/auth/callback/google` as an authorized redirect URI. Its consent screen needs the `email` and `profile` scopes. While the consent screen is in Testing, only its test users can sign in, so add each invited email there too. |
-| `IMP_CLOUD_URL` | The address people open, with no trailing slash | The Worker's `workers.dev` address, which the first deploy prints as the stack's `url`, or a custom domain routed to the Worker. |
+| `IMP_CLOUD_URL` | The address people open, with no trailing slash | A host on a zone in the same Cloudflare account, such as `https://imp.peelar.dev`: the deploy makes it the Worker's custom domain, with its DNS record and certificate. Or the Worker's `workers.dev` address, which a deploy prints as the stack's `url`. |
 | `INVITED_EMAILS` | Who may create an account, comma-separated | The Google accounts to let in. |
 
 Set each with `gh secret set <NAME> --repo peelar/imp` (it reads the value from stdin), then rerun the latest Cloud run from the Actions tab or with `gh workflow run cloud.yml --repo peelar/imp`.
 
-The first deploy can't know its `workers.dev` address yet. Set `IMP_CLOUD_URL` to any https address, let the deploy run (the smoke check fails), read the `url` the deploy step printed, then set `IMP_CLOUD_URL` to it, add its callback to the Google client, and rerun.
+With a custom domain the first deploy needs nothing more. Without one it can't know its `workers.dev` address yet: set `IMP_CLOUD_URL` to any `workers.dev` address, let the deploy run (the smoke check fails), read the `url` the deploy step printed, then set `IMP_CLOUD_URL` to it, add its callback to the Google client, and rerun.
 
 ### Looking at production
 
