@@ -28,9 +28,9 @@ The workflow reads these from the repository's Actions secrets. While any is mis
 
 | Secret | What it is | How to make it |
 | --- | --- | --- |
-| `CLOUDFLARE_ACCOUNT_ID` | The account the stack deploys into | Cloudflare dashboard → Account home → the account's ⋯ menu → Copy account ID, or `npx alchemy profile login` in `cloud/` and read it from the prompt. |
-| `CLOUDFLARE_API_TOKEN` | How CI signs in to Cloudflare | In `cloud/`, signed in with `npx alchemy profile login`: `npx alchemy provider cloudflare token --name imp-cloud-ci --account-id <id>` creates a token scoped to what Alchemy deploys. |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in | Google Cloud console → APIs & Services → Credentials → Create OAuth client ID → Web application, with `<IMP_CLOUD_URL>/api/auth/callback/google` as an authorized redirect URI. Its consent screen needs the `email` and `profile` scopes. |
+| `CLOUDFLARE_ACCOUNT_ID` | The account the stack deploys into | Cloudflare dashboard → Account home → the account's ⋯ menu → Copy account ID. |
+| `CLOUDFLARE_API_TOKEN` | How CI signs in to Cloudflare | Cloudflare dashboard → My Profile → API Tokens → Create Token → Custom token, named `imp-cloud-ci`, for the one account, with Workers Scripts Edit, D1 Edit, Secrets Store Edit, Account Settings Read, Workers Tail Read and Workers Observability Read. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in | Google Cloud console → APIs & Services → Credentials → Create OAuth client ID → Web application, with `<IMP_CLOUD_URL>/api/auth/callback/google` as an authorized redirect URI. Its consent screen needs the `email` and `profile` scopes. While the consent screen is in Testing, only its test users can sign in, so add each invited email there too. |
 | `IMP_CLOUD_URL` | The address people open, with no trailing slash | The Worker's `workers.dev` address, which the first deploy prints as the stack's `url`, or a custom domain routed to the Worker. |
 | `INVITED_EMAILS` | Who may create an account, comma-separated | The Google accounts to let in. |
 
@@ -40,7 +40,7 @@ The first deploy can't know its `workers.dev` address yet. Set `IMP_CLOUD_URL` t
 
 ### Looking at production
 
-From `cloud/`, signed in to the account with `npx alchemy profile login` (or with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the environment). Each command evaluates the stack, so it also needs the four app values in `cloud/.env` or fails with `SchemaError(Expected string at ["GOOGLE_CLIENT_ID"])`. GitHub won't show a secret again once set, so keep the real values somewhere you can read; for `logs` alone, placeholders do, since it changes nothing.
+From `cloud/`, with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in `cloud/.env` (Alchemy reads it) or the environment. Each command evaluates the stack, so it also needs the four app values there or fails with `SchemaError(Expected string at ["GOOGLE_CLIENT_ID"])`. GitHub won't show a secret again once set, so keep the real values somewhere you can read; for `logs` alone, placeholders do, since it changes nothing.
 
 - `pnpm run plan` shows what a deploy of the checkout would change.
 - `pnpm run logs --since 1h`, or `--tail`, reads the Worker's logs: each request, `console` output and exceptions, including those of every person's Imp object. Workers Logs are on (Alchemy's default for a Worker).
