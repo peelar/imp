@@ -34,8 +34,9 @@ export const Worker = Cloudflare.Worker("Imp", {
     GOOGLE_CLIENT_SECRET: Config.Redacted("GOOGLE_CLIENT_SECRET"),
     IMP_CLOUD_URL: Config.String("IMP_CLOUD_URL"),
     INVITED_EMAILS: Config.String("INVITED_EMAILS"),
-    // Signs sessions. Minted once and kept in Alchemy's state, so a deploy never signs everyone out.
-    BETTER_AUTH_SECRET: Alchemy.Random("BetterAuthSecret"),
+    // Signs sessions. Minted once and kept in Alchemy's state, so a deploy never signs everyone out. makeRandom binds
+    // the text itself; Random would bind the whole resource as a JSON object.
+    BETTER_AUTH_SECRET: Alchemy.makeRandom("BetterAuthSecret"),
   },
 });
 
