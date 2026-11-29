@@ -1,9 +1,10 @@
-// Imp's cloud Worker: the one door to every person's Imp. It serves Better Auth's routes under /api/auth, a sign-in
-// page to anyone who has not signed in, the shell's web build to whoever has, and sends every other request under
-// /api to the signed-in person's own Imp object. Every request runs it before the build's files, so the shell itself
+// Imp's cloud Worker: the one door to every person's Imp. It serves Better Auth's routes under /api/auth, the landing
+// page (landing.ts) to anyone who has not signed in, with the build's fonts, art and icons it is drawn from, the
+// shell's web build to whoever has, and sends every other request under /api to the signed-in person's own Imp object. Every request runs it before the build's files, so the shell itself
 // is only for people signed in.
 import { auth, type AuthEnv } from "./auth.ts";
 import { ACCOUNT_HEADER, Imp } from "./imp.ts";
+import { LANDING } from "./landing.ts";
 
 export { Imp };
 
@@ -40,38 +41,8 @@ async function shellFile(request: Request, assets: Fetcher | undefined) {
   return await assets.fetch(new URL("/shell.html", url));
 }
 
-const SIGN_IN = `<!doctype html>
-<html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sign in to Imp</title>
-<style>
-  body { font: 15px/1.5 system-ui, sans-serif; margin: 0; min-height: 100vh; display: grid; place-items: center; }
-  main { max-width: 22rem; padding: 2rem; }
-  button { font: inherit; padding: 0.6rem 1rem; border-radius: 8px; border: 1px solid #ccc; background: #fff; cursor: pointer; }
-  p.error { color: #b42318; }
-</style>
-<main>
-  <h1>Imp</h1>
-  <p>Sign in to open your Imp. Each person sees only their own.</p>
-  <button id="google">Continue with Google</button>
-  <p class="error" id="error" hidden></p>
-</main>
-<script>
-  const error = document.getElementById("error");
-  const said = new URLSearchParams(location.search).get("error");
-  if (said) { error.textContent = said.replaceAll("_", " "); error.hidden = false; }
-  document.getElementById("google").addEventListener("click", async () => {
-    const response = await fetch("/api/auth/sign-in/social", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ provider: "google", callbackURL: "/", errorCallbackURL: "/" }),
-    });
-    const { url } = await response.json();
-    if (url) location.href = url;
-  });
-</script>
-</html>`;
+/** The build's files anyone may load: the fonts, art and icons the landing page is drawn from. Nothing personal. */
+const PUBLIC_FILES = /^\/assets\/(?:fonts|art|icons)\//;
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -82,12 +53,16 @@ export default {
       return await signIn.handler(request);
     }
 
+    if (PUBLIC_FILES.test(pathname) && env.ASSETS) {
+      return await env.ASSETS.fetch(request);
+    }
+
     const session = await signIn.api.getSession({ headers: request.headers });
 
     if (!session) {
       return pathname.startsWith("/api/")
         ? Response.json({ error: "Sign in to Imp first." }, { status: 401 })
-        : new Response(SIGN_IN, {
+        : new Response(LANDING, {
             headers: { "content-type": "text/html; charset=utf-8" },
           });
     }

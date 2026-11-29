@@ -199,11 +199,15 @@ async function signedIn(id: string, email: string) {
 const get = async (pathname: string, headers: Record<string, string> = {}) =>
   await mf.dispatchFetch(`${URL_}${pathname}`, { headers });
 
-test("someone who has not signed in gets the sign-in page, and the API turns them away", async () => {
+test("someone who has not signed in gets the landing page, and the API turns them away", async () => {
   const page = await get("/");
 
   assert.equal(page.status, 200);
-  assert.match(await page.text(), /Continue with Google/);
+
+  const html = await page.text();
+
+  assert.match(html, /Sign in with Google/);
+  assert.match(html, /releases\/latest\/download\/Imp-macos\.zip/);
 
   const api = await get("/api/me");
 
