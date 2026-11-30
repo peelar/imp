@@ -1,5 +1,16 @@
 # Imp
 
+## Who Imp is for
+
+Imp is for people who do knowledge work and are not engineers. Decide every screen, word and setup step for them.
+
+- The person never needs a terminal, a config file, an API key they must make themselves, or another coding agent.
+- The app's words are theirs: "your Mac", "your files", "the imp's computer". Never VM, container, sandbox, SSH, token or tailnet outside Settings' advanced parts and `docs/`.
+- The person asks for an outcome. The imp chooses where to work, and the chat says where.
+- Imp's cloud with the Mac app is the product. Self-hosting is how Imp is developed and tested, not something Imp is positioned or designed around: keep it working, and never shape a screen or a flow for it.
+
+## Conventions
+
 Rules and conventions you can't read from the code. For how things work, read the code.
 
 - A secret's value lives only in the vault. The only code that reads it back is mitmproxy's addon (`host/src/secrets/inject.py`) and `signIn` in `host/src/secrets/logins.ts`. Never log it, show it, or send it to the agent's machine. The machine gets stand-ins for API keys, and a login is typed straight into its own site's page.
