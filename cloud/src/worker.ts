@@ -4,7 +4,7 @@
 // sends every other request under /api to the signed-in person's own Imp object. Every request runs it before the
 // build's files, so the shell itself is only for people signed in.
 import { auth, type AuthEnv, MAC_PAGE } from "./auth.ts";
-import { ACCOUNT_HEADER, Imp } from "./imp.ts";
+import { ACCOUNT_HEADER, EMAIL_HEADER, Imp } from "./imp.ts";
 import { landing, macPage } from "./landing.ts";
 
 export { Imp };
@@ -127,6 +127,7 @@ async function bySession(
   const headers = new Headers(request.headers);
 
   headers.set(ACCOUNT_HEADER, session.user.id);
+  headers.set(EMAIL_HEADER, session.user.email);
 
   return await env.IMP.getByName(session.user.id).fetch(
     new Request(request, { headers })

@@ -8,6 +8,11 @@
 //     IMP_CLOUD_URL                            the address people open, such as https://imp.example.com; a host on a zone
 //                                              in the same Cloudflare account becomes the Worker's custom domain
 //     INVITED_EMAILS                           who may create an account, comma-separated, while the cloud is invite-only
+//     E2B_API_KEY                              the owner's E2B account, which every person's computer runs on
+//   and, optionally:
+//     COMPUTER_DAILY_MINUTES                   how long each person's computer may run a day (UTC), 120 when unset; 0
+//                                              leaves the cloud without computers
+//     COMPUTER_STOPPED_EMAILS                  whose computers the owner switched off, comma-separated
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";
 import * as Config from "effect/Config";
@@ -51,6 +56,16 @@ export const Worker = Cloudflare.Worker(
         GOOGLE_CLIENT_SECRET: Config.Redacted("GOOGLE_CLIENT_SECRET"),
         IMP_CLOUD_URL: Config.String("IMP_CLOUD_URL"),
         INVITED_EMAILS: Config.String("INVITED_EMAILS"),
+        // Each person's computer (src/computer.ts, docs/cloud.md): the owner's E2B account pays for all of them.
+        E2B_API_KEY: Config.Redacted("E2B_API_KEY"),
+        COMPUTER_DAILY_MINUTES: Config.String("COMPUTER_DAILY_MINUTES").pipe(
+          Config.withDefault("120")
+        ),
+        COMPUTER_STOPPED_EMAILS: Config.String("COMPUTER_STOPPED_EMAILS").pipe(
+          Config.withDefault("")
+        ),
+        // Signs each computer's agentd token, minted once like BETTER_AUTH_SECRET.
+        MACHINE_SECRET: Alchemy.makeRandom("MachineSecret"),
         // Signs sessions. Minted once and kept in Alchemy's state, so a deploy never signs everyone out. makeRandom binds
         // the text itself; Random would bind the whole resource as a JSON object.
         BETTER_AUTH_SECRET: Alchemy.makeRandom("BetterAuthSecret"),

@@ -30,6 +30,8 @@ export {
   runtime as machineRuntime,
 } from "./runtime.ts";
 
+export type { Runtime } from "./runtime.ts";
+
 export { probeSsh, sshProvider } from "./ssh.ts";
 
 export type MachineProvider = {
@@ -70,6 +72,11 @@ export type MachineSpec = {
   readonly image: string;
   /** Suspend after this long without `keepAlive()`, where the provider can suspend. */
   readonly idleSuspendMs: number;
+  /**
+   * When the machine suspends at the latest, as a time in ms, read at each `ensure()` and `keepAlive()`: neither keeps
+   * it running past then. Only providers that suspend on their own clock (E2B) heed it.
+   */
+  readonly deadline?: () => number;
 };
 
 export type Machine = {

@@ -53,7 +53,7 @@ An `Endpoint` is a URL and the headers it needs. A host reaches pi-env through `
 
 Each adapter does the same four things in its own way: run the setup, copy the runtime files, start agentd, and check its health.
 
-- **E2B** bakes the setup into one template per setup version and size, so a new sandbox starts set up. An existing sandbox runs a newer setup in place, because its disk is yours.
+- **E2B** bakes the setup into one template per setup version and size, so a new sandbox starts set up. An existing sandbox runs a newer setup in place, because its disk is yours. Imp's cloud uses the same adapter from a Worker: a deploy builds the template, the Worker hands the adapter the runtime files from its assets, turns off waking a sandbox by its URL, and gives each machine a `deadline` its timeout never passes (docs/cloud.md).
 - **Container** runs the setup in the container with `<cli> exec` when it has not run this version, keeps the runtime in `/home/imp/.imp`, and reaches agentd on the port the container publishes on the host's loopback, read again each time, since a restarted container may get another. An exposed port goes through a `<cli> exec` relay.
 - **SSH** runs the setup over SSH when the computer has not run this version, keeps the runtime in `~/.imp`, starts agentd on loopback, and opens its own SSH tunnels to it.
 

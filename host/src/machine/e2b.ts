@@ -32,6 +32,15 @@ export type E2BProviderOptions = {
   /** Signs per-machine tokens; keep it stable across host restarts. */
   readonly secret: string;
   readonly apiKey?: string;
+  /** The files agentd runs; the ones on this computer when not given, which Imp's cloud has none of. */
+  readonly runtime?: () => Promise<Runtime>;
+  /**
+   * Whether a request to a paused sandbox's URL wakes it; true when not given. Imp's cloud wakes a machine only through
+   * `ensure()`, which is where it counts the machine's running time.
+   */
+  readonly autoResume?: boolean;
+  /** More metadata on each sandbox, such as whose it is, which E2B's dashboard shows. */
+  readonly metadata?: Readonly<Record<string, string>>;
 };
 
 /** Why E2B does not take an API key; "" when it does. */
@@ -118,18 +127,33 @@ export function e2bProvider(options: E2BProviderOptions): MachineProvider {
       const { setup, size } = image;
       const existing = await find(spec.key, size);
 
+      const timeoutMs = suspendIn(spec);
+
+      if (timeoutMs <= 0) {
+        throw new Error("The machine is past its deadline.");
+      }
+
       const sandbox = existing
-        ? await Sandbox.connect(existing.sandboxId, {
-            ...api,
-            timeoutMs: spec.idleSuspendMs,
-          })
+        ? await Sandbox.connect(existing.sandboxId, { ...api, timeoutMs })
         : await Sandbox.create(spec.image, {
             ...api,
-            metadata: { machineKey: spec.key, machineSize: size },
-            timeoutMs: spec.idleSuspendMs,
-            lifecycle: { onTimeout: "pause", autoResume: true },
+            metadata: {
+              ...options.metadata,
+              machineKey: spec.key,
+              machineSize: size,
+            },
+            timeoutMs,
+            lifecycle: {
+              onTimeout: "pause",
+              autoResume: options.autoResume ?? true,
+            },
             network: { allowPublicTraffic: false },
           });
+
+      // Connecting only ever lengthens a running sandbox's timeout; a deadline may need it shorter.
+      if (existing) {
+        await sandbox.setTimeout(timeoutMs);
+      }
 
       const marker = await sandbox.commands.run(
         `cat ${SETUP_MARKER} 2>/dev/null || true`
@@ -147,7 +171,8 @@ export function e2bProvider(options: E2BProviderOptions): MachineProvider {
       await startAgentd(
         sandbox,
         token,
-        await (files ??= runtime({ platform: "linux", arch: "x64" }))
+        await (files ??=
+          options.runtime?.() ?? runtime({ platform: "linux", arch: "x64" }))
       );
 
       return e2bMachine(spec, sandbox, token);
@@ -203,13 +228,24 @@ function e2bMachine(
       return { url: `https://${sandbox.getHost(port)}`, headers };
     },
     async keepAlive() {
-      await sandbox.setTimeout(spec.idleSuspendMs);
+      const timeoutMs = suspendIn(spec);
+
+      // Past the deadline the sandbox pauses on its own timeout, which is no later than the deadline.
+      if (timeoutMs > 0) {
+        await sandbox.setTimeout(timeoutMs);
+      }
     },
     async suspend() {
       await sandbox.pause();
     },
   };
 }
+
+/** How long from now the machine may run before it suspends: its idle time, cut short by its deadline. */
+const suspendIn = (spec: MachineSpec) =>
+  spec.deadline === undefined
+    ? spec.idleSuspendMs
+    : Math.min(spec.idleSuspendMs, spec.deadline() - Date.now());
 
 /** Installs the runtime and (re)starts agentd, unless one with this token and runtime already answers. */
 async function startAgentd(
@@ -277,6 +313,6 @@ async function startAgentd(
   throw new Error(`agentd did not start: ${log.stdout}`);
 }
 
-/** The buffer's bytes in an ArrayBuffer of their own, which is what E2B takes: a Buffer may share its memory. */
-const toArrayBuffer = (buffer: Buffer): ArrayBuffer =>
+/** The bytes in an ArrayBuffer of their own, which is what E2B takes: a Buffer may share its memory. */
+const toArrayBuffer = (buffer: Uint8Array): ArrayBuffer =>
   new Uint8Array(buffer).buffer;

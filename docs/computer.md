@@ -2,7 +2,7 @@
 
 The imp works on a Linux computer of its own. Its read, write, edit and bash tools run there, each app's server code runs there in a worker, and it has a desktop with Chrome that you can watch and take over from the **Computer** tab in the app. On a wide window the screen sits beside the chat, so you can ask the imp to do something and watch it work; **New window** opens it on its own. While the imp uses the browser, the chat shows the same screen live above the message box, to watch only; press it to open the **Computer** tab and take over. The screen connects only while the tab or that preview is open, because a watched computer stays awake.
 
-This page is about a self-hosted host, which is how Imp is developed and tested. Imp's cloud will provide the computer itself, with nothing to set up ([Imp's cloud](cloud.md)).
+This page is about a self-hosted host, which is how Imp is developed and tested. Imp's cloud provides the computer itself, with nothing to set up ([Imp's cloud](cloud.md#the-imps-computer)).
 
 The app asks for the computer right after you sign in, and **Settings** changes it later. Every kind sits behind the same [machine adapter contract](machines.md), and wherever the computer runs, the host decides what is installed on it.
 

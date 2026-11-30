@@ -8,7 +8,15 @@ import http from "node:http";
 import { builtinModules } from "node:module";
 import path from "node:path";
 import { after, before } from "node:test";
-import { compile, int, obj } from "@earendil-works/pi-schema";
+import {
+  arr,
+  compile,
+  int,
+  obj,
+  opt,
+  str,
+  unknown as unknownValue,
+} from "@earendil-works/pi-schema";
 import { build } from "esbuild";
 import { createFetchMock, Miniflare } from "miniflare";
 import { COMPATIBILITY_DATE, COMPATIBILITY_FLAGS } from "../compatibility.ts";
@@ -27,6 +35,9 @@ let mf: Miniflare;
 /** The Worker under test, once `before` has started it. */
 export const worker = () => mf;
 
+/** Whose computer the owner switched off. */
+export const STOPPED = "switched.off@example.com";
+
 /** What the Worker fetches from outside, where a test answers for GitHub or OpenAI. */
 export const outside = createFetchMock();
 
@@ -37,6 +48,9 @@ export const outside = createFetchMock();
 export const asked: string[] = [];
 export const REPLY = "Hello from your own model.";
 export const REMEMBER = "Remember that I like green tea";
+
+/** Asked this followed by a command, the model runs the command with the bash tool, and answers with what it printed. */
+export const RUN = "Run on your computer: ";
 
 /** A tool call in a streamed reply. */
 type ToolCallDelta = {
@@ -53,8 +67,63 @@ type Delta = {
   readonly tool_calls?: readonly ToolCallDelta[];
 };
 
+/** A tool call of the model's. */
+const toolCall = (
+  name: string,
+  args: Readonly<Record<string, string>>
+): readonly Delta[] => [
+  {
+    role: "assistant",
+    tool_calls: [
+      {
+        index: 0,
+        id: "call-1",
+        type: "function",
+        function: { name, arguments: JSON.stringify(args) },
+      },
+    ],
+  },
+];
+
+/** The request's messages, as far as the model reads them. */
+const messagesOf = compile(
+  obj(
+    {
+      messages: arr(
+        obj({ role: str(), content: opt(unknownValue()) }, { open: true })
+      ),
+    },
+    { open: true }
+  )
+);
+
+/**
+ * What the model does for a person who asked it to run a command (RUN): runs it with the bash tool, then answers with
+ * what the tool said. Undefined for any other request.
+ */
+function runAnswer(body: string): readonly Delta[] | undefined {
+  const checked = messagesOf.validate(JSON.parse(body));
+  const last = checked.ok ? checked.value.messages.at(-1) : undefined;
+  const asked = JSON.stringify(last?.content ?? "");
+  const [, command] = new RegExp(`${RUN}(.*?)"`).exec(asked) ?? [];
+
+  if (last?.role === "tool") {
+    return [{ role: "assistant", content: `Computer: ${asked}` }];
+  }
+
+  return last?.role === "user" && command !== undefined
+    ? toolCall("bash", { command })
+    : undefined;
+}
+
 /** What the model says to a request: a tool call, or words. */
 function answerTo(body: string): readonly Delta[] {
+  const ran = body.includes(RUN) ? runAnswer(body) : undefined;
+
+  if (ran) {
+    return ran;
+  }
+
   if (body.includes("long-term memory of Imp")) {
     return [
       { role: "assistant", content: '{"remember":[],"relate":[],"forget":[]}' },
@@ -161,6 +230,16 @@ before(async () => {
     d1Databases: { DB: "auth" },
     durableObjects: { IMP: { className: "Imp", useSQLite: true } },
     workerLoaders: { LOADER: {} },
+    // The shell's web build, and the computer's files in it when cloud/scripts/computer.ts put them there.
+    assets: {
+      directory: path.join(root, "..", "client", "dist"),
+      binding: "ASSETS",
+      // The Worker runs first, as alchemy.run.ts deploys it (runWorkerFirst).
+      routerConfig: {
+        has_user_worker: true,
+        invoke_user_worker_ahead_of_assets: true,
+      },
+    },
     fetchMock: outside,
     bindings: {
       GOOGLE_CLIENT_ID: "test-client.apps.googleusercontent.com",
@@ -168,6 +247,12 @@ before(async () => {
       IMP_CLOUD_URL: URL_,
       INVITED_EMAILS: "ada@example.com, grace@example.com",
       BETTER_AUTH_SECRET: SECRET,
+      // A real key runs the computer tests on E2B (test/computer.test.ts); without one, every Imp still has a computer
+      // to refuse.
+      E2B_API_KEY: process.env.E2B_API_KEY ?? "e2b_none",
+      MACHINE_SECRET: "a-test-machine-secret",
+      COMPUTER_DAILY_MINUTES: "1",
+      COMPUTER_STOPPED_EMAILS: STOPPED,
     },
   });
 

@@ -34,6 +34,9 @@ jobs:
       IMP_CLOUD_URL: ${{ secrets.IMP_CLOUD_URL }}
       INVITED_EMAILS: ${{ secrets.INVITED_EMAILS }}
       E2B_API_KEY: ${{ secrets.E2B_API_KEY }}
+      # Optional (docs/cloud.md, "The imp's computer"): each person's daily running time, and whose computer is off.
+      COMPUTER_DAILY_MINUTES: ${{ vars.COMPUTER_DAILY_MINUTES || '120' }}
+      COMPUTER_STOPPED_EMAILS: ${{ secrets.COMPUTER_STOPPED_EMAILS }}
     steps:
       - name: Repository secrets
         run: |

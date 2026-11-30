@@ -1,8 +1,9 @@
 // The parts of one person's Imp that run in the cloud today, put together on their Durable Object's storage: the
-// model account (a ChatGPT sign-in or an API key), the Pi Durable harness and the conversations, memory, the apps (apps.ts), and what
-// the shell reads and changes of them. The host's own contexts do the work; this file hands them the object's storage instead of a data directory.
-// What the cloud does not run yet (building apps, the computer, secrets) the shell reads as empty, and as the cloud's
-// edition it leaves out what would offer them (client/host.contract, `edition`; docs/cloud.md).
+// model account (a ChatGPT sign-in or an API key), the Pi Durable harness and the conversations, memory, the apps (apps.ts),
+// the imp's computer (computer.ts), and what the shell reads and changes of them. The host's own contexts do the work;
+// this file hands them the object's storage instead of a data directory. What the cloud does not run yet (building
+// apps, secrets) the shell reads as empty, and as the cloud's edition it leaves out what would offer them
+// (client/host.contract, `edition`; docs/cloud.md).
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai/models";
 import {
@@ -13,6 +14,7 @@ import {
   type Wake,
 } from "@earendil-works/pi-durable";
 import { openDurableObjectSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/cloudflare";
+import { CodingTools } from "@earendil-works/pi-durable/tools";
 import {
   API,
   accountCalls,
@@ -50,6 +52,13 @@ import {
   TOPIC as MEMORY,
 } from "../../host/src/memory/memory.ts";
 import { facetApps } from "./apps.ts";
+import {
+  type CloudComputer,
+  type ComputerSettings,
+  openComputer,
+  TOPIC as COMPUTER,
+  WORKSPACE,
+} from "./computer.ts";
 import { objectGraph } from "./graph.ts";
 import {
   objectChoice,
@@ -63,29 +72,17 @@ const context = BACKGROUND_CONTEXT;
 /** The release the shell shows in Settings. */
 const VERSION = "cloud";
 
-const PREAMBLE =
-  "You are Imp, the user's own imp: a small, clever, loyal helper that runs their errands in the Imp app. In Imp's cloud you have no computer of your own yet, so you can't build apps; you answer in words, and use the user's apps through their actions. The user is not an engineer: never use words like VM, container, sandbox, SSH, token or tailnet, and never ask them to run a command or edit a file by hand. Keep answers short.";
+/** Who the imp is, said first in its prompt: with its computer, or without one where the cloud has none. */
+const preamble = (computer: boolean) =>
+  computer
+    ? `You are Imp, the user's own imp: a small, clever, loyal helper that runs their errands in the Imp app. You have your own Linux computer: the read, write, edit, and bash tools run on it, in ${WORKSPACE}. In Imp's cloud you can't build apps yet; you answer in words, use the user's apps through their actions, and do the rest on your computer. Act without asking, except before destructive or irreversible actions. When a tool says your computer is resting for the day or switched off, tell the user what it says, in plain words. The user is not an engineer: never use words like VM, container, sandbox, SSH, token or tailnet, and never ask them to run a command or edit a file by hand. Keep answers short.`
+    : "You are Imp, the user's own imp: a small, clever, loyal helper that runs their errands in the Imp app. In Imp's cloud you have no computer of your own, so you can't build apps; you answer in words, and use the user's apps through their actions. The user is not an engineer: never use words like VM, container, sandbox, SSH, token or tailnet, and never ask them to run a command or edit a file by hand. Keep answers short.";
 
 /** The model a conversation is made with before the person connects one; their account's model replaces it. */
 const NO_MODEL = { provider: API, modelId: "" };
 
 /** What Settings shows of the parts the cloud does not run yet, in the shapes client/host.contract names. */
 const NOT_YET = {
-  computer: {
-    kind: "none",
-    status: "none",
-    error: "",
-    name: "",
-    size: "",
-    device: "",
-    containerAvailable: false,
-    containerProblem: "",
-    cloudAvailable: false,
-    sizes: [],
-    devices: [],
-    tailnetError: "",
-    setupPrompt: "",
-  },
   secrets: {
     status: "ready",
     error: "",
@@ -119,12 +116,14 @@ function sources({
   account,
   mac,
   memory,
+  computer,
   chat,
   apps,
 }: {
   readonly account: ModelAccount;
   readonly mac: Mac;
   readonly memory: MemoryProvider;
+  readonly computer: CloudComputer;
   readonly chat: LiveSource;
   readonly apps: LiveSource;
 }): Map<string, LiveSource> {
@@ -132,11 +131,12 @@ function sources({
     [
       "account",
       {
-        topics: [ACCOUNT, MAC, MEMORY],
+        topics: [ACCOUNT, MAC, MEMORY, COMPUTER],
         load: async () => ({
           ...account.state(),
           ...NOT_YET,
           mac: mac.state(),
+          computer: computer.state(),
           memory: {
             name: memory.name,
             location: memory.location,
@@ -148,7 +148,7 @@ function sources({
     ["chat", chat],
     ["apps", apps],
     ["build", { topics: [], load: async () => ({ id: "" }) }],
-    ["computer", { topics: [], load: async () => NOT_YET.computer }],
+    ["computer", { topics: [COMPUTER], load: async () => computer.state() }],
     ["version", { topics: [], load: async () => ({ version: VERSION }) }],
   ]);
 }
@@ -159,20 +159,38 @@ export type ImpOptions = {
   readonly loader: WorkerLoader;
   /** Hears when the harness has work to resume, so the object keeps an alarm armed for it. */
   readonly onWake: (wake: Wake) => void;
+  /** Whose Imp this is: their account, and their email once the Worker has said it. */
+  readonly account: string;
+  readonly email: () => string;
+  /** What the Worker's environment says of the computers. */
+  readonly computer: ComputerSettings;
+  /** Hears when the computer's next pause moved (`computer.wake()`), so the object keeps an alarm armed for it. */
+  readonly onComputer: () => void;
 };
 
-/** The imp's registry: who it is, what it remembers, the person's Mac, and its apps' actions. */
-function impRegistry(
-  memory: MemoryProvider,
-  mac: Mac,
-  apps: ReturnType<typeof appsOn>
-) {
+/** The imp's registry: its computer's file and shell tools where it has one, who it is, what it remembers, the person's Mac, and its apps' actions. */
+function impRegistry({
+  memory,
+  mac,
+  apps,
+  computer,
+}: {
+  readonly memory: MemoryProvider;
+  readonly mac: Mac;
+  readonly apps: ReturnType<typeof appsOn>;
+  /** Whether the imp has a computer. */
+  readonly computer: boolean;
+}) {
   const registry = createRegistry();
+
+  if (computer) {
+    registry.install(CodingTools);
+  }
 
   registry.install(
     defineExtension({
       name: "imp",
-      sections: [section("preamble", () => PREAMBLE, { tag: false })],
+      sections: [section("preamble", () => preamble(computer), { tag: false })],
     })
   );
   registry.install(memory.extension);
@@ -193,7 +211,7 @@ function impRegistry(
 }
 
 /** Opens one person's Imp on their object's storage. */
-export async function openImp({ ctx, loader, onWake }: ImpOptions) {
+export async function openImp({ ctx, loader, onWake, ...whose }: ImpOptions) {
   const { storage } = ctx;
   const topics = new Topics();
 
@@ -229,13 +247,39 @@ export async function openImp({ ctx, loader, onWake }: ImpOptions) {
   const installed = facetApps({ ctx, loader, topics });
   const apps = appsOn(installed.runtime);
 
+  const computer = openComputer({
+    storage,
+    topics,
+    settings: whose.computer,
+    account: whose.account,
+    email: whose.email,
+    changed: whose.onComputer,
+  });
+
   const harness = await Harness.open(
     await openDurableObjectSqliteStorage(storage),
-    { models, registry: impRegistry(memory, mac, apps), onWake },
+    {
+      models,
+      registry: impRegistry({
+        memory,
+        mac,
+        apps,
+        computer: computer.available,
+      }),
+      onWake,
+      // Built for each tool call; where the cloud has no computers, the imp has no tools that need one.
+      ...(computer.available && {
+        env: async ({ cwd }: { readonly cwd?: string | undefined }) =>
+          computer.env(cwd),
+      }),
+    },
     context
   );
 
-  const agent = () => ({ model: account.model() ?? NO_MODEL, cwd: "/" });
+  const agent = () => ({
+    model: account.model() ?? NO_MODEL,
+    cwd: computer.available ? WORKSPACE : "/",
+  });
 
   const chats = await openChats({
     harness,
@@ -263,6 +307,7 @@ export async function openImp({ ctx, loader, onWake }: ImpOptions) {
     account,
     mac,
     memory,
+    computer,
     chat: chatSource(chats),
     apps: installed.source,
   });
@@ -270,6 +315,7 @@ export async function openImp({ ctx, loader, onWake }: ImpOptions) {
   return {
     harness,
     topics,
+    computer,
     /** What the shell reads under `source`, the shell's own or an app's, with its arguments in order. */
     live: (source: string, args: readonly Json[]) =>
       shell.get(source) ?? appSource(apps, source, args),

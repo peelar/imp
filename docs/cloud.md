@@ -1,7 +1,7 @@
 # Imp's cloud
 
 > [!NOTE]
-> **An experiment.** You can sign in, connect a model with your ChatGPT plan or your own API key, chat with your imp, it remembers what you tell it, and your Todos list is there for you and the imp. It has no other apps, app building, computer, secrets or routines yet. Self-hosted Imp ([Install the host](install.md)) has everything today.
+> **An experiment.** You can sign in, connect a model with your ChatGPT plan or your own API key, chat with your imp, it remembers what you tell it, it works on a computer of its own, and your Todos list is there for you and the imp. It has no other apps, app building, secrets or routines yet. Self-hosted Imp ([Install the host](install.md)) has everything today.
 
 Imp's cloud is Imp as a web service: you sign in with Google and see only your own Imp, with nothing to install. It runs on Cloudflare, and `cloud/` provisions it with [Alchemy](https://alchemy.run). The Mac app signs in to it too. A self-hosted host, and the Mac app connected to one, keep working without signing in.
 
@@ -14,9 +14,16 @@ Imp's cloud is Imp as a web service: you sign in with Google and see only your o
 | A person's Imp (`cloud/src/imp.ts`, `parts.ts`) | Cloudflare, one Durable Object per account | Holds that person's data in its own SQLite: their ChatGPT sign-in or API key, their conversations (Pi Durable's harness on the object's storage) and the list of them, and what the imp remembers (the same knowledge graph and tools as a host's memory, kept under one key of the object's storage). It serves the shell's API as a host does (`/api/live/*`, `/api/call/*`, `/api/image/*`), using the host's own account, chats and live parts. A turn that outlives its request goes on: the object keeps an alarm armed while the imp works, so an evicted object wakes and resumes it. It remembers whose it is, and refuses any other account. |
 | Their apps (`cloud/src/apps.ts`, `runner.ts`) | Cloudflare, Dynamic Workers in facets of the person's Imp | Each installed app's code runs as a [Dynamic Worker](https://developers.cloudflare.com/dynamic-workers/) in a facet of its person's Imp, with its data in the facet's own SQLite, apart from the Imp's and every other app's. The Imp checks what each app reports and answers with the host's own checks, so the shell and the imp's `find_actions` and `run_action` reach an app as on a self-hosted host. An app can't reach the network yet. The apps are the ones Imp ships, kept in the Worker's code (`cloud/src/shipped.json`; after changing `client/apps`, run `node cloud/scripts/shipped.ts`). Only Todos is offered, and a new Imp has it installed: GitHub reads with the person's key, which waits for secrets. |
 | The model | The person's ChatGPT plan, or their own API key | OpenAI's Sign in with ChatGPT, as on a self-hosted host: the person allows Imp on OpenAI's page, pastes the address their browser lands on into the onboarding, and their Imp object keeps the tokens in its SQLite. Its requests go to `api.openai.com`, which takes them from a Worker; `chatgpt.com`'s Codex backend refuses any request carrying the `CF-Worker` header Cloudflare adds. Or any API that speaks OpenAI's Chat Completions, entered in the onboarding. |
-| The agent's computer | E2B, provided by Imp | Not connected yet. |
+| The imp's computer (`cloud/src/computer.ts`) | E2B, on the owner's account | One E2B sandbox per person, of 2 vCPUs and 4 GB, made from the template a deploy keeps (`cloud/scripts/computer.ts`), through the same adapter a self-hosted host uses (`host/src/machine/e2b.ts`). The person's Imp starts it when the imp first uses it, and E2B pauses it after ten minutes unused, keeping its files and memory. The imp's tools reach agentd on it through pi-env over a WebSocket, and the Computer tab shows its screen the same way. It runs at most a daily allowance, and has no secrets: the imp's commands reach the internet as they are. See [The imp's computer](#the-imps-computer). |
 
 The decisions behind this shape, and what each edition gets, are in the [cloud decisions](https://ampcode.com/artifacts/imp-cloud-decisions-dd24f2a2-e4fb-420f-abb0-55437ac50103).
+
+## The imp's computer
+
+Every person's computer runs on the owner's E2B account, which `E2B_API_KEY` names, and E2B bills the owner for the time each runs: about $0.17 an hour at this size. Nobody else sees E2B, the key, or the word sandbox.
+
+- **The daily allowance.** Each computer runs at most `COMPUTER_DAILY_MINUTES` a day, 120 when it is not set; days start at midnight UTC. The person's Imp counts each run from its start until E2B pauses it, and never lets E2B keep it running past what is left: at the end of the allowance E2B pauses it, and until the next day the imp's tools answer that the computer is resting, which the imp tells the person, and the Computer tab says "Resting until tomorrow". Set it as a repository variable (`gh variable set COMPUTER_DAILY_MINUTES --repo peelar/imp`), then rerun the Cloud workflow; `0` leaves the cloud without computers.
+- **Switching one person's computer off.** Pause it in the [E2B dashboard](https://e2b.dev/dashboard) under Sandboxes: each carries its person's `email` in its metadata. Only their Imp wakes it again, so to keep it off add their email to the `COMPUTER_STOPPED_EMAILS` repository secret (comma-separated) and rerun the Cloud workflow. Until it is taken off the list, their imp's tools answer that the computer is switched off, and the Computer tab says so. A deploy keeps every computer's files.
 
 ## Production
 
@@ -34,6 +41,7 @@ The workflow reads these from the repository's Actions secrets. While any is mis
 | `IMP_CLOUD_URL` | The address people open, with no trailing slash | A host on a zone in the same Cloudflare account, such as `https://imp.peelar.dev`: the deploy makes it the Worker's custom domain, with its DNS record and certificate. Or the Worker's `workers.dev` address, which a deploy prints as the stack's `url`. |
 | `INVITED_EMAILS` | Who may create an account, comma-separated | The Google accounts to let in. |
 | `E2B_API_KEY` | The owner's E2B account, which every person's computer runs on and is billed to | [E2B dashboard](https://e2b.dev/dashboard) → API Keys. Each deploy makes sure the account has the computer's template (`cloud/scripts/computer.ts`); the first after `host/machine/setup.sh` changes builds it, which takes minutes. |
+| `COMPUTER_STOPPED_EMAILS` | Optional: whose computers the owner switched off, comma-separated | See [The imp's computer](#the-imps-computer). |
 
 Set each with `gh secret set <NAME> --repo peelar/imp` (it reads the value from stdin), then rerun the latest Cloud run from the Actions tab or with `gh workflow run cloud.yml --repo peelar/imp`.
 
@@ -56,4 +64,4 @@ Fix production in code and push to `main`; the workflow deploys it. Run `pnpm ru
 
 ## What is left
 
-The host's parts move into a person's Imp object one at a time. The model account, the conversations, memory and the shipped apps run there now, on the same code a self-hosted host runs. The shell knows it is talking to the cloud (the account's `edition`), so it doesn't ask for a computer, offers no app building, Tricks or Computer tab, and shows only the Settings sections the cloud has (General and Memory). Still to come: secrets encrypted in the object (and with them apps that reach the network, such as GitHub), building apps, routines, and the provided computer.
+The host's parts move into a person's Imp object one at a time. The model account, the conversations, memory and the shipped apps run there now, on the same code a self-hosted host runs. The shell knows it is talking to the cloud (the account's `edition`), so it doesn't ask for a computer, offers no app building or Tricks, and shows only the Settings sections the cloud has (General and Memory). Still to come: secrets encrypted in the object (and with them apps that reach the network, such as GitHub, and the computer's egress through the host's proxy), building apps, and routines.

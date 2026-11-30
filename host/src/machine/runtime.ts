@@ -65,7 +65,7 @@ export type Runtime = {
 export type RuntimeFile = {
   /** Relative to the runtime directory on the machine. */
   readonly path: string;
-  readonly data: Buffer;
+  readonly data: Uint8Array;
   readonly executable?: true;
 };
 
