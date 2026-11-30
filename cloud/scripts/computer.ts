@@ -1,12 +1,14 @@
 // Puts the imp's computer into the shell's web build (client/dist), where the Worker serves it from its assets
 // (cloud/src/computer.ts): under machine/, the files agentd runs (host/src/machine/runtime.ts) under their digest and
-// machine.json, which names them, the setup and the size. A Worker can't read the repository's files, strip TypeScript's types or build an E2B
+// machine.json, which names them, the setup and the size; under computer/, the screen's page and noVNC, as a host serves
+// them (host/src/computer/screen.ts). A Worker can't read the repository's files, strip TypeScript's types or build an E2B
 // template, so this runs at deploy, after the shell's build, and makes sure the owner's E2B account has the template the
 // setup bakes. The first deploy after machine/setup.sh changes builds it, which takes minutes.
 //
 //   E2B_API_KEY=… node cloud/scripts/computer.ts
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { screenPageFiles } from "../../host/src/computer/computer.ts";
 import {
   e2bProvider,
   machineImage,
@@ -47,6 +49,9 @@ async function main() {
     ...runtime.files.map(
       async (file) =>
         await put(path.join(out, runtime.digest, file.path), file.data)
+    ),
+    ...(await screenPageFiles()).map(
+      async (file) => await put(path.join(dist, file.path), file.data)
     ),
   ]);
 

@@ -332,7 +332,8 @@ component App
   // The open section, the general one where the open one isn't offered.
   derive settingsShown = settingsSections.includes(settingsPane) ? settingsPane : "general"
   // What the home page says the imp does: in the cloud, only what it does there so far.
-  derive homeIntro = (inCloud ? "Ask for anything. Your imp answers here; your apps and a computer of its own are on their way to Imp's cloud."
+  derive homeIntro = (inCloud ? (computer.status == "none" ? "Ask for anything. Your imp answers here and uses your apps."
+      : "Ask for anything. Your imp uses your apps and works on a computer of its own.")
     : "Ask for anything. Your imp uses your apps, works on a computer of its own, and builds new apps for you.")
   // How many steps the onboarding has: the cloud asks only for a model.
   derive onboardingSteps = inCloud ? 1 : 3
@@ -391,7 +392,9 @@ component App
   derive computer = account.computer
   // The computer's screen above the composer while the imp uses the browser, on every page but the Computer tab, which
   // shows it already. Its frame connects to the screen only while it shows.
-  derive previewing = chat.browsing and computer.status == "ready" and nav.tab != "computer"
+  derive previewing = chat.browsing and computer.status == "ready" and nav.tab != "computer" and screenFramed
+  // Whether the screen's page can show in a frame: the Mac app has no browser session on Imp's cloud to open it with.
+  derive screenFramed = not (inCloud and host.native)
   derive memory = account.memory
   derive tricks = account.tricks
   derive routines = account.routines
@@ -1217,7 +1220,8 @@ component App
                       confirm=signOut, testId="signout")
                   if e.name == "computer"
                     ComputerScreen(computer=computer, src=`${host.origin}/computer/screen?embed&scheme=${scheme}`,
-                      shown=(nav.tab == "computer"), openTab=openScreen, setUp=openSettings("computer"))
+                      shown=(nav.tab == "computer"), openTab=openScreen, setUp=openSettings("computer"),
+                      chosen=inCloud, framed=screenFramed)
                   if e.name == "hostedApp" and pageApp(e.name, e.url) != ""
                     AppPage(id=pageApp(e.name, e.url), name=tabLabel(pageApp(e.name, e.url), apps), draft=false, reads="",
                       framed=true, origin=host.origin, scheme=scheme, needs="", openSettings=openSettings, github=github,

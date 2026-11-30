@@ -3,6 +3,7 @@
 // it: the host checks the Tailscale login as for every request, and the page's origin, so another site the owner has
 // open cannot connect.
 import { readFileSync } from "node:fs";
+import { readdir, readFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import type { Duplex } from "node:stream";
@@ -31,6 +32,25 @@ export type ScreenUpgrade = {
 };
 
 export type ScreenSockets = ReturnType<typeof screenSockets>;
+
+/** Every file all of the page needs, by the paths serveScreenPage serves them at (without the leading slash). */
+export async function screenPageFiles(): Promise<
+  { readonly path: string; readonly data: Buffer }[]
+> {
+  const modules = await readdir(NOVNC, { recursive: true });
+
+  return [
+    { path: "computer/screen.html", data: await readFile(PAGE) },
+    ...(await Promise.all(
+      modules
+        .filter((file) => path.extname(file) === ".js")
+        .map(async (file) => ({
+          path: `computer/novnc/${file.split(path.sep).join("/")}`,
+          data: await readFile(path.join(NOVNC, file)),
+        }))
+    )),
+  ];
+}
 
 /** Serves the page at /computer/screen and noVNC's modules under /computer/novnc/; false for any other path. */
 export function serveScreenPage(

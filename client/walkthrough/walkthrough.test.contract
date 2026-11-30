@@ -31,6 +31,38 @@ test "Imp's cloud: the Mac app signs in by a code"
   resize 1280x800
   screenshot ".exact/walkthrough/cloud-signin-2-code-wide.png"
 
+test "Imp's cloud: home, and the imp's computer in the Computer tab"
+  answer stream "http://127.0.0.1:8787/api/live/account" with 200
+    event {"status": "signedIn", "code": "", "url": "", "error": "", "email": "", "plan": "", "kind": "apiKey", "baseUrl": "https://api.example.com/v1", "model": "m", "models": [], "secrets": {"status": "ready", "error": "", "secrets": [], "requests": [], "uses": [], "services": []}, "backup": {"git": false, "status": "off", "repo": "", "error": "", "versions": 0, "synced": false}, "connections": [], "mcpServers": [], "tricks": [], "routines": [], "notices": [], "flags": [], "assistants": [], "introduceApps": false, "version": "cloud", "edition": "cloud", "computer": {"kind": "cloud", "status": "ready", "error": "", "name": "Your imp's computer", "size": "", "device": "", "containerAvailable": false, "containerProblem": "", "cloudAvailable": false, "sizes": [], "devices": [], "tailnetError": "", "setupPrompt": ""}, "memory": {"name": "Knowledge graph", "location": "Your Imp, in Imp's cloud", "entries": []}}
+  size 1280x800
+  clock data
+  clock settle
+  screenshot ".exact/walkthrough/cloud-computer-1-home-wide.png"
+  resize 390x844
+  screenshot ".exact/walkthrough/cloud-computer-1-home-phone.png"
+  resize 1280x800
+  tap "tab-computer"
+  expect tree has "computer-frame"
+  clock settle
+  screenshot ".exact/walkthrough/cloud-computer-2-ready-wide.png"
+  resize 900x700
+  screenshot ".exact/walkthrough/cloud-computer-2-ready-mac.png"
+
+test "Imp's cloud: the imp's computer rests once it has used the day's time"
+  answer stream "http://127.0.0.1:8787/api/live/account" with 200
+    event {"status": "signedIn", "code": "", "url": "", "error": "", "email": "", "plan": "", "kind": "apiKey", "baseUrl": "https://api.example.com/v1", "model": "m", "models": [], "secrets": {"status": "ready", "error": "", "secrets": [], "requests": [], "uses": [], "services": []}, "backup": {"git": false, "status": "off", "repo": "", "error": "", "versions": 0, "synced": false}, "connections": [], "mcpServers": [], "tricks": [], "routines": [], "notices": [], "flags": [], "assistants": [], "introduceApps": false, "version": "cloud", "edition": "cloud", "computer": {"kind": "cloud", "status": "resting", "error": "", "name": "Your imp's computer", "size": "", "device": "", "containerAvailable": false, "containerProblem": "", "cloudAvailable": false, "sizes": [], "devices": [], "tailnetError": "", "setupPrompt": ""}, "memory": {"name": "Knowledge graph", "location": "Your Imp, in Imp's cloud", "entries": []}}
+  size 1280x800
+  clock data
+  clock settle
+  tap "tab-computer"
+  expect text "computer-waiting-title" == "Your imp's computer is resting."
+  clock settle
+  screenshot ".exact/walkthrough/cloud-computer-3-resting-wide.png"
+  resize 390x844
+  screenshot ".exact/walkthrough/cloud-computer-3-resting-phone.png"
+  resize 900x700
+  screenshot ".exact/walkthrough/cloud-computer-3-resting-mac.png"
+
 test "onboarding: sign in, the first app's step, and Build it"
   size 1280x800
   clock settle

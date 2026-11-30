@@ -8,10 +8,25 @@ use WizardTitle, WizardFold from "./onboarding.contract"
 use SettingsPage, SettingsSection, SettingsRow, SettingsEmpty, SettingsFoot, SettingsError from "./parts.contract"
 
 fn computerStatus(status: string): string =
-  status == "ready" ? "Ready" : status == "starting" ? "Starting…" : status == "failed" ? "Not reachable" : "Not chosen yet"
+  (status == "ready" ? "Ready" : status == "starting" ? "Starting…" : status == "failed" ? "Not reachable"
+    : status == "resting" ? "Resting until tomorrow" : status == "off" ? "Switched off" : "Not chosen yet")
+
+// What the Computer tab says while the computer can't show its screen: a title, and the line under it.
+fn waitingTitle(computer: Computer): string =
+  (computer.status == "none" ? "Your imp has no computer yet." : computer.status == "failed" ? `Could not reach ${computer.name}.`
+    : computer.status == "resting" ? `${computer.name} is resting.` : computer.status == "off" ? `${computer.name} is switched off.`
+    : `Starting ${computer.name}…`)
+
+fn waitingLine(computer: Computer): string =
+  (computer.status == "none" ? "Choose one in Settings."
+    : computer.status == "failed" ? computer.error
+    : computer.status == "resting" ? "It has used today's time, and works again tomorrow. Your imp can still answer and use your apps."
+    : computer.status == "off" ? "Your imp can still answer and use your apps."
+    : "A computer that slept wakes up in a few seconds.")
 
 // The Computer tab: the computer's live screen, which the host serves as a page of its own, while the computer is ready;
-// otherwise what it is doing, or a way to choose one.
+// otherwise what it is doing, or a way to choose one where the person chooses it (not in Imp's cloud, which chose it).
+// Where the page can't sign in to show the screen in a frame (the Mac app on Imp's cloud), it opens in the browser.
 component ComputerScreen
   props
     computer: Computer
@@ -19,6 +34,8 @@ component ComputerScreen
     shown: bool
     openTab: action
     setUp: action
+    chosen: bool
+    framed: bool
   view
     column flex=1 min-height=0 testId="computer-page"
       row align-items="center" gap="space.sm" padding="space.sm space.lg" border-bottom="1px solid line.subtle"
@@ -32,18 +49,21 @@ component ComputerScreen
             text "New window"
             text "↗" aria-hidden=true class=Mono
       // Connected only while the tab is open: a watched screen keeps the computer awake.
-      if computer.status == "ready" and shown
+      if computer.status == "ready" and shown and framed
         iframe src=src title="Your imp's computer" testId="computer-frame" flex=1 min-height=0 width="100%"
           border="none"
+      else if computer.status == "ready" and not framed
+        column flex=1 min-height=0 align-items="center" justify-content="center" gap="space.ms" padding="space.lg space.md"
+          text-align="center" testId="computer-elsewhere"
+          image "symbol:icon.cloud" width=28 height=28 aria-hidden=true
+          text "Its screen opens in a browser window." class=Title max-width="30rem"
       else if computer.status != "ready"
         column flex=1 min-height=0 align-items="center" justify-content="center" gap="space.ms" padding="space.lg space.md"
           text-align="center" testId="computer-waiting"
           image (computer.kind == "cloud" ? "symbol:icon.cloud" : "symbol:icon.computer") width=28 height=28 aria-hidden=true
-          text (computer.status == "none" ? "Your imp has no computer yet." : computer.status == "failed" ? `Could not reach ${computer.name}.` : `Starting ${computer.name}…`)
-            class=Title max-width="30rem"
-          text (computer.status == "none" ? "Choose one in Settings." : computer.status == "failed" ? computer.error : "A computer that slept wakes up in a few seconds.")
-            color="ink.muted" class=Body max-width="measure.note" overflow-wrap="anywhere"
-          if computer.status == "none" or computer.status == "failed"
+          text waitingTitle(computer) class=Title max-width="30rem" testId="computer-waiting-title"
+          text waitingLine(computer) color="ink.muted" class=Body max-width="measure.note" overflow-wrap="anywhere"
+          if (computer.status == "none" or computer.status == "failed") and not chosen
             button press=setUp testId="computer-set-up" padding="space.sm space.ms" border="1px solid line.strong"
               cursor="pointer"
               background-color="transparent" color="ink.strong"

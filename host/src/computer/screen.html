@@ -108,13 +108,17 @@
 			: computer.status === "failed" ? ["off", "Not reachable"]
 			: computer.status === "none" ? ["", "No computer"]
 			: computer.status === "ready" ? ["", "Connecting…"]
+			: computer.status === "resting" ? ["", "Resting until tomorrow"]
+			: computer.status === "off" ? ["", "Switched off"]
 			: ["", "Starting…"];
 		$("dot").className = `dot ${dot}`;
 		$("state").textContent = state;
-		$("reconnect").hidden = connected || computer.status === "none";
+		$("reconnect").hidden = connected || ["none", "resting", "off"].includes(computer.status);
 		if (connected) return;
 		if (computer.status === "none") show("Your imp has no computer yet.", "Choose one in Imp's Settings.");
 		else if (computer.status === "failed") show(`Could not reach ${computer.name || "the computer"}.`, computer.error);
+		else if (computer.status === "resting") show(`${computer.name} is resting.`, "It has used today's time, and works again tomorrow.");
+		else if (computer.status === "off") show(`${computer.name} is switched off.`);
 		else if (computer.status === "starting") show(`Starting ${computer.name || "the computer"}…`, "A computer that slept wakes up in a few seconds.");
 	}
 

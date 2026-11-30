@@ -1,5 +1,6 @@
 // WebSockets from a person's Imp to agentd on their computer (host/machine/agentd.ts), which a Worker opens with fetch:
-// a pipe pi-env's Connection runs its daemon over.
+// a pipe pi-env's Connection runs its daemon over, and a relay between the browser and a socket of the computer's,
+// such as its screen.
 import type { DaemonPipe } from "@earendil-works/pi-env";
 import type { Endpoint } from "../../host/src/machine/machine.ts";
 
@@ -92,4 +93,42 @@ export async function daemonPipe(
       socket.addEventListener("error", listener);
     },
   };
+}
+
+/**
+ * The browser's WebSocket, carried both ways to one of the computer's: the response a Worker answers the browser's
+ * upgrade with. `active` hears whenever a message passes, so the Imp can keep the computer awake while it is watched.
+ */
+export async function relay(
+  endpoint: Endpoint,
+  active: () => void
+): Promise<Response> {
+  const far = await open(endpoint);
+  const { 0: browser, 1: near } = new WebSocketPair();
+
+  near.binaryType = "arraybuffer";
+  near.accept();
+
+  near.addEventListener("message", (event) => {
+    active();
+    far.send(payload(event));
+  });
+  far.addEventListener("message", (event) => {
+    active();
+    near.send(payload(event));
+  });
+
+  for (const [from, to] of [
+    [near, far],
+    [far, near],
+  ] as const) {
+    from.addEventListener("close", () => {
+      closeQuietly(to);
+    });
+    from.addEventListener("error", () => {
+      closeQuietly(to);
+    });
+  }
+
+  return new Response(null, { status: 101, webSocket: browser });
 }

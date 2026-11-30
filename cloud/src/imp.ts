@@ -13,6 +13,7 @@ import { isJsonValue } from "@earendil-works/chord/json";
 import type { Json } from "../../sdk/app.ts";
 import { type Answer, liveResponse } from "../../host/src/live/live.ts";
 import { computerSettings } from "./computer.ts";
+import { relay } from "./socket.ts";
 import { openImp, type OpenImp } from "./parts.ts";
 
 /** The header the Worker puts the signed-in account in. The Worker removes it from what the browser sent. */
@@ -37,6 +38,25 @@ function argumentList(written: string): Json[] {
 
 const json = (value: Answer, status = 200) =>
   Response.json(value, { status, headers: { "cache-control": "no-store" } });
+
+/** The computer's screen for the Computer tab: the page's WebSocket, carried to the computer's (screen.html). */
+async function screen(imp: OpenImp, request: Request) {
+  if (request.headers.get("upgrade") !== "websocket") {
+    return json({ error: "WebSocket only" }, 426);
+  }
+
+  try {
+    const machine = await imp.computer.machine();
+
+    // Someone watching keeps the computer awake, within the day's allowance.
+    return await relay(await machine.screen(), imp.computer.touch);
+  } catch (error) {
+    return json(
+      { error: error instanceof Error ? error.message : String(error) },
+      503
+    );
+  }
+}
 
 type ImpEnv = {
   readonly LOADER: WorkerLoader;
@@ -159,6 +179,10 @@ export class Imp extends DurableObject<ImpEnv> {
       return source
         ? liveResponse(imp.topics, source)
         : json({ error: `no source ${live}` }, 404);
+    }
+
+    if (url.pathname === "/api/computer/screen") {
+      return await screen(imp, request);
     }
 
     const [, name] = /^\/api\/call\/(\w+)$/.exec(url.pathname) ?? [];

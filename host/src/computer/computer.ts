@@ -34,7 +34,7 @@ import { TOPIC } from "./shell.ts";
 import { COMPUTER_USER, setupPrompt, type TailnetDevice } from "./tailnet.ts";
 
 // What the other parts of the host use of this context's inner files (scripts/boundaries.ts).
-export { screenSockets, serveScreenPage } from "./screen.ts";
+export { screenPageFiles, screenSockets, serveScreenPage } from "./screen.ts";
 
 export type { ScreenSockets } from "./screen.ts";
 

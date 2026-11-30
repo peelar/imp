@@ -124,6 +124,14 @@ async function bySession(
     return await shellFile(request, env.ASSETS);
   }
 
+  // The screen's WebSocket only from the cloud's own pages: a browser sends another site's socket the cookie too.
+  if (
+    pathname === "/api/computer/screen" &&
+    request.headers.get("origin") !== origin
+  ) {
+    return Response.json({ error: "Not from this site." }, { status: 403 });
+  }
+
   const headers = new Headers(request.headers);
 
   headers.set(ACCOUNT_HEADER, session.user.id);
