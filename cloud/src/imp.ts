@@ -39,6 +39,30 @@ function argumentList(written: string): Json[] {
 const json = (value: Answer, status = 200) =>
   Response.json(value, { status, headers: { "cache-control": "no-store" } });
 
+/**
+ * The script of an app's screen, as a self-hosted host serves it (host/src/http.ts): `?v=<hash>` names the version the
+ * shell's app list shows, so that one is cached for good.
+ */
+function screenScript(
+  screen: { readonly hash: string; readonly code: string } | undefined,
+  url: URL
+) {
+  if (!screen) {
+    return json({ error: "no such app" }, 404);
+  }
+
+  return new Response(screen.code, {
+    headers: {
+      "content-type": "text/javascript; charset=utf-8",
+      "cache-control":
+        url.searchParams.get("v") === screen.hash
+          ? "private, max-age=31536000, immutable"
+          : "no-cache",
+      etag: `"${screen.hash}"`,
+    },
+  });
+}
+
 /** The computer's screen for the Computer tab: the page's WebSocket, carried to the computer's (screen.html). */
 async function screen(imp: OpenImp, request: Request) {
   if (request.headers.get("upgrade") !== "websocket") {
@@ -183,6 +207,12 @@ export class Imp extends DurableObject<ImpEnv> {
 
     if (url.pathname === "/api/computer/screen") {
       return await screen(imp, request);
+    }
+
+    const [, app] = /^\/api\/screen\/([a-z][a-z0-9]*)$/.exec(url.pathname) ?? [];
+
+    if (app !== undefined) {
+      return screenScript(imp.screen(app), url);
     }
 
     const [, name] = /^\/api\/call\/(\w+)$/.exec(url.pathname) ?? [];

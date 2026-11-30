@@ -253,3 +253,58 @@ test("a new Imp has Todos, which keeps each person's todos in their own Imp", as
   );
   assert.equal(await liveUntil("todosList", grace, () => true), "[]");
 });
+
+test("the shell's pages come from index.html, and each installed app's screen from the person's Imp", async () => {
+  const ada = await signedIn("ada-screens", "ada.screens@example.com");
+
+  const page = await get("/apps/todos", ada);
+
+  assert.equal(page.status, 200);
+  assert.equal(page.redirected, false, "a page of the shell stays at its own address");
+  assert.match(await page.text(), /<div id="root">/);
+
+  const missing = await get("/build/gone-ABCDEFGH.js", ada);
+
+  assert.equal(missing.status, 404);
+  await missing.body?.cancel();
+
+  const listed = await liveUntil("apps", ada, (answer) => answer.includes('"screen":"'));
+  const hash = /"id":"todos".*?"screen":"(\w+)"/.exec(listed)?.[1] ?? "";
+
+  assert.notEqual(hash, "");
+
+  const screen = await get(`/api/screen/todos?v=${hash}`, ada);
+
+  assert.equal(screen.status, 200);
+  assert.match(screen.headers.get("content-type") ?? "", /javascript/);
+  assert.match(screen.headers.get("cache-control") ?? "", /immutable/);
+  assert.match(await screen.text(), /__impScreen/);
+
+  // GitHub ships, but the cloud doesn't install it yet: it has no screen here.
+  const github = await get("/api/screen/github", ada);
+
+  assert.equal(github.status, 404);
+  await github.body?.cancel();
+});
+
+test("the page an app's screen runs in loads without a session, from a frame with no origin", async () => {
+  const frame = await get("/frame.html");
+
+  assert.equal(frame.status, 200);
+
+  const html = await frame.text();
+  const runtime = /src="(\/build\/runtime-\w+\.js)"/.exec(html)?.[1] ?? "";
+
+  assert.notEqual(runtime, "");
+
+  const script = await get(runtime, { origin: "null" });
+
+  assert.equal(script.status, 200);
+  assert.equal(script.headers.get("access-control-allow-origin"), "*");
+  await script.body?.cancel();
+
+  // The shell itself is still only for people signed in.
+  const shell = await get("/index.html");
+
+  assert.match(await shell.text(), /Sign in with Google/);
+});

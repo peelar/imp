@@ -5,10 +5,10 @@ import { test } from "node:test";
 import { shippedApps } from "../scripts/shipped.ts";
 import SHIPPED from "../src/shipped.json" with { type: "json" };
 
-test("the cloud's copy of the shipped apps matches client/apps", () => {
+test("the cloud's copy of the shipped apps matches client/apps", async () => {
   assert.deepEqual(
     SHIPPED,
-    structuredClone(shippedApps()),
+    structuredClone(await shippedApps()),
     "run `node cloud/scripts/shipped.ts`"
   );
 });

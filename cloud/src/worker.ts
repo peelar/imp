@@ -1,8 +1,8 @@
 // Imp's cloud Worker: the one door to every person's Imp. It serves Better Auth's routes under /api/auth, the landing
 // page (landing.ts) to anyone who has not signed in, with the build's fonts, art and icons it is drawn from, the Mac
-// app's installer and the page that signs the Mac app in (/mac), the shell's web build to whoever has signed in, and
-// sends every other request under /api to the signed-in person's own Imp object. Every request runs it before the
-// build's files, so the shell itself is only for people signed in.
+// app's installer and the page that signs the Mac app in (/mac), the page an app's screen runs in, the shell's web
+// build to whoever has signed in, and sends every other request under /api to the signed-in person's own Imp object.
+// Every request runs it before the build's files, so the shell itself is only for people signed in.
 import { auth, type AuthEnv, MAC_PAGE } from "./auth.ts";
 import { ACCOUNT_HEADER, EMAIL_HEADER, Imp } from "./imp.ts";
 import { landing, macPage } from "./landing.ts";
@@ -16,8 +16,8 @@ type Env = AuthEnv & {
 };
 
 /**
- * A file of the shell's web build. A path that is no file is one of the shell's routes, which it draws from
- * shell.html, as a self-hosted host serves it (host/src/static.ts).
+ * A file of the shell's web build. A path that is no file is one of the shell's pages, which it draws from index.html,
+ * as a self-hosted host serves it (host/src/static.ts).
  */
 async function shellFile(request: Request, assets: Fetcher | undefined) {
   if (!assets) {
@@ -27,23 +27,42 @@ async function shellFile(request: Request, assets: Fetcher | undefined) {
   }
 
   const url = new URL(request.url);
-
-  // The address the shell asks its host at, for a build with none baked in (client/app.ts).
-  if (url.pathname === "/assets/host.json") {
-    return Response.json({ origin: url.origin });
-  }
-
   const file = await assets.fetch(request);
 
-  if (file.status !== 404 || request.method !== "GET") {
+  if (
+    file.status !== 404 ||
+    request.method !== "GET" ||
+    /\.[A-Za-z0-9]+$/.test(url.pathname)
+  ) {
     return file;
   }
 
-  return await assets.fetch(new URL("/shell.html", url));
+  // The binding's own name for index.html: it answers a request for the file itself with a redirect to "/".
+  return await assets.fetch(new URL("/", url));
 }
 
-/** The build's files anyone may load: the fonts, art and icons the landing page is drawn from. Nothing personal. */
-const PUBLIC_FILES = /^\/assets\/(?:fonts|art|icons)\//;
+/**
+ * The build's files anyone may load, from any origin: the fonts, art and icons the landing page is drawn from, and the
+ * page an app's screen runs in with its scripts (frame.html, build/). An app's frame has no origin of its own, so it
+ * sends no cookie, and a font crosses origins only where the server allows it. They are the open shell's own files,
+ * the same for everyone, and nothing personal.
+ */
+const PUBLIC_FILES = /^\/(?:assets\/(?:fonts|art|icons)\/|build\/|frame\.html$)/;
+
+/** A public file, readable from an app's frame. A response a binding answered has fixed headers, so it is copied. */
+async function publicFile(request: Request, assets: Fetcher) {
+  const url = new URL(request.url);
+
+  // The binding answers a request for frame.html with a redirect to /frame, which is the shell's.
+  const answer = await assets.fetch(
+    url.pathname === "/frame.html" ? new URL("/frame", url) : request
+  );
+  const file = new Response(answer.body, answer);
+
+  file.headers.set("access-control-allow-origin", "*");
+
+  return file;
+}
 
 /** Where the Mac installer is kept, and the repository whose releases it installs. */
 const REPO = "peelar/imp";
@@ -152,7 +171,7 @@ export default {
     }
 
     if (PUBLIC_FILES.test(pathname) && env.ASSETS) {
-      return await env.ASSETS.fetch(request);
+      return await publicFile(request, env.ASSETS);
     }
 
     const { origin } = new URL(env.IMP_CLOUD_URL);

@@ -323,6 +323,8 @@ export async function openImp({ ctx, loader, onWake, ...whose }: ImpOptions) {
     call: (name: string) => calls.get(name) ?? appCall(apps, name),
     image: async (conversation: string, entry: number, nth: number) =>
       await chats.image(conversation, entry, nth),
+    /** The script of an installed app's screen, for the shell's frame. */
+    screen: installed.screen,
   };
 }
 

@@ -39,7 +39,12 @@ const FIRST = ["todos"];
 /** The apps Imp ships that the cloud runs so far. GitHub reads with the person's key, which waits for secrets. */
 const OFFERED = new Set(["todos"]);
 
-const shipped: readonly AppInfo[] = SHIPPED;
+/** A shipped app, with its screen as cloud/scripts/shipped.ts built it. */
+type ShippedApp = AppInfo & {
+  readonly screen: { readonly hash: string; readonly code: string };
+};
+
+const shipped: readonly ShippedApp[] = SHIPPED;
 
 const offered = shipped.filter((app) => OFFERED.has(app.id));
 
@@ -191,7 +196,7 @@ export function facetApps({ ctx, loader, topics }: FacetAppsOptions) {
     );
   };
 
-  let slots: ReadonlyMap<string, AppInfo> = installed();
+  let slots: ReadonlyMap<string, ShippedApp> = installed();
 
   const { runtime, forget } = facetRuntime({
     facet: facetOf(ctx, loader),
@@ -210,7 +215,9 @@ export function facetApps({ ctx, loader, topics }: FacetAppsOptions) {
     runtime,
     /** The installed apps, as the chat names them. */
     labels: () => [...slots.values()],
-    /** The installed apps as the shell lists them (client/host.contract, AppTile). */
+    /** The script of an installed app's screen, which the shell's frame runs (/api/screen/<id>). */
+    screen: (id: string) => slots.get(id)?.screen,
+    /** The installed apps as the shell lists them (client/src/shell/types.ts, AppTile). */
     source: {
       topics: [LIST],
       load: async () =>
@@ -221,6 +228,7 @@ export function facetApps({ ctx, loader, topics }: FacetAppsOptions) {
           symbol: app.symbol,
           cover: app.cover,
           draft: false,
+          screen: app.screen.hash,
           undo: "",
           reads: "",
           sync: "",
