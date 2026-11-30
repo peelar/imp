@@ -1,5 +1,15 @@
 # @imp/host
 
+## 0.29.0
+
+### Minor Changes
+
+- 848c22f: Imp signs in to ChatGPT with OpenAI's official Sign in with ChatGPT for apps: Open ChatGPT, allow Imp, and you're in. The Mac app finishes it by itself; in a browser on a device other than the host's computer, paste the address the page sends you to. Imp shows up in ChatGPT's settings, where you can cap how much of your plan it uses. A ChatGPT sign-in from before this release no longer works, so sign in again once.
+
+### Patch Changes
+
+- 3263fa6: When the model's service sends back a web page instead of an answer (a block page or an outage page), the chat says so in a sentence instead of showing the page's HTML.
+
 ## 0.28.0
 
 ### Minor Changes
