@@ -100,7 +100,32 @@ const tokenClaims = compile(
 );
 
 /** The ChatGPT model the person chose, in DATA_DIR/model.json. */
-const choiceFile = compile(obj({ chatgpt: str() }));
+const choiceJson = compile(obj({ chatgpt: str() }));
+
+/** ChatGPT serves only the models an account's plan covers, so the account moves down these until one answers. */
+export const CHATGPT_MODELS: readonly string[] = [
+  "gpt-6.1-sol",
+  "gpt-6-sol",
+  "gpt-6-luna",
+];
+
+/** Where the ChatGPT model the person chose is kept: "" when they chose none. */
+export type ModelChoice = {
+  readonly read: () => string;
+  readonly write: (id: string) => void;
+};
+
+/** The ChatGPT model the person chose, in `dataDir`'s model.json, as a self-hosted host keeps it. */
+export const choiceFile = (dataDir: string): ModelChoice => {
+  const file = path.join(dataDir, "model.json");
+
+  return {
+    read: () => readKept(file, choiceJson, console.error)?.chatgpt ?? "",
+    write(id) {
+      writeFileSync(file, JSON.stringify({ chatgpt: id }));
+    },
+  };
+};
 
 /**
  * `chatgptModels` are the models a ChatGPT sign-in runs on, best first: the person chooses one, and it moves down
@@ -300,13 +325,10 @@ function failure(cause: unknown): string {
   return `The host could not reach ChatGPT: ${why.message || code || why.name}`;
 }
 
-/**
- * The models a ChatGPT sign-in runs on, best first, and the data directory, where model.json keeps the one the person
- * chose.
- */
+/** The models a ChatGPT sign-in runs on, best first, and where the one the person chose is kept. */
 export type ChatgptModels = {
   readonly ids: readonly string[];
-  readonly dataDir: string;
+  readonly choice: ModelChoice;
 };
 
 /**
@@ -317,7 +339,7 @@ export type ChatgptModels = {
 function chooseChatgptModel(
   models: MutableModels,
   topics: Topics,
-  { ids, dataDir }: ChatgptModels
+  { ids, choice }: ChatgptModels
 ) {
   const provider = models.getProvider(CHATGPT);
 
@@ -331,8 +353,7 @@ function chooseChatgptModel(
 
   models.setProvider(chatgpt.provider);
 
-  const file = path.join(dataDir, "model.json");
-  const chosen = readKept(file, choiceFile, console.error)?.chatgpt ?? "";
+  const chosen = choice.read();
 
   if (ids.includes(chosen)) {
     chatgpt.choose(chosen);
@@ -348,7 +369,7 @@ function chooseChatgptModel(
         return `Imp doesn't run on ${id}.`;
       }
 
-      writeFileSync(file, JSON.stringify({ chatgpt: id }));
+      choice.write(id);
       chatgpt.choose(id);
       topics.changed(TOPIC);
 

@@ -21,7 +21,11 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { createModels } from "@earendil-works/pi-ai/models";
 import { openaiCodexProvider } from "@earendil-works/pi-ai/providers/openai-codex";
-import { openCredentialStore, CHATGPT } from "./account/account.ts";
+import {
+  CHATGPT,
+  CHATGPT_MODELS,
+  openCredentialStore,
+} from "./account/account.ts";
 import { startHost } from "./host.ts";
 import { localProvider } from "./machine/machine.ts";
 import { runningVersion, startUpdater } from "./update/update.ts";
@@ -51,10 +55,10 @@ const models = createModels({
 
 models.setProvider(openaiCodexProvider());
 
-// ChatGPT serves only the models an account's plan covers, so without MODEL the host moves down these until one answers.
+// MODEL pins one ChatGPT model; without it the host moves down Imp's list until one answers.
 const [model = "gpt-6.1-sol", ...fallbacks] = process.env.MODEL
   ? [process.env.MODEL]
-  : ["gpt-6.1-sol", "gpt-6-sol", "gpt-6-luna"];
+  : CHATGPT_MODELS;
 
 const version = runningVersion(root);
 const repo = process.env.IMP_REPO ?? "peelar/imp";
