@@ -28,7 +28,7 @@ use GeneralSettings from "./settings/general.contract"
 use ExperimentalSettings from "./settings/experimental.contract"
 use ConnectionsSettings, McpServerSettings from "./settings/connections.contract"
 use AssistantsSettings from "./settings/assistants.contract"
-use AppTile, Memory, Secrets, Connection, Notice, Host, Account, ChatState, Build, Update, Reply, CloudCode, CloudPoll from "./host.contract"
+use AppTile, Memory, Secrets, Connection, Notice, Host, Account, ChatState, Build, Update, Reply, CloudCode, CloudPoll, Allowed from "./host.contract"
 use repoPath, AppDirectory, directory from "./app-directory.contract"
 use withSpoken, Transcript, Composer from "./chat.contract"
 use KeyBadge, Initialled, Confirm, SettingsPage, RestartButton from "./parts.contract"
@@ -238,6 +238,7 @@ component App
   mutation signInStarted as shape Reply
   mutation signInCancelled as shape Reply
   mutation signInFinished as shape Reply
+  mutation signInAllowed as shape Allowed then afterAllowed
   mutation keyUsed as shape Reply then afterKeyUsed
   mutation signedOut as shape Reply
   mutation modelChosen as shape Reply
@@ -573,6 +574,17 @@ component App
       keyForm = false
       onboardingBack = ""
       send signInStarted = accountSignIn()
+  // The Mac app's sign-in sheet; where it can't open, the page opens in the browser, and the host's own callback or a
+  // pasted address finishes it.
+  action openChatgpt
+    send signInAllowed = chatgptAllow(account.url)
+  action afterAllowed
+    match signInAllowed
+      case some(a)
+        if a.open
+          openURL(account.url)
+      case none
+        signinAddress = signinAddress
   action editSigninAddress(v: string)
     signinAddress = v
   action finishSignIn
@@ -1421,8 +1433,9 @@ component App
                 WizardFold(label="Continue with ChatGPT", press=foldChatGPT, testId="signin", primary=(not signingIn),
                   open=signingIn, disabled=(pending(signInStarted) or pending(signInCancelled)))
                   if account.status == "waiting"
-                    ChatgptSignIn(url=account.url, address=signinAddress, edit=editSigninAddress, finish=finishSignIn,
-                      busy=pending(signInFinished), error=(match signInFinished { case some(r) => r.error, case none => "" }))
+                    ChatgptSignIn(url=account.url, sheet=host.native, open=openChatgpt, address=signinAddress,
+                      edit=editSigninAddress, finish=finishSignIn, busy=(pending(signInFinished) or pending(signInAllowed)),
+                      error=(match signInFinished { case some(r) => r.error, case none => match signInAllowed { case some(a) => a.error, case none => "" } }))
                   else
                     row gap="space.sm" align-items="center"
                       progress aria-label="Connecting"

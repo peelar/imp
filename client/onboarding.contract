@@ -37,10 +37,13 @@ component CloudSignIn
         DeviceCode(code=code, url=url, site="Imp", copy=copy, prefix="cloud-signin-")
 
 // A ChatGPT sign-in under way: OpenAI's page to allow Imp at, then the address the browser lands on, pasted, for when
-// that page doesn't load because the browser is on another device than the host (account.ts).
+// that page doesn't load because the browser is on another device than the host (account.ts). The Mac app (`sheet`)
+// opens the page in the system's sign-in sheet, which brings that address back by itself (`open`).
 component ChatgptSignIn
   props
     url: string
+    sheet: bool
+    open: action
     address: string
     edit: action
     finish: action
@@ -48,11 +51,18 @@ component ChatgptSignIn
     error: string
   view
     column gap="space.ms" testId="signin-waiting"
-      link href=url testId="signin-open" display="flex" align-items="center" cursor="pointer"
-        justify-content="center" gap="space.sm" padding="space.ms space.md" background-color="AccentColor"
-        color="ink.on-fill" class=Mono text-transform="uppercase" text-decoration-line="none"
-        text "Open ChatGPT"
-        image "symbol:icon.open" width=14 height=14 aria-hidden=true
+      if sheet
+        button press=open disabled=busy testId="signin-open" appearance="none" display="flex" align-items="center"
+          cursor=(busy ? "default" : "pointer") justify-content="center" gap="space.sm" padding="space.ms space.md"
+          border="none" background-color="AccentColor" color="ink.on-fill" class=Mono text-transform="uppercase"
+          text "Open ChatGPT"
+          image "symbol:icon.open" width=14 height=14 aria-hidden=true
+      else
+        link href=url testId="signin-open" display="flex" align-items="center" cursor="pointer"
+          justify-content="center" gap="space.sm" padding="space.ms space.md" background-color="AccentColor"
+          color="ink.on-fill" class=Mono text-transform="uppercase" text-decoration-line="none"
+          text "Open ChatGPT"
+          image "symbol:icon.open" width=14 height=14 aria-hidden=true
       text "Allow Imp there. If the page it sends you to doesn't load, paste that page's address here." color="ink.muted" class=Body
       row align-items="center" gap="space.sm" padding="space.xs space.xs space.xs space.ms" border="1px solid line.strong"
         input value=address input=edit submit=finish placeholder="http://127.0.0.1:1455/auth/callback?…"

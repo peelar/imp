@@ -3,9 +3,11 @@
 
 // Where the host answers: the page's own origin on the web, API_BASE_URL in a native build. `served` when the host
 // served this shell too (the web), so a reload loads the build it serves now; a native build carries its own.
+// `native` when the shell is the Mac app, which can open a sign-in in the system's own sheet (app.ts).
 shape Host
   origin: string
   served: bool
+  native: bool
 
 // The model account the agent runs on: a ChatGPT plan, or a key for an OpenAI-compatible API. `status` is
 // "checking", "signedOut", "starting", "waiting" (for the person to allow Imp at `url`, then paste the address the
@@ -313,6 +315,13 @@ shape Notice
 
 shape Reply
   ok: bool
+  error: string
+
+// Allowing Imp at ChatGPT in the Mac app's sign-in sheet (app.ts): `done` once the host has the address the sheet came
+// back with; `open` when the sheet couldn't open, so the page opens in the browser instead; `error` why it failed.
+shape Allowed
+  done: bool
+  open: bool
   error: string
 
 // Signing the Mac app in to Imp's cloud (app.ts): the code to show and the cloud's page that allows it, or why it

@@ -22,18 +22,19 @@ let API = configured;
 // The Mac app frames the host's page for an app whose screen it does not carry, and names the host it reached
 // (`framed`, from the page's `?host=`). Where that page cannot ask the host for its address, the Mac app's serves. Only
 // then: a page that can ask never takes an address from a link.
-async function hostOrigin(saved: string, framed: string): Promise<{ origin: string; served: boolean }> {
+async function hostOrigin(saved: string, framed: string): Promise<{ origin: string; served: boolean; native: boolean }> {
+  const native = exactHost() === 'native';
   if (saved) {
     API = saved.replace(/\/+$/, '');
-    return { origin: API, served: false };
+    return { origin: API, served: false, native };
   }
-  if (configured) return { origin: configured, served: false };
+  if (configured) return { origin: configured, served: false, native };
   const asked = await askedOrigin().catch((error: unknown) => {
     if (/^https?:\/\/[^/?#\s]+$/.test(framed)) return framed;
     throw error;
   });
   API = asked;
-  return { origin: asked, served: true };
+  return { origin: asked, served: true, native };
 }
 
 async function askedOrigin(): Promise<string> {
@@ -109,6 +110,30 @@ async function cloudSignInPoll(store: Store): Promise<{ status: string; error: s
   if (error === 'access_denied') return { status: 'ended', error: "This Mac wasn't allowed. Sign in again to allow it." };
   if (error === 'expired_token') return { status: 'ended', error: 'That code ran out. Sign in again for a new one.' };
   return { status: 'ended', error: "Imp's cloud couldn't sign this Mac in. Try again." };
+}
+
+// Signing in to ChatGPT from the Mac app (host/src/account/account.ts): OpenAI's page opens in the system's sign-in
+// sheet, which Exact's loopback receiver closes when OpenAI sends it to its callback on 127.0.0.1, and the host gets
+// that address, as it would from the person pasting it. Where the sheet can't open (a host on this Mac already listens
+// on the port, and its own callback takes the page), the page opens in the browser instead.
+const CHATGPT_CALLBACK = 'http://127.0.0.1:1455/auth/callback';
+
+async function chatgptAllow(store: Store, url: string): Promise<{ done: boolean; open: boolean; error: string }> {
+  const state = URL.canParse(url) ? (new URL(url).searchParams.get('state') ?? '') : '';
+  if (!state) return { done: false, open: true, error: '' };
+  let landed: string;
+  try {
+    landed = await openAuthSession(url, {
+      callback: CHATGPT_CALLBACK,
+      state,
+      message: 'Imp is signed in to ChatGPT. You can close this page.',
+    });
+  } catch (error) {
+    const status = (error as { status?: number }).status;
+    return status === 499 ? { done: false, open: false, error: '' } : { done: false, open: true, error: '' };
+  }
+  const { ok, error } = await call(store, 'accountFinishSignIn', [landed]);
+  return { done: ok === true, open: false, error: typeof error === 'string' ? error : '' };
 }
 
 // The Mac app's updater (scripts/install-mac.sh) and the app talk through two files in the app's storage: the updater
@@ -250,14 +275,15 @@ async function meetingDo(native: NativeModule | null | undefined, args: unknown[
 // Any origin, because the host's address is the person's (their tailnet name, later one they type on a phone). The
 // microphone and speech recognition are the composer's dictation; notifications tell the person what needs them. The
 // files are the images attached to a message. A meeting also records what the Mac plays, the other side of a call. The
-// secret is the Mac app's session with Imp's cloud.
+// secret is the Mac app's session with Imp's cloud. The sign-in sheet opens OpenAI's page, and comes back on ChatGPT's
+// loopback callback.
 export const grants =
-  `net.fetch https:\nnet.fetch http:\ndevice.microphone purpose.microphone\ndevice.speech-recognition purpose.dictation\ndevice.system-audio-recording purpose.meetings\ndevice.notifications purpose.notifications\nfs.read ${UPDATE}\nfs.write ${RESTART}\nfs.read app:/tmp\nfs.write app:/tmp\nfs.read doc:/\nsecret.keep ${CLOUD_SESSION}`;
+  `net.fetch https:\nnet.fetch http:\ndevice.microphone purpose.microphone\ndevice.speech-recognition purpose.dictation\ndevice.system-audio-recording purpose.meetings\ndevice.notifications purpose.notifications\nfs.read ${UPDATE}\nfs.write ${RESTART}\nfs.read app:/tmp\nfs.write app:/tmp\nfs.read doc:/\nsecret.keep ${CLOUD_SESSION}\nauth.session https://auth.openai.com\nauth.callback ${CHATGPT_CALLBACK}`;
 
 // Every write the shell sends to the host. Typed against the compiled plan, so adding or removing a mutation without
 // listing it here fails the build. A restart for an update, and attaching an image, stay on this device; signing in
 // to Imp's cloud goes to its sign-in, not to the shell's API.
-const mutations: Record<Exclude<MutationSource, 'updateRestart' | 'chatAttach' | 'meetingDo' | 'cloudSignIn' | 'cloudSignInPoll'>, true> = {
+const mutations: Record<Exclude<MutationSource, 'updateRestart' | 'chatAttach' | 'meetingDo' | 'cloudSignIn' | 'cloudSignInPoll' | 'chatgptAllow'>, true> = {
   chatMeeting: true,
   accountSignIn: true,
   accountFinishSignIn: true,
@@ -340,6 +366,7 @@ export const answer: Answer = (source, args, store, storage, native) => {
   if (source === 'chatSend') return chatSend(store, storage, args);
   if (source === 'cloudSignIn') return cloudSignIn();
   if (source === 'cloudSignInPoll') return cloudSignInPoll(store);
+  if (source === 'chatgptAllow') return chatgptAllow(store, String(args[0] ?? ''));
   if (isMutation(source)) return call(store, source, args);
   if (!API) throw new Error(`The host's address is not known yet, so ${source} cannot open.`);
   return fetch(`${API}/api/live/${source}?args=${encodeURIComponent(JSON.stringify(args))}`, {
