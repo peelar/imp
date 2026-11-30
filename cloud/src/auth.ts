@@ -1,9 +1,11 @@
 // Signing in to Imp's cloud: Better Auth with Google as the only way in, its tables in D1. Accounts are invite-only:
 // a Google account whose email is not on the invite list can't create one. The Mac app can't keep the browser's
-// cookie, so the bearer plugin also accepts the session token in an Authorization header.
+// cookie, so the bearer plugin also accepts the session token in an Authorization header. The Mac app gets one by a
+// device code (RFC 8628): it shows a code, the person approves it in the browser at /mac, and the app's polling gets
+// a session of its own.
 import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
-import { bearer } from "better-auth/plugins";
+import { bearer, deviceAuthorization } from "better-auth/plugins";
 
 export type AuthEnv = {
   readonly DB: D1Database;
@@ -13,6 +15,12 @@ export type AuthEnv = {
   readonly INVITED_EMAILS: string;
   readonly BETTER_AUTH_SECRET: string;
 };
+
+/** The only client a device code is for: the Mac app. */
+const MAC_CLIENT = "imp-mac";
+
+/** Where the person approves the Mac app's code (worker.ts). */
+export const MAC_PAGE = "/mac";
 
 /** The emails on the invite list, compared without case or spaces. */
 export const invited = (list: string, email: string) =>
@@ -38,7 +46,15 @@ export function auth(env: AuthEnv) {
         prompt: "select_account",
       },
     },
-    plugins: [bearer()],
+    plugins: [
+      bearer(),
+      deviceAuthorization({
+        verificationUri: MAC_PAGE,
+        expiresIn: "15m",
+        interval: "5s",
+        validateClient: (clientId) => clientId === MAC_CLIENT,
+      }),
+    ],
     advanced: { ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] } },
     databaseHooks: {
       user: {

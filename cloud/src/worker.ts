@@ -1,11 +1,11 @@
 // Imp's cloud Worker: the one door to every person's Imp. It serves Better Auth's routes under /api/auth, the landing
-// page (landing.ts) to anyone who has not signed in, with the build's fonts, art and icons it is drawn from and the
-// Mac app's installer, the shell's web build to whoever has, and sends every other request under /api to the
-// signed-in person's own Imp object. Every request runs it before the build's files, so the shell itself is only for
-// people signed in.
-import { auth, type AuthEnv } from "./auth.ts";
+// page (landing.ts) to anyone who has not signed in, with the build's fonts, art and icons it is drawn from, the Mac
+// app's installer and the page that signs the Mac app in (/mac), the shell's web build to whoever has signed in, and
+// sends every other request under /api to the signed-in person's own Imp object. Every request runs it before the
+// build's files, so the shell itself is only for people signed in.
+import { auth, type AuthEnv, MAC_PAGE } from "./auth.ts";
 import { ACCOUNT_HEADER, Imp } from "./imp.ts";
-import { landing } from "./landing.ts";
+import { landing, macPage } from "./landing.ts";
 
 export { Imp };
 
@@ -96,6 +96,12 @@ export default {
     }
 
     const session = await signIn.api.getSession({ headers: request.headers });
+
+    if (pathname === MAC_PAGE) {
+      return new Response(macPage(session !== null), {
+        headers: { "content-type": "text/html; charset=utf-8" },
+      });
+    }
 
     if (!session) {
       return pathname.startsWith("/api/")

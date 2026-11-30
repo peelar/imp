@@ -1,17 +1,17 @@
-// What someone who has not signed in sees at Imp's cloud: one screen, as tall as the window, that says what Imp is,
+// What someone who has not signed in sees at Imp's cloud, and the page that signs the Mac app in: one screen, as tall as the window, that says what Imp is,
 // signs in on the web with Google, and gives the command that installs the Mac app. A wide window is a spread: the words on the paper to
 // the left, the workshop engraving down the whole right side. A narrow one stacks them, and the engraving takes
 // whatever height the words leave. It keeps the shell's look (client/app.forma: white paper, black ink, one cobalt
 // action, square corners) and is drawn from the build's own fonts and art, which the Worker serves to anyone
 // (worker.ts).
 
-const PAGE = `<!doctype html>
+const FRAME = `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="description" content="Imp is an assistant of your own: it runs errands in your apps and builds new ones for you.">
-<title>Imp: an assistant of your own</title>
+<title>__TITLE__</title>
 <link rel="icon" href="/assets/icons/app/favicon-64.png">
 <style>
   @font-face { font-family: "Instrument Serif"; src: url(/assets/fonts/InstrumentSerif-Regular.ttf); font-display: swap; }
@@ -28,6 +28,7 @@ const PAGE = `<!doctype html>
     --edge: clamp(20px, 4vw, 56px);
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html, body { margin: 0; height: 100%; }
   body {
     display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); height: 100svh; overflow: hidden;
@@ -60,6 +61,9 @@ const PAGE = `<!doctype html>
   .command { display: flex; align-items: stretch; border: 1px solid var(--strong-line); color: var(--ink); }
   .command code { flex: 1; min-width: 0; padding: 14px 16px; overflow-x: auto; white-space: nowrap; scrollbar-width: none; font: 500 0.8125rem/1.4 "IBM Plex Mono", ui-monospace, monospace; }
   .command button { padding: 0 16px; background: transparent; color: inherit; border: 0; border-left: 1px solid var(--strong-line); border-radius: 0; cursor: pointer; }
+  .code { padding: 14px 18px; border: 1px solid var(--strong-line); width: fit-content; font: 500 1.5rem/1.2 "IBM Plex Mono", ui-monospace, monospace; letter-spacing: 0.16em; }
+  .secondary { background: transparent; color: var(--ink); border: 1px solid var(--strong-line); }
+  .secondary:hover { border-color: var(--ink); }
   .command button:hover { background: color-mix(in srgb, var(--ink), transparent 92%); }
   figure { margin: 0; min-height: 0; border-left: 1px solid var(--ink); }
   figure img { display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -94,7 +98,55 @@ const PAGE = `<!doctype html>
   </header>
   <div class="rest">
     <div class="pitch">
-      <h1><span class="initial">A</span>n assistant of your own</h1>
+__PITCH__    </div>
+  </div>
+</main>
+<figure>
+  <img src="/assets/art/workshop.jpg" alt="An engraving of a workshop: a person at a desk among machines, papers flying overhead">
+</figure>
+<script>
+__SCRIPT__</script>
+</html>`;
+
+/** The cloud's one-screen page: `pitch` on the paper beside the engraving, then `script`. */
+const page = (title: string, pitch: string, script: string) =>
+  FRAME.replace("__TITLE__", () => title)
+    .replace("__PITCH__", () => pitch)
+    .replace("__SCRIPT__", () => script);
+
+/** Sign in with Google, back to the page it was pressed on. */
+const SIGN_IN = `  const error = document.getElementById("error");
+  const said = new URLSearchParams(location.search).get("error");
+  if (said) { error.textContent = said.replaceAll("_", " "); error.hidden = false; }
+  const back = location.pathname + location.search;
+  document.getElementById("google").addEventListener("click", async () => {
+    const response = await fetch("/api/auth/sign-in/social", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ provider: "google", callbackURL: back, errorCallbackURL: back }),
+    });
+    const { url } = await response.json();
+    if (url) location.href = url;
+  });
+`;
+
+/** Copy the install command. */
+const COPY = `  const copy = document.getElementById("copy");
+  copy.addEventListener("click", async () => {
+    await navigator.clipboard.writeText(document.getElementById("command").textContent);
+    copy.textContent = "Copied";
+    setTimeout(() => { copy.textContent = "Copy"; }, 1600);
+  });
+`;
+
+/**
+ * The landing page of the cloud at `origin`. The Mac app comes by command, not by download: the release is not signed
+ * with an Apple Developer ID, so macOS refuses a copy a browser downloaded, and opens one curl did (docs/updates.md).
+ */
+export const landing = (origin: string) =>
+  page(
+    "Imp: an assistant of your own",
+    `      <h1><span class="initial">A</span>n assistant of your own</h1>
       <p class="lede">Your imp runs errands in your apps and builds new ones for you. Ask in the chat, and it gets to work.</p>
       <p class="error" id="error" hidden></p>
       <div class="actions">
@@ -107,37 +159,69 @@ const PAGE = `<!doctype html>
           <button class="mono" id="copy">Copy</button>
         </div>
       </div>
-    </div>
-  </div>
-</main>
-<figure>
-  <img src="/assets/art/workshop.jpg" alt="An engraving of a workshop: a person at a desk among machines, papers flying overhead">
-</figure>
-<script>
-  const error = document.getElementById("error");
-  const said = new URLSearchParams(location.search).get("error");
-  if (said) { error.textContent = said.replaceAll("_", " "); error.hidden = false; }
-  document.getElementById("google").addEventListener("click", async () => {
-    const response = await fetch("/api/auth/sign-in/social", {
+`.replaceAll("__ORIGIN__", origin),
+    `${SIGN_IN}${COPY}`
+  );
+
+const ASK_SIGN_IN = `      <h1>Sign in on your Mac</h1>
+      <p class="lede">Sign in with Google, then allow your Mac to use your Imp. Your Mac shows this code:</p>
+      <p class="code" id="code"></p>
+      <p class="error" id="error" hidden></p>
+      <div class="actions">
+        <button class="action primary mono" id="google">Sign in with Google <span aria-hidden="true">→</span></button>
+      </div>
+`;
+
+const ALLOW = `      <h1>Allow your Mac?</h1>
+      <p class="lede" id="lede">Allow it only if your Mac shows this code.</p>
+      <p class="code" id="code"></p>
+      <p class="error" id="error" hidden></p>
+      <div class="actions" id="actions">
+        <button class="action primary mono" id="allow">Allow <span aria-hidden="true">→</span></button>
+        <button class="action secondary mono" id="deny">Not my Mac</button>
+      </div>
+`;
+
+/** Show the code from the address, as text. */
+const SHOW_CODE = `  const code = new URLSearchParams(location.search).get("user_code") ?? "";
+  document.getElementById("code").textContent = code;
+`;
+
+/** Claim the code for the person signed in (Better Auth's verify step), then allow or refuse it, and say which. */
+const DECIDE = `  const lede = document.getElementById("lede");
+  const actions = document.getElementById("actions");
+  const fail = document.getElementById("error");
+  async function decide(verb, done) {
+    await fetch("/api/auth/device?user_code=" + encodeURIComponent(code));
+    const response = await fetch("/api/auth/device/" + verb, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ provider: "google", callbackURL: "/", errorCallbackURL: "/" }),
+      body: JSON.stringify({ userCode: code }),
     });
-    const { url } = await response.json();
-    if (url) location.href = url;
-  });
-  const copy = document.getElementById("copy");
-  copy.addEventListener("click", async () => {
-    await navigator.clipboard.writeText(document.getElementById("command").textContent);
-    copy.textContent = "Copied";
-    setTimeout(() => { copy.textContent = "Copy"; }, 1600);
-  });
-</script>
-</html>`;
+    if (!response.ok) {
+      const { error_description: said } = await response.json().catch(() => ({}));
+      fail.textContent = said || "That code didn't work. Start again on your Mac.";
+      fail.hidden = false;
+      return;
+    }
+    lede.textContent = done;
+    fail.hidden = true;
+    actions.hidden = true;
+  }
+  document.getElementById("allow").addEventListener("click", () =>
+    decide("approve", "Your Mac is signed in. You can close this tab."));
+  document.getElementById("deny").addEventListener("click", () =>
+    decide("deny", "Your Mac wasn't signed in. You can close this tab."));
+`;
 
 /**
- * The landing page of the cloud at `origin`. The Mac app comes by command, not by download: the release is not signed
- * with an Apple Developer ID, so macOS refuses a copy a browser downloaded, and opens one curl did (docs/updates.md).
+ * Where the Mac app sends the person to sign it in (auth.ts's device code). It shows the code the app shows, read
+ * from the address by the page's script so the server never writes it into the page. Someone not signed in signs in
+ * with Google first and comes back here; someone signed in allows the Mac, or refuses it.
  */
-export const landing = (origin: string) =>
-  PAGE.replaceAll("__ORIGIN__", origin);
+export const macPage = (signedIn: boolean) =>
+  page(
+    "Sign in to Imp on your Mac",
+    signedIn ? ALLOW : ASK_SIGN_IN,
+    `${SHOW_CODE}${signedIn ? DECIDE : SIGN_IN}`
+  );

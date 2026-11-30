@@ -264,6 +264,155 @@ test("Continue with Google sends the person to Google, which sends them back to 
   );
 });
 
+/** What Better Auth answers the Mac app's request for a device code. */
+const deviceCode = compile(
+  obj(
+    {
+      device_code: str(),
+      user_code: str(),
+      verification_uri_complete: str(),
+    },
+    { open: true }
+  )
+);
+
+/** What the Mac app's polling gets: a session token, or why not yet. */
+const deviceToken = compile(obj({ access_token: str() }, { open: true }));
+
+const deviceRefusal = compile(obj({ error: str() }, { open: true }));
+
+/** A POST of JSON, as the Mac app sends it: no cookie and no Origin. */
+const post = async (
+  pathname: string,
+  body: Readonly<Record<string, string>>,
+  headers: Record<string, string> = {}
+) =>
+  await mf.dispatchFetch(`${URL_}${pathname}`, {
+    method: "POST",
+    headers: { ...headers, "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+const MAC = { client_id: "imp-mac" };
+const GRANT = "urn:ietf:params:oauth:grant-type:device_code";
+
+test("the Mac app signs in by a code the person allows at /mac, and its session reaches their Imp", async () => {
+  const asked = await post("/api/auth/device/code", MAC);
+
+  assert.equal(asked.status, 200);
+
+  const code: unknown = await asked.json();
+
+  assert.ok(deviceCode.check(code));
+
+  const page = new URL(code.verification_uri_complete);
+
+  assert.equal(page.origin, URL_);
+  assert.equal(page.pathname, "/mac");
+  assert.equal(page.searchParams.get("user_code"), code.user_code);
+
+  const poll = async () =>
+    await post("/api/auth/device/token", {
+      ...MAC,
+      grant_type: GRANT,
+      device_code: code.device_code,
+    });
+
+  const pending: unknown = await (await poll()).json();
+
+  assert.ok(deviceRefusal.check(pending));
+  assert.equal(pending.error, "authorization_pending");
+
+  // Someone not signed in is asked to sign in first; someone signed in is asked to allow the Mac. Neither page
+  // carries the code: its script reads it from the address.
+  const anonymous = await (
+    await get(`/mac?user_code=${code.user_code}`)
+  ).text();
+
+  assert.match(anonymous, /Sign in with Google/);
+  assert.ok(!anonymous.includes(code.user_code));
+
+  const ada = await signedIn("ada-mac", "ada.mac@example.com");
+
+  assert.match(await (await get("/mac", ada)).text(), /Allow your Mac\?/);
+
+  // As the page's Allow does: claim the code, then allow it.
+  await (
+    await get(`/api/auth/device?user_code=${code.user_code}`, ada)
+  ).body?.cancel();
+
+  const allowed = await post(
+    "/api/auth/device/approve",
+    { userCode: code.user_code },
+    { ...ada, origin: URL_ }
+  );
+
+  assert.equal(allowed.status, 200);
+  await allowed.body?.cancel();
+
+  // Better Auth asks for its interval between polls.
+  await new Promise((resolve) => {
+    setTimeout(resolve, 5100);
+  });
+
+  const token: unknown = await (await poll()).json();
+
+  assert.ok(deviceToken.check(token));
+  assert.notEqual(token.access_token, "token-ada-mac");
+
+  const me = await get("/api/me", {
+    authorization: `Bearer ${token.access_token}`,
+  });
+
+  assert.deepEqual(await me.json(), { account: "ada-mac" });
+
+  // The code is spent.
+  const again: unknown = await (await poll()).json();
+
+  assert.ok(deviceRefusal.check(again));
+});
+
+test("a device code is for the Mac app alone", async () => {
+  const refused = await post("/api/auth/device/code", {
+    client_id: "someone-else",
+  });
+
+  assert.equal(refused.status, 400);
+  await refused.body?.cancel();
+});
+
+test("a code the person refuses gives the Mac app no session", async () => {
+  const code: unknown = await (await post("/api/auth/device/code", MAC)).json();
+
+  assert.ok(deviceCode.check(code));
+
+  const grace = await signedIn("grace-mac", "grace.mac@example.com");
+
+  await (
+    await get(`/api/auth/device?user_code=${code.user_code}`, grace)
+  ).body?.cancel();
+
+  const refused = await post(
+    "/api/auth/device/deny",
+    { userCode: code.user_code },
+    { ...grace, origin: URL_ }
+  );
+
+  assert.equal(refused.status, 200);
+  await refused.body?.cancel();
+
+  const answer: unknown = await (
+    await post("/api/auth/device/token", {
+      ...MAC,
+      grant_type: GRANT,
+      device_code: code.device_code,
+    })
+  ).json();
+
+  assert.ok(deviceRefusal.check(answer));
+  assert.equal(answer.error, "access_denied");
+});
+
 test("each person reaches only their own Imp, whatever account header they send", async () => {
   const ada = await signedIn("ada", "ada@example.com");
   const grace = await signedIn("grace", "grace@example.com");
