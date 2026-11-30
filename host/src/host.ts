@@ -26,6 +26,7 @@ import {
 } from "./computer/computer.ts";
 import { serveHttp } from "./http.ts";
 import { openRoutines, routinesExtension } from "./routines/routines.ts";
+import { openMac } from "./mac/mac.ts";
 import { openTricks, tricksExtension } from "./tricks/tricks.ts";
 import { TOPIC as FLAGS, openFlags } from "./flags/flags.ts";
 import { Topics } from "./live/live.ts";
@@ -344,6 +345,11 @@ async function openAgent(
 
   registry.install(routinesExtension(routines));
 
+  // The person's Mac: the folders they shared from the Mac app, which the imp works in through it.
+  const mac = openMac(topics);
+
+  registry.install(mac.extension);
+
   // The agent's files only: listing the tricks needs none of the owner's secrets.
   const tricks = openTricks({
     env: async () => new RemoteExecutionEnv(place(computer)),
@@ -406,7 +412,7 @@ async function openAgent(
   // What the person is told while they are away: a routine's run, a key the imp asks for, a reply it finished.
   const notifications = openNotifications({ topics, chats, routines, secrets });
 
-  return { harness, chats, routines, tricks, notifications };
+  return { harness, chats, routines, tricks, notifications, mac };
 }
 
 /**
@@ -554,7 +560,7 @@ export async function startHost(options: HostOptions) {
   });
 
   const agent = await openAgent(parts, { gateway, secrets, account });
-  const { harness, chats, routines, tricks, notifications } = agent;
+  const { harness, chats, routines, tricks, mac } = agent;
 
   // Every save and undo changes the live code, which the backup keeps; a preview puts the chat building it beside it.
   const apps = openStudio(parts, gateway, {
@@ -575,10 +581,7 @@ export async function startHost(options: HostOptions) {
     owner: options.owner,
     api: shellApi({
       account,
-      chats,
-      routines,
-      notifications,
-      tricks,
+      ...agent,
       computer,
       memory,
       secrets,
@@ -618,6 +621,7 @@ export async function startHost(options: HostOptions) {
       secrets.close();
       connections.close();
       routines.close();
+      mac.close();
       await chats.close();
       await harness.close(context);
     },

@@ -38,6 +38,12 @@ import {
   Topics,
 } from "../../host/src/live/live.ts";
 import {
+  macCalls,
+  openMac,
+  type Mac,
+  TOPIC as MAC,
+} from "../../host/src/mac/mac.ts";
+import {
   knowledgeGraph,
   memoryCalls,
   type MemoryProvider,
@@ -111,11 +117,13 @@ const NOT_YET = {
 /** The shell's live sources, by the names client/app.ts opens. */
 function sources({
   account,
+  mac,
   memory,
   chat,
   apps,
 }: {
   readonly account: ModelAccount;
+  readonly mac: Mac;
   readonly memory: MemoryProvider;
   readonly chat: LiveSource;
   readonly apps: LiveSource;
@@ -124,10 +132,11 @@ function sources({
     [
       "account",
       {
-        topics: [ACCOUNT, MEMORY],
+        topics: [ACCOUNT, MAC, MEMORY],
         load: async () => ({
           ...account.state(),
           ...NOT_YET,
+          mac: mac.state(),
           memory: {
             name: memory.name,
             location: memory.location,
@@ -152,8 +161,12 @@ export type ImpOptions = {
   readonly onWake: (wake: Wake) => void;
 };
 
-/** The imp's registry: who it is, what it remembers, and its apps' actions. */
-function impRegistry(memory: MemoryProvider, apps: ReturnType<typeof appsOn>) {
+/** The imp's registry: who it is, what it remembers, the person's Mac, and its apps' actions. */
+function impRegistry(
+  memory: MemoryProvider,
+  mac: Mac,
+  apps: ReturnType<typeof appsOn>
+) {
   const registry = createRegistry();
 
   registry.install(
@@ -163,6 +176,7 @@ function impRegistry(memory: MemoryProvider, apps: ReturnType<typeof appsOn>) {
     })
   );
   registry.install(memory.extension);
+  registry.install(mac.extension);
   // The apps' operations, behind the catalogue's search and run; the cloud connects no MCP servers yet.
   registry.install(
     actionsExtension({
@@ -209,12 +223,15 @@ export async function openImp({ ctx, loader, onWake }: ImpOptions) {
     },
   });
 
+  // The person's Mac: the folders they shared from the Mac app, which the imp works in through it.
+  const mac = openMac(topics);
+
   const installed = facetApps({ ctx, loader, topics });
   const apps = appsOn(installed.runtime);
 
   const harness = await Harness.open(
     await openDurableObjectSqliteStorage(storage),
-    { models, registry: impRegistry(memory, apps), onWake },
+    { models, registry: impRegistry(memory, mac, apps), onWake },
     context
   );
 
@@ -234,6 +251,7 @@ export async function openImp({ ctx, loader, onWake }: ImpOptions) {
   const calls = new Map<string, Call>([
     ...accountCalls(account),
     ...memoryCalls(memory),
+    ...macCalls(mac),
     ...installed.calls,
     ...chatCalls(chats, {
       usable: async () => await account.usable(),
@@ -243,6 +261,7 @@ export async function openImp({ ctx, loader, onWake }: ImpOptions) {
 
   const shell = sources({
     account,
+    mac,
     memory,
     chat: chatSource(chats),
     apps: installed.source,

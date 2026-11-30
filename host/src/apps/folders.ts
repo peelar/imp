@@ -17,6 +17,8 @@ const RESERVED = new Set([
   "apps",
   "machine",
   "computer",
+  // The person's Mac (mac/): the folders they shared and the imp's requests to it.
+  "mac",
   "build",
   // The Mac app's own update sources (client/app.ts).
   "update",

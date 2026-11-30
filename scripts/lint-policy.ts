@@ -175,6 +175,12 @@ const crossings = [
   },
   {
     crosses:
+      "the person's Mac reaching into the conversations, not through the tools the imp calls",
+    files: [["mac/mac.ts", 'import type { Chats } from "../chats/chats.ts";']],
+    says: "uses chats/, which mac/ may not",
+  },
+  {
+    crosses:
       "other assistants reaching the agent's machine, around the checks the app gateway makes on every call",
     files: [
       [

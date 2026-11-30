@@ -6,7 +6,7 @@
 // "app code: <id>", "preview app: <id>", "ask for a key: <service>", "ask for an api key: <hosts> | <header> | <prefix>",
 // "ask for a login: <site>", "sign in: <login>", "run: <command>" (with " | then run: <command>" for each step after
 // it) and "save routine: <name> | <cron> | <instruction>" and
-// "hand to rows: <app> | <row>=<title>, … | <instruction>" make it call the memory's, the studio's, the secrets', the
+// "hand to rows: <app> | <row>=<title>, … | <instruction>" and "on mac: <op> | <path> | <to>" make it call the memory's, the studio's, the secrets', the
 // shell's and the routines' tools the same way, and "reply: <words>" makes it answer those words. Its
 // The model is "faux-1", with "faux-2" to fall back on: "refuse: <model>" (or "all") makes that model refuse as
 // ChatGPT refuses one the account's plan does not cover, "block: page" makes it fail with the web page a firewall
@@ -45,6 +45,29 @@ const isText = (content: Content | undefined): content is string =>
 
 /** The tool calls a message can ask for; the first pattern it matches wins, called with what the pattern captured. */
 const TOOL_CALLS = [
+  {
+    // "on mac: <op> | <path> | <to>": a Mac tool, where <op> is list, read, write, move, folder or trash.
+    pattern: /on mac: ([^"\\]+)/,
+    call: (asked: string) => {
+      const [op = "", path = "", to = ""] = asked.split(" | ");
+
+      if (op === "move") {
+        return fauxToolCall("move_on_mac", { path, to });
+      }
+
+      if (op === "write") {
+        return fauxToolCall("write_on_mac", { path, text: "Hello." });
+      }
+
+      const tool = new Map([
+        ["read", "read_on_mac"],
+        ["folder", "make_folder_on_mac"],
+        ["trash", "trash_on_mac"],
+      ]).get(op);
+
+      return fauxToolCall(tool ?? "list_on_mac", { path });
+    },
+  },
   {
     // "save routine: <name> | <cron> | <instruction>"
     pattern: /save routine: ([^"\\]+)/,

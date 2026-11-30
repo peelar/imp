@@ -34,6 +34,7 @@ Imp is the Mac app with Imp's cloud. Self-hosting is how Imp is developed and te
 - [Machines](machines.md): the adapter contract every machine provider implements
 - [The design system](design.md): the shell's tokens, text styles and controls, and the check that keeps screens to them
 - [Apps](apps.md): how an app runs, where its data lives, and how a new version reaches your screen
+- [Your Mac](mac.md): folders you share from the Mac app, which the imp works in
 - [Routines](routines.md): what the imp does on a schedule
 - [Notifications](notifications.md): what the imp tells you while you are away, and where
 - [Memory](memory.md): what the imp remembers, and how to plug in another memory system

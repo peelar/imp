@@ -92,6 +92,13 @@ export const CONTEXTS = new Map<string, Context>([
     },
   ],
   [
+    "mac",
+    {
+      owns: "The person's Mac: the folders on it they shared from the Mac app, and the imp's requests to work in them, which the Mac app answers",
+      uses: ["live"],
+    },
+  ],
+  [
     "machine",
     {
       owns: "The machine adapter contract, every provider's adapter, and the runtime the host installs on every machine",

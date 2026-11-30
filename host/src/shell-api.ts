@@ -19,6 +19,7 @@ import {
   computerSource,
 } from "./computer/computer.ts";
 import type { Answer, Call, LiveSource } from "./live/live.ts";
+import { type Mac, macCalls, TOPIC as MAC } from "./mac/mac.ts";
 import {
   type AppBackup,
   backupCalls,
@@ -74,6 +75,8 @@ export type ShellApiOptions = {
   /** What the imp learned to do in the browser. */
   readonly tricks: Tricks;
   readonly computer: Computer;
+  /** The person's Mac: the folders they shared from the Mac app, and the imp's requests waiting for it. */
+  readonly mac: Mac;
   readonly memory: MemoryProvider;
   readonly secrets: Secrets;
   /** The apps' code, kept in git and pushed to GitHub. */
@@ -107,6 +110,7 @@ export function shellApi(options: ShellApiOptions) {
     ...studioCalls(studio),
     ...appsCalls(gateway),
     ...computerCalls(computer, async () => await chats.busy()),
+    ...macCalls(options.mac),
     ...memoryCalls(options.memory),
     ...secretsCalls(options.secrets),
     ...backupCalls(options.backup),
@@ -145,6 +149,7 @@ function shellSources(options: ShellApiOptions) {
     connections,
     computer,
     flags,
+    mac,
     memory,
     notifications,
     routines,
@@ -157,6 +162,7 @@ function shellSources(options: ShellApiOptions) {
   const whole = async (): Promise<Answer> => ({
     ...account.state(),
     computer: await computer.load(),
+    mac: mac.state(),
     memory: {
       name: memory.name,
       location: memory.location,
@@ -183,6 +189,7 @@ function shellSources(options: ShellApiOptions) {
         topics: [
           ACCOUNT,
           COMPUTER,
+          MAC,
           MEMORY,
           SECRETS,
           BACKUP,

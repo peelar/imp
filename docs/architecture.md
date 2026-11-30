@@ -47,6 +47,7 @@ Imp has three places where things run, and one rule about what lives where: **wh
 | `memory/` | The memory contract and the knowledge graph behind it | `chats`, `live` |
 | `secrets/` | The vault, the egress proxy and typing logins into Chrome | `machine`, `live`, `datadir`, `processes` |
 | `computer/` | The owner's choice of computer, switching to another, their own computers on the tailnet, and the screen | `machine`, `live`, `datadir` |
+| `mac/` | The person's Mac: the folders on it they shared from the Mac app, and the imp's requests to work in them, which the Mac app answers | `live` |
 | `machine/` | The machine adapter contract, every provider's adapter, and the runtime the host installs on every machine | `processes` |
 | `backup/` | Every saved version of the apps' code, in git and pushed to GitHub with the GitHub connection | `apps`, `live`, `datadir` |
 | `connections/` | The accounts the host connects to, GitHub and the owner's MCP servers: signing in, handing the sign-in to the vault as a key, and the MCP client | `live`, `datadir`, `processes` |
