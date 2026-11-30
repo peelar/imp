@@ -1,5 +1,15 @@
 # @imp/host
 
+## 0.30.0
+
+### Minor Changes
+
+- 17d806e: In Imp's cloud, your imp now has a computer of its own: it runs commands and keeps its files there. Each computer runs up to two hours a day; once it has used them, your imp tells you, and it works again the next day.
+
+### Patch Changes
+
+- d638af3: In Imp's cloud, the Computer tab shows your imp's computer's screen, and says when it rests for the day or is switched off. In the Mac app, its screen opens in a browser window.
+
 ## 0.29.3
 
 ### Patch Changes
