@@ -1,0 +1,12 @@
+/* The frame scrolls the app's screen itself, under the shell's bar, on the page's paper. */
+
+html,
+body {
+  height: auto;
+  min-height: 100%;
+  background: var(--surface-page);
+}
+
+#root {
+  min-height: 100vh;
+}

@@ -1,0 +1,224 @@
+/*
+ * The design system's text styles and motion, which every screen of the shell and every app's screen share
+ * (docs/design.md). Each style is one role of type: its token in tokens.css, with the spacing and case the role takes.
+ * A screen sets a text's role with its class (`t-body`), and its colour with a tone (`ink-muted`); it writes no font,
+ * size or line height of its own.
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--surface-page);
+  color: var(--ink-strong);
+  font: var(--type-body);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+::selection {
+  background: var(--highlight);
+  color: var(--ink-strong);
+}
+
+/* The catalogue's headlines, in the display serif: a page's welcome, a screen's title, a section's name, a row's. */
+.t-display {
+  font: var(--type-display-xl);
+  letter-spacing: -0.01em;
+}
+
+.t-title {
+  font: var(--type-display-lg);
+}
+
+.t-heading {
+  font: var(--type-display-md);
+}
+
+.t-subheading {
+  font: var(--type-display-sm);
+}
+
+/* The drop capital in the script, inside a display word (parts.tsx's Initialled), sized by its word. */
+.t-initial {
+  font-family: var(--family-script);
+  font-size: 1.18em;
+  line-height: 0.8;
+  margin-right: 0.08em;
+}
+
+/* A person's initial in the script, in a square as tall as a row (Settings' account). */
+.t-monogram {
+  font-family: var(--family-script);
+  font-size: 1.75rem;
+  line-height: 2.75rem;
+}
+
+/* Prose: a message in the chat, a paragraph, and the smaller line under a row or beside a control. */
+.t-lead {
+  font: var(--type-body-lg);
+}
+
+.t-body {
+  font: var(--type-body);
+}
+
+.t-small {
+  font: var(--type-body-sm);
+}
+
+/* The catalogue's small capitals: mono, upper case, spaced. A section's name, a count, a quiet control. */
+.t-label {
+  font: var(--type-label);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+/* A boxed control's words, and the onboarding's full-width answers. */
+.t-control {
+  font: var(--type-control);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.t-control-lg {
+  font: var(--type-control-lg);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+/* What a machine reads or writes: an address, a key's name, a path; and a code to type somewhere else. */
+.t-mono {
+  font: var(--type-mono);
+}
+
+.t-code {
+  font: var(--type-code);
+  letter-spacing: 0.18em;
+}
+
+/* A shortcut's keys, as a keycap: the labels' mono in a hairline box. */
+.t-key {
+  font: var(--type-label);
+  white-space: nowrap;
+  color: var(--ink-muted);
+  padding: 0 5px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-page);
+}
+
+/* What a muted line says aside, in the prose's italic. */
+.t-aside {
+  font-style: italic;
+  color: var(--ink-muted);
+}
+
+/* The tones a text takes, by meaning. */
+.ink-strong {
+  color: var(--ink-strong);
+}
+
+.ink-muted {
+  color: var(--ink-muted);
+}
+
+.ink-faint {
+  color: var(--ink-faint);
+}
+
+.ink-accent {
+  color: var(--accent);
+}
+
+.ink-danger {
+  color: var(--ink-danger);
+}
+
+.ink-success {
+  color: var(--ink-success);
+}
+
+/* Text that may hold anything, such as an address or a pasted key: it wraps anywhere rather than overflow. */
+.wrap-anywhere {
+  overflow-wrap: anywhere;
+}
+
+/* One line, cut with an ellipsis. */
+.one-line {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+/* For a screen reader only. */
+.screen-reader {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+.rises {
+  animation: rise 260ms ease-out both;
+}
+
+.pulses {
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rises,
+  .pulses {
+    animation: none;
+  }
+}

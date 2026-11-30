@@ -1,0 +1,105 @@
+// The app kit, `@imp/app`: what an app's screen imports beside React, and what the shell's own screens are built from.
+// sdk/kit.ts declares it for the imp; the `satisfies` below fails the type check when the two part.
+import type * as Declared from "../../../sdk/kit.ts";
+import {
+  Button,
+  Checkbox,
+  FieldRow,
+  IconButton,
+  Link,
+  Segmented,
+  Select,
+  Switch,
+  Tabs,
+  TextArea,
+  TextField,
+} from "./controls.tsx";
+import { openLink, useRead, useReadError, useWrite } from "./data.tsx";
+import { Icon } from "./icon.tsx";
+import {
+  Callout,
+  Confirm,
+  Divider,
+  Empty,
+  ListRow,
+  Mark,
+  Page,
+  Progress,
+  Row,
+  Section,
+  Stack,
+} from "./layout.tsx";
+import { Headline, Text } from "./text.tsx";
+import { plural, when } from "./words.ts";
+
+export {
+  Button,
+  Callout,
+  Checkbox,
+  Confirm,
+  Divider,
+  Empty,
+  FieldRow,
+  Headline,
+  Icon,
+  IconButton,
+  Link,
+  ListRow,
+  Mark,
+  Page,
+  Progress,
+  Row,
+  Section,
+  Segmented,
+  Select,
+  Stack,
+  Switch,
+  Tabs,
+  Text,
+  TextArea,
+  TextField,
+  openLink,
+  plural,
+  useRead,
+  useReadError,
+  useWrite,
+  when,
+};
+
+/** Everything an app's screen may import from `@imp/app`, as the frame's runtime hands it over. */
+export const kit = {
+  Button,
+  Callout,
+  Checkbox,
+  Confirm,
+  Divider,
+  Empty,
+  FieldRow,
+  Headline,
+  Icon,
+  IconButton,
+  Link,
+  ListRow,
+  Mark,
+  Page,
+  Progress,
+  Row,
+  Section,
+  Segmented,
+  Select,
+  Stack,
+  Switch,
+  Tabs,
+  Text,
+  TextArea,
+  TextField,
+  openLink,
+  plural,
+  useRead,
+  useReadError,
+  useWrite,
+  when,
+} satisfies { [Name in keyof typeof Declared]: unknown } & Pick<
+  typeof Declared,
+  "plural" | "when" | "openLink" | "useReadError"
+>;

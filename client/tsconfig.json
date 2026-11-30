@@ -1,0 +1,24 @@
+{
+  // The shell, the frame and the kit, which run in a browser (and in the Mac app's window), and the apps' screens.
+  "compilerOptions": {
+    "target": "es2023",
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "types": [],
+    // sdk/kit.ts sits outside the client, where React's types are not installed.
+    "paths": {
+      "@imp/app": ["./src/kit/kit.ts"],
+      "react": ["./node_modules/@types/react/index.d.ts"],
+      "react/*": ["./node_modules/@types/react/*"]
+    }
+  },
+  "include": ["src", "apps/*/app.tsx", "../sdk/kit.ts"]
+}

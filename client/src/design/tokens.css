@@ -1,0 +1,141 @@
+/*
+ * The design system's tokens (docs/design.md): Imp's "Catalogue" look. White paper, black ink, one cobalt action,
+ * square corners, engraved art in greyscale. Headlines are Instrument Serif with a Pinyon Script capital, prose is
+ * Instrument Sans, labels and numbers are IBM Plex Mono.
+ *
+ * Every screen of the shell, and every app's screen through the app kit, names these tokens through the text styles in
+ * look.css and the controls in controls.tsx, and never writes a colour, a font or a size of its own (`pnpm check`
+ * refuses one). A look the system lacks goes in here first.
+ */
+
+@font-face {
+  font-family: "Instrument Serif";
+  src: url("/assets/fonts/InstrumentSerif-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "Pinyon Script";
+  src: url("/assets/fonts/PinyonScript-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "Instrument Sans";
+  src: url("/assets/fonts/InstrumentSans.ttf") format("truetype");
+  font-weight: 400 700;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "Instrument Sans";
+  src: url("/assets/fonts/InstrumentSans-Italic.ttf") format("truetype");
+  font-weight: 400 700;
+  font-style: italic;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("/assets/fonts/IBMPlexMono-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("/assets/fonts/IBMPlexMono-Medium.ttf") format("truetype");
+  font-weight: 500;
+  font-display: block;
+}
+
+:root {
+  color-scheme: light dark;
+
+  /* The one action and the focus ring, its tint for what is chosen, and the preview bar's fill. */
+  --accent: light-dark(#2341d6, #5b74f2);
+  --highlight: light-dark(#dfe4fb, #26305e);
+  --fill-preview: light-dark(#2341d6, #3550e0);
+
+  /* Ink: text, what is secondary, what is unavailable, and text on a filled surface. */
+  --ink-strong: light-dark(#111111, #f2f2f0);
+  --ink-muted: light-dark(#6b6b6b, #9b9b97);
+  --ink-faint: light-dark(#a3a3a3, #64645f);
+  --ink-on-fill: #ffffff;
+
+  /* Surfaces and lines. */
+  --surface-page: light-dark(#ffffff, #0d0d0d);
+  --surface-soft: light-dark(#f3f3f1, #1b1b1a);
+  --line-subtle: light-dark(#e4e4e1, #262625);
+  --line-strong: light-dark(#c9c9c5, #3d3d3a);
+
+  /* A note in the accent's colour, such as the card above an app: a tint, quieter than a fill. */
+  --accent-soft: light-dark(#eef1fd, #171c38);
+
+  /* What went wrong or can't be undone, what is not ready yet, and what works: the Mac's red, orange and green. */
+  --ink-danger: light-dark(#e5352b, #ff453a);
+  --danger-soft: light-dark(#fdeeee, #3a1d20);
+  --ink-warning: light-dark(#e98800, #ff9f0a);
+  --ink-success: light-dark(#2aa84a, #30d158);
+
+  /* The families, with what each falls back to before its file loads. */
+  --family-display: "Instrument Serif", "Iowan Old Style", Georgia, serif;
+  --family-text: "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
+  --family-script: "Pinyon Script", "Snell Roundhand", serif;
+  --family-mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  /* Type: one token a role. The text styles in look.css apply them, with the spacing and case each role takes. */
+  --type-display-xl: 400 2.25rem/1.05 var(--family-display);
+  --type-display-lg: 400 1.75rem/1.15 var(--family-display);
+  --type-display-md: 400 1.375rem/1.15 var(--family-display);
+  --type-display-sm: 400 1.25rem/1.2 var(--family-display);
+  --type-body-lg: 400 1.0625rem/1.5 var(--family-text);
+  --type-body: 400 0.9375rem/1.45 var(--family-text);
+  --type-body-sm: 400 0.8125rem/1.45 var(--family-text);
+  --type-label: 500 0.6875rem/1.4 var(--family-mono);
+  --type-control: 500 0.75rem/1.2 var(--family-mono);
+  --type-control-lg: 500 0.8125rem/1.2 var(--family-mono);
+  --type-mono: 400 0.8125rem/1.45 var(--family-mono);
+  --type-code: 500 1.5rem/1.2 var(--family-mono);
+
+  /* Space: the gaps and paddings, on a 4px grid. */
+  --space-xxs: 2px;
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-ms: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --space-xxl: 48px;
+  /* An app's page edge: the apps' column is --measure-page wide inside it, centered. */
+  --space-page: 20px;
+
+  /* Widths: how wide a column of reading runs, so lines stay short enough to read. */
+  --measure-form: 28rem;
+  --measure-note: 34rem;
+  --measure-page: 46rem;
+  /* A wide window's columns: the sidebar beside every page, and the chat beside an app. */
+  --measure-sidebar: 17rem;
+  --measure-chat: 23rem;
+  /* How tall the bar across the top of each of those columns is, so their rules meet. */
+  --measure-bar: 3.5rem;
+  /* Where the Mac app's first bar starts, right of the window's traffic lights. */
+  --measure-traffic-lights: 5rem;
+  /* The control sizes: a symbol button in a bar, and the composer's send. */
+  --measure-control: 2rem;
+  --measure-icon-button: 2.125rem;
+
+  /* Motion: how long a control's colour takes to change, and how long a new row takes to rise. */
+  --motion-quick: 120ms;
+  --motion-rise: 220ms;
+}
+
+:root[data-scheme="light"] {
+  color-scheme: light;
+}
+
+:root[data-scheme="dark"] {
+  color-scheme: dark;
+}

@@ -1,0 +1,249 @@
+// The home page: a chat with nothing said yet. On a wide window the day and the computer over an ink rule, the
+// greeting, what to try and the apps as a ruled grid of tiles; on a narrow one a greeting, the apps as rows, and what to
+// try. The composer stays at the foot, where the chat has it, so sending the first message moves nothing.
+import { Icon } from "../kit/icon.tsx";
+import { Headline } from "../kit/text.tsx";
+import { useNow } from "./env.ts";
+import { numbered } from "./parts.tsx";
+import { useShell } from "./shell.ts";
+import type { AppTile, Computer } from "./types.ts";
+
+/** How an app stands, in a few words, and in which tone; "" for an app with nothing to say. */
+function standing(app: AppTile) {
+  if (app.draft) {
+    return { text: "Preview", tone: "accent" };
+  }
+
+  if (app.needs !== "") {
+    return { text: app.needs === "github" ? "Connect GitHub" : `Needs your ${app.needs} key`, tone: "accent" };
+  }
+
+  return { text: app.sync, tone: app.sync.startsWith("Sync failing") ? "danger" : "muted" };
+}
+
+/** The computer's mark: green while it is ready, orange while it starts, red when it failed. */
+export const computerMark = (computer: Computer) =>
+  computer.status === "ready" ? "success" : computer.status === "failed" ? "danger" : "warning";
+
+const computerStanding = (computer: Computer) =>
+  computer.status === "ready" ? "Ready" : computer.status === "failed" ? "Not running" : "Starting";
+
+const greeting = (hour: number) =>
+  hour < 5 ? "Good evening" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+
+export const today = (now: number) =>
+  new Date(now).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
+function HomeApp({
+  testId,
+  symbol,
+  name,
+  state,
+  mark,
+  detail,
+  tile,
+  offer = false,
+  onPress,
+}: {
+  readonly testId: string;
+  readonly symbol: string;
+  readonly name: string;
+  readonly state?: { readonly text: string; readonly tone: string };
+  readonly mark?: { readonly tone: string; readonly label: string };
+  readonly detail: string;
+  readonly tile: boolean;
+  readonly offer?: boolean;
+  readonly onPress: () => void;
+}) {
+  const markView = mark && (
+    <span
+      aria-label={mark.label}
+      className={`k-mark k-mark-8 k-mark-${mark.tone} s-home-app-mark`}
+      data-testid={`${testId}-mark`}
+      role="img"
+      title={mark.label}
+    />
+  );
+  const stateView = state && state.text !== "" && (
+    <span className={`t-label ink-${state.tone}`} data-testid={`${testId}-standing`}>
+      {state.text}
+    </span>
+  );
+
+  return tile ? (
+    <button className={`s-home-tile${offer ? " s-offer" : ""}`} data-testid={testId} onClick={onPress} type="button">
+      <span className="s-home-tile-top">
+        <Icon name={symbol} size={22} />
+        {markView}
+      </span>
+      <span className="t-title">{name}</span>
+      {stateView}
+      <span className="t-small ink-muted s-clamp-3">{detail}</span>
+    </button>
+  ) : (
+    <button className={`s-home-row${offer ? " s-offer" : ""}`} data-testid={testId} onClick={onPress} type="button">
+      <span aria-hidden="true" className="s-symbol-box">
+        <Icon name={symbol} size={20} />
+      </span>
+      <span className="s-stack s-gap-xxs s-grow">
+        <span className="s-home-row-name">
+          <span className="t-heading">{name}</span>
+          {stateView}
+        </span>
+        <span className="t-body ink-muted one-line">{detail}</span>
+      </span>
+      {markView}
+    </button>
+  );
+}
+
+/** The apps, the imp's computer as one of them, and the offer to build another where the imp builds apps. */
+function HomeApps({ tile, level }: { readonly tile: boolean; readonly level: 2 | 3 }) {
+  const { apps, account, inCloud, go, into } = useShell();
+  const { computer } = account;
+  const builds = !inCloud;
+  const Heading = level === 2 ? "h2" : "h3";
+
+  if (!builds && apps.length === 0 && computer.status === "none") {
+    return null;
+  }
+
+  return (
+    <section className="s-stack">
+      <div className="k-section-head">
+        <Heading className="t-label ink-strong">Your apps</Heading>
+        <span className="t-label">{numbered(apps.length + (computer.status === "none" ? 0 : 1))}</span>
+      </div>
+      <div className={tile ? "s-home-grid" : "s-stack"}>
+        {apps.map((app) => (
+          <HomeApp
+            detail={app.description}
+            key={app.id}
+            name={app.name}
+            onPress={() => {
+              go(app.id);
+            }}
+            state={standing(app)}
+            symbol={app.symbol}
+            testId={`app-${app.id}`}
+            tile={tile}
+          />
+        ))}
+        {computer.status !== "none" && (
+          <HomeApp
+            detail={`${computer.name}. Watch your imp work, or take over.`}
+            mark={{ tone: computerMark(computer), label: computerStanding(computer) }}
+            name="Computer"
+            onPress={() => {
+              go("computer");
+            }}
+            symbol={computer.kind === "cloud" ? "cloud" : "computer"}
+            testId="app-computer"
+            tile={tile}
+          />
+        )}
+        {builds && (
+          <HomeApp
+            detail="Describe it in a sentence. It stays here."
+            name="Build a new app"
+            offer
+            onPress={() => {
+              into("Build me an app that ");
+            }}
+            symbol="add"
+            testId="app-new"
+            tile={tile}
+          />
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** What to try: each sends itself to the imp. */
+function Suggestions({ asks }: { readonly asks: readonly string[] }) {
+  const { composer } = useShell();
+
+  return (
+    <div className="s-suggestions">
+      {asks.map((ask) => (
+        <button
+          className="s-suggestion t-body"
+          data-testid={`suggest-${ask.length}`}
+          disabled={composer.sending}
+          key={ask}
+          onClick={() => {
+            void composer.send("", ask);
+          }}
+          type="button"
+        >
+          {ask}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Home() {
+  const { apps, account, inCloud, wide } = useShell();
+  const now = useNow();
+  const salutation = `${greeting(new Date(now).getHours())}.`;
+  const { computer } = account;
+  const asks = [
+    ...(apps.some((app) => app.id === "todos") ? ["Add todo: Buy flowers", "What's on my todo list?"] : []),
+    ...(inCloud ? [] : ["Build me an app that tracks my runs"]),
+  ];
+  const intro = inCloud
+    ? computer.status === "none"
+      ? "Ask for anything. Your imp answers here and uses your apps."
+      : "Ask for anything. Your imp uses your apps and works on a computer of its own."
+    : "Ask for anything. Your imp uses your apps, works on a computer of its own, and builds new apps for you.";
+
+  if (!wide) {
+    return (
+      <div className="s-scroll s-fade-foot" id="home-scroll">
+        <div className="s-home-narrow" data-testid="home">
+          <div className="s-stack s-gap-ms">
+            <Headline level={2} size="section">
+              {salutation}
+            </Headline>
+            <p className="t-lead ink-muted s-note-measure">{intro}</p>
+          </div>
+          <HomeApps level={3} tile={false} />
+          {asks.length > 0 && (
+            <div className="s-stack s-gap-sm">
+              <span className="t-label">Try</span>
+              <Suggestions asks={asks} />
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="s-scroll s-fade-foot" id="home-scroll">
+      <div className="s-row s-home-wide">
+        <div className="s-column s-stack s-gap-ms" data-testid="home">
+          <div className="s-home-day">
+            <span className="t-label s-grow">{today(now)}</span>
+            {computer.status !== "none" && (
+              <span className="s-inline s-gap-sm" data-testid="home-computer">
+                <span className={`k-mark k-mark-6 k-mark-${computerMark(computer)}`} />
+                <span className="t-label">{computer.name}</span>
+              </span>
+            )}
+          </div>
+          <div className="s-stack s-gap-ms s-pad-top-lg">
+            <Headline size="hero">{salutation}</Headline>
+            <p className="t-lead ink-muted s-note-measure">{intro}</p>
+          </div>
+          <div className="s-stack s-gap-xxl s-pad-top-lg">
+            {asks.length > 0 && <Suggestions asks={asks} />}
+            <HomeApps level={2} tile />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
