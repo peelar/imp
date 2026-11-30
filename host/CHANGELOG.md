@@ -1,5 +1,12 @@
 # @imp/host
 
+## 0.29.2
+
+### Patch Changes
+
+- 879b2bb: The E2B computer is now called "Cloud computer", so it isn't confused with Imp's cloud, and Settings and the computer's messages no longer say "host" or "tailnet" where they mean your Imp or your computer.
+- 40d1758: Your imp now says in plain words where it is working, avoids technical words, and asks you to connect GitHub or use a website login rather than make an API key.
+
 ## 0.29.1
 
 ### Patch Changes
