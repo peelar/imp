@@ -159,7 +159,7 @@ function requestSecretTool({
   return defineTool({
     name: "request_secret",
     description:
-      "Ask the user to add an API key or a website login you need, such as a GitHub token. Fill in everything but the value: for another API, look up in its docs which hosts, header and word before the key it takes. The user sees the request in this chat and in Settings with the form filled in, and only pastes the value, which you never see. You can use it once they add it (it shows in your secrets).",
+      "Ask the user to add an API key or a website login you need. For GitHub, ask for the github key: the user connects their GitHub account instead of making a key. When a website login would do the task as well as an API key, ask for the login, which the user already has, rather than a key they would have to make. Fill in everything but the value: for another API, look up in its docs which hosts, header and word before the key it takes. The user sees the request in this chat and in Settings with the form filled in, and only pastes the value, which you never see. You can use it once they add it (it shows in your secrets).",
     parameters: REQUEST,
     execute: async (asked, api) => {
       const { service, why, host = "" } = asked;
