@@ -1398,10 +1398,10 @@ component App
               column gap="space.ms" testId="host-connect" animation=(still ? "none" : "rise 260ms ease-out both")
                 // A framed page has no address to ask for: the Mac app around it has one, and the page tries again.
                 WizardTitle(title=(hostAddress == "" and not embedded ? "Connect to your Imp" : "Your Imp isn't answering"),
-                  note=(embedded ? "Trying again in a moment." : hostAddress == "" ? "Its address on your tailnet." : `Nothing answered at ${hostAddress}.`))
+                  note=(embedded ? "Trying again in a moment." : hostAddress == "" ? "The address you were given." : `Nothing answered at ${hostAddress}.`))
                 if not embedded
                   row align-items="center" gap="space.sm" padding="space.xs space.xs space.xs space.ms" border="1px solid line.strong"
-                    input value=hostDraft input=editHost submit=connect placeholder="imp.your-tailnet.ts.net"
+                    input value=hostDraft input=editHost submit=connect placeholder="imp.example.com"
                       aria-label="Host address" testId="host-address" flex=1 min-width=0 padding="space.sm 0" border="none"
                       background-color="transparent" outline="none" class=Mono
                       color="ink.strong" autocapitalize="none" autocorrect="off" spellcheck=false

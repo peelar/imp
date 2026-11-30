@@ -1,5 +1,5 @@
 // The agent's computer, as the owner picks it in Settings: this machine (a container on the machine the host runs
-// on), Imp cloud (an E2B sandbox of a chosen size) or a computer of theirs on the tailnet. The choice is kept in the host's data directory (choice.ts). Switching moves the
+// on), a cloud computer (an E2B sandbox of a chosen size) or a computer of theirs on the tailnet. The choice is kept in the host's data directory (choice.ts). Switching moves the
 // agent, its tools and its apps to the other machine at once (machines.ts); the machine left behind keeps
 // its files, so switching back picks up there.
 import { randomBytes } from "node:crypto";
@@ -179,7 +179,7 @@ async function useCloud({ fixed, choice, switchTo }: Switching, size: string) {
   }
 
   if (!choice.cloudKey()) {
-    return refused("Add your E2B API key first.");
+    return refused("Paste a key from e2b.dev first.");
   }
 
   if (!SIZES.some((s) => s.id === size)) {
@@ -193,7 +193,7 @@ async function useCloud({ fixed, choice, switchTo }: Switching, size: string) {
   return ok;
 }
 
-/** Checks the key with E2B, keeps it, and moves a machine-less agent onto Imp cloud. */
+/** Checks the key with E2B, keeps it, and moves a machine-less agent onto a cloud computer. */
 async function setCloudKey(switching: Switching, key: string) {
   const { fixed, choice, switchTo, changed } = switching;
 
@@ -236,7 +236,7 @@ async function useOwn({ fixed, own, switchTo }: Switching, dnsName: string) {
   }
 
   if (!device) {
-    return refused("That computer is no longer on your tailnet.");
+    return refused("Imp can no longer find that computer.");
   }
 
   const problem = deviceProblem(device);
@@ -334,7 +334,7 @@ export function openComputer(options: ComputerOptions) {
     }
 
     if (picked?.kind === "cloud") {
-      return `Imp cloud, ${sizeOf(picked.size).label}`;
+      return `Cloud computer, ${sizeOf(picked.size).label}`;
     }
 
     return picked?.kind === "own" ? own.nameOf(picked.device) : "";

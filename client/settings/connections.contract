@@ -47,8 +47,8 @@ component ConnectionsSettings
       // Backup: every version always stays in a git repository on the host; GitHub only adds a copy of it.
       SettingsSection(title="Backup", aside=`${backup.versions} ${backup.versions == 1 ? "version" : "versions"} kept`,
         asideTestId="backup-versions",
-        note=(not backup.git ? "Needs git on your host. Install it, then restart Imp."
-          : "Your host always keeps every version of your apps' code, in a git repository on your host. You can also keep a copy on GitHub."),
+        note=(not backup.git ? "Needs git on the computer Imp runs on. Install it, then restart Imp."
+          : "Imp always keeps every version of your apps' code. You can also keep a copy on GitHub."),
         testId="backup")
         if backup.status == "on"
           SettingsRow(testId="")

@@ -2,7 +2,7 @@
 //
 //   DATA_DIR      where the host keeps everything (default host/data)
 //   PORT          the localhost port `tailscale serve` forwards to (default 8787)
-//   E2B_API_KEY   an E2B key for Imp cloud, for a checkout; an installed host takes it in Settings instead
+//   E2B_API_KEY   an E2B key for the cloud computer, for a checkout; an installed host takes it in Settings instead
 //   MACHINE       "local" fixes the agent's computer to a directory on this one (development only: no isolation);
 //                 otherwise the owner picks it in Settings
 //   MODEL         the ChatGPT model, used alone (default: gpt-6.1-sol, then gpt-6-sol, then gpt-6-luna, the first

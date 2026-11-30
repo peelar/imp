@@ -142,7 +142,7 @@ shape Update
   version: string
 
 // The agent's computer. `kind` is "container" (this machine: a container on the host's machine, which
-// `containerAvailable` says can run, or `containerProblem` why not), "cloud" (Imp cloud, an E2B sandbox of `size`),
+// `containerAvailable` says can run, or `containerProblem` why not), "cloud" (a cloud computer, an E2B sandbox of `size`),
 // "own" (`device` on the tailnet), "dev" (fixed by a development host) or "none"; `status` is "none", "starting", "ready" or "failed" (with `error`).
 shape ComputerSize
   id: string

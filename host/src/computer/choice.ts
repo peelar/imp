@@ -45,7 +45,7 @@ const choice = union([
 
 const stored = compile(choice);
 
-/** This machine (a container), Imp cloud (an E2B sandbox of a chosen size) or a computer of the owner's on the tailnet. */
+/** This machine (a container), a cloud computer (an E2B sandbox of a chosen size) or a computer of the owner's on the tailnet. */
 export type Choice = Static<typeof choice>;
 
 export type ChoiceStore = ReturnType<typeof openChoice>;
@@ -65,7 +65,7 @@ export function openChoice(dataDir: string, environmentKey = "") {
     ? readFileSync(keyFile, "utf-8").trim()
     : environmentKey;
 
-  // A host that has a key and no choice yet starts on Imp cloud.
+  // A host that has a key and no choice yet starts on a cloud computer.
   const initial: Choice | undefined = cloudKey
     ? { kind: "cloud", size: DEFAULT_SIZE.id }
     : undefined;

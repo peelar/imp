@@ -23,7 +23,7 @@ export const containerRuntime = findContainerRuntime;
 
 export type { ContainerRuntime } from "../machine/machine.ts";
 
-/** Why Imp cloud does not take an API key; "" when it does. */
+/** Why the cloud computer does not take an API key; "" when it does. */
 export const cloudKeyProblem = e2bKeyProblem;
 
 /** Signs in to one of the owner's computers and checks it can be the agent's: its home directory, or why not. */
@@ -104,7 +104,7 @@ function ownPlan(
       const device = await own.find(choice.device);
 
       if (!device) {
-        throw new Error(`${choice.device} is no longer on your tailnet.`);
+        throw new Error(`Imp can no longer find ${choice.device}.`);
       }
 
       if (!device.online) {

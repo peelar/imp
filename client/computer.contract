@@ -1,4 +1,4 @@
-// The computer: its screen, its Settings, and the onboarding's choice of computer (Imp cloud, a container on this
+// The computer: its screen, its Settings, and the onboarding's choice of computer (a cloud computer, a container on this
 // machine, or a computer of yours on the tailnet).
 
 use Label, rise, pulse, Body, Control, Heading, Lead, Mono, Small, Subheading, Title from "./look.contract"
@@ -41,7 +41,7 @@ component ComputerScreen
           image (computer.kind == "cloud" ? "symbol:icon.cloud" : "symbol:icon.computer") width=28 height=28 aria-hidden=true
           text (computer.status == "none" ? "Your imp has no computer yet." : computer.status == "failed" ? `Could not reach ${computer.name}.` : `Starting ${computer.name}…`)
             class=Title max-width="30rem"
-          text (computer.status == "none" ? "Give it Imp cloud, a Linux computer of yours on Tailscale, or this machine." : computer.status == "failed" ? computer.error : "A computer that slept wakes up in a few seconds.")
+          text (computer.status == "none" ? "Choose one in Settings." : computer.status == "failed" ? computer.error : "A computer that slept wakes up in a few seconds.")
             color="ink.muted" class=Body max-width="measure.note" overflow-wrap="anywhere"
           if computer.status == "none" or computer.status == "failed"
             button press=setUp testId="computer-set-up" padding="space.sm space.ms" border="1px solid line.strong"
@@ -74,7 +74,7 @@ component ScreenPreview
         button press=open aria-label="Watch your imp use the browser" testId="screen-preview-open" position="absolute"
           inset=0 padding=0 border="none" background-color="transparent" cursor="pointer"
 
-// Where the agent works: the machine now, Imp cloud's sizes, and the computers on the person's tailnet with the two
+// Where the agent works: the machine now, the cloud computer's sizes, and the computers on the person's tailnet with the two
 // things to do once so one of them can be chosen.
 component ComputerSettings
   props
@@ -123,7 +123,7 @@ component ComputerSettings
         SettingsError(message=(computer.status == "failed" ? computer.error : ""), testId="computer-error")
         SettingsError(message=(switching ? "" : switchError), testId="computer-switch-error")
       if computer.kind != "dev"
-        SettingsSection(title="Imp cloud", aside="", asideTestId="",
+        SettingsSection(title="Cloud computer", aside="", asideTestId="",
           note=(computer.cloudAvailable ? "Sleeps when idle, keeps its files." : "Paste an API key from e2b.dev/dashboard."), testId="")
           SettingsFoot(testId="")
             if not computer.cloudAvailable
@@ -133,7 +133,7 @@ component ComputerSettings
                   background-color="transparent" outline="none" class=Mono color="ink.strong"
                 Button(press=setCloudKey(keyDraft.trim()), variant="primary", disabled=(keyDraft.trim() == "" or switching), testId="computer-cloud-key-save")
                   text "Save"
-            row role="radiogroup" aria-label="Imp cloud size"
+            row role="radiogroup" aria-label="Cloud computer size"
               for z, i in computer.sizes key=z.id
                 button role="radio" aria-checked=(computer.kind == "cloud" and computer.size == z.id) press=useCloud(z.id)
                   cursor=(not computer.cloudAvailable or switching ? "default" : "pointer")
@@ -270,7 +270,7 @@ component ComputerWizard
   view
     column gap="space.ms" testId="onboarding-computer" animation=(still ? "none" : "rise 260ms ease-out both")
       WizardTitle(title="Give it a computer", note="Where your imp works.")
-      WizardFold(label="Imp cloud", press=toggle("cloud"), testId="choose-cloud", primary=(choice == ""),
+      WizardFold(label="Cloud computer", press=toggle("cloud"), testId="choose-cloud", primary=(choice == ""),
         open=(choice == "cloud"), disabled=false)
         row gap="space.xs" align-items="baseline" class=Body color="ink.muted"
           text "Paste a key from"

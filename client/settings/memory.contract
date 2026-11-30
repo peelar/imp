@@ -57,7 +57,7 @@ component MemorySettings
                 text l class=Mono color="ink.muted" padding-left="space.md"
         if memory.name != ""
           SettingsFoot(testId="")
-            text `${memory.name}, kept on your host.` class=Small color="ink.muted"
+            text "Kept in your Imp." class=Small color="ink.muted"
             text memory.location class=Mono color="ink.muted" overflow-wrap="anywhere"
         Confirm(id="confirm-memory-forget", question=`Forget everything about ${aboutTitle(forgettingTitle)}?`,
           message="Your imp loses every fact here. It may learn some of them again as you talk.", label="Forget",

@@ -63,7 +63,7 @@ export type HostOptions = {
   readonly fallbacks?: readonly string[] | undefined;
   /**
    * A fixed machine for development and tests, such as the local adapter. Absent: the owner picks the agent's computer
-   * in Settings (Imp cloud, or a computer of theirs on the tailnet).
+   * in Settings (a cloud computer, or a computer of theirs on the tailnet).
    */
   readonly machines?: ((secret: string) => MachineProvider) | undefined;
   readonly dataDir: string;
@@ -86,7 +86,7 @@ export type HostOptions = {
   readonly repo?: string | undefined;
   /** The Mac installer script, served at /install-mac.sh with this host's address and the repository filled in. */
   readonly macInstaller?: string | undefined;
-  /** An E2B API key for Imp cloud machines; the owner can also enter one in Settings. */
+  /** An E2B API key for cloud computers; the owner can also enter one in Settings. */
   readonly cloudKey?: string | undefined;
   /** A Vercel Flags SDK key. Absent: flags come from DATA_DIR/flags.json and their defaults (flags/flags.ts). */
   readonly flagsKey?: string | undefined;
