@@ -25,7 +25,7 @@ Assume anything on the computer can be read by the agent, and by whatever manage
 - **MCP servers are reached from the host.** Their tokens stay in the vault, the MCP client holds only stand-ins, and nothing on the computer can call a server as you. See [Connections and MCP servers](connections.md).
 - **Memory stays on the host.** It is a guarantee of the memory contract.
 - **agentd requires a token** on every connection. The token is derived from `DATA_DIR/host-secret`, which only the host has.
-- **This machine's container sees none of the host's files**, and publishes only agentd's port, on the host's loopback. It shares the machine's kernel, though, so it is a weaker wall than Imp cloud's sandbox (a virtual machine) or a computer of its own: a kernel flaw could let the agent out. Docker access is also root on the machine for the host's user. Choose Imp cloud or your own computer when that matters.
+- **This machine's container sees none of the host's files**, and publishes only agentd's port, on the host's loopback. It shares the machine's kernel, though, so it is a weaker wall than the cloud computer's sandbox (a virtual machine) or a computer of its own: a kernel flaw could let the agent out. Docker access is also root on the machine for the host's user. Choose the cloud computer or your own computer when that matters.
 - **Nothing on your own computer listens on the network.** The host reaches agentd through SSH tunnels it opened, over Tailscale SSH, as the `imp` user, and the tailnet policy allows only this host to sign in.
 
 ## What only you can do

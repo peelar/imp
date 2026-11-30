@@ -2,7 +2,7 @@
 
 # Imp
 
-Your own imp: a self-hosted assistant that runs errands in your apps and builds new ones for you.
+Your own imp: an assistant that runs errands in your apps and builds new ones for you.
 
 Chat is home. Ask for something, and the imp does it on a Linux computer of its own. Ask for a tool, and it builds
 an app that stays: a screen you keep using, which the imp can also operate for you.
@@ -14,30 +14,23 @@ an app that stays: a screen you keep using, which the imp can also operate for y
 
 ## Features
 
-- **A computer of its own.** The imp works on a durable Linux machine with a desktop and Chrome: an
-  [E2B](https://e2b.dev) sandbox or a computer of yours on your tailnet, or, with neither, a free container on the
-  host's own machine (Docker, OrbStack or Podman). You can watch it work there, or take over.
+- **A computer of its own.** The imp works on a Linux computer with a desktop and Chrome, which keeps its files. You
+  can watch it work there, or take over.
 - **Apps it builds for you.** New apps open as a preview on a copy of their data, with Save, Discard and Undo. Every
   version of their code is kept, and can be backed up to a private GitHub repository.
 - **Memory.** It remembers what it learns about you and about itself, and Settings lets you forget any of it.
 - **Threads.** Ask for something on a schedule, or for the same work on many rows of an app, and each runs in a thread of its own in the sidebar.
-- **Secrets it never holds.** API keys and website logins live in a vault on the host, and are added to the imp's
-  requests on their way out, so neither the imp nor its computer ever sees them.
-- **Yours to host.** Your ChatGPT plan (or any OpenAI-compatible API key) is the model, your data stays on your machine, and Tailscale decides who gets
-  in.
+- **Secrets it never holds.** API keys and website logins live in a vault, and are added to the imp's requests on
+  their way out, so neither the imp nor its computer ever sees them.
+- **Your ChatGPT plan is the model.** Sign in with ChatGPT, and the imp runs on your plan.
 
-## Install
+## Get Imp
 
-On the machine that will run your Imp (Linux with systemd, or macOS), with Node 24+ and Tailscale:
+Imp is the Mac app with Imp's cloud: sign in with Google, then with ChatGPT, and ask. Imp's cloud is invite-only while
+it is an experiment, and it does not yet have everything below; [Imp's cloud](docs/cloud.md) says what it has.
 
-```sh
-curl -fsSL https://github.com/peelar/imp/releases/latest/download/install-host.sh | sh
-```
-
-It installs Imp as a service and serves it on your tailnet. On a Mac it also installs the Mac app, then opens it and
-the web app; on Linux it opens the web app if there is a desktop, and prints its link. Sign in with ChatGPT or an
-OpenAI-compatible API key, and give your imp a computer. The host and the Mac app keep themselves at the latest
-release. [Install](docs/install.md) covers the details, and the Mac app on another Mac.
+Self-hosting is how Imp is developed and tested: [Install the host](docs/install.md) runs the whole of Imp on a
+machine of yours.
 
 ## Development
 
@@ -56,8 +49,9 @@ pnpm test            # the host's API tests
 
 ## Documentation
 
-The [docs](docs/README.md) cover hosting your own Imp and how it works inside:
+The [docs](docs/README.md) cover how Imp works inside, and hosting your own for development:
 
+- **Imp's cloud:** [what it is and how it runs](docs/cloud.md)
 - **Self-hosting:** [install](docs/install.md), [the imp's computer](docs/computer.md),
   [configuration](docs/configuration.md), [updates](docs/updates.md)
 - **How it works:** [architecture](docs/architecture.md), [apps](docs/apps.md), [machines](docs/machines.md),

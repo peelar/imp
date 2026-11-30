@@ -2,9 +2,11 @@
 
 The imp works on a Linux computer of its own. Its read, write, edit and bash tools run there, each app's server code runs there in a worker, and it has a desktop with Chrome that you can watch and take over from the **Computer** tab in the app. On a wide window the screen sits beside the chat, so you can ask the imp to do something and watch it work; **New window** opens it on its own. While the imp uses the browser, the chat shows the same screen live above the message box, to watch only; press it to open the **Computer** tab and take over. The screen connects only while the tab or that preview is open, because a watched computer stays awake.
 
+This page is about a self-hosted host, which is how Imp is developed and tested. Imp's cloud will provide the computer itself, with nothing to set up ([Imp's cloud](cloud.md)).
+
 The app asks for the computer right after you sign in, and **Settings** changes it later. Every kind sits behind the same [machine adapter contract](machines.md), and wherever the computer runs, the host decides what is installed on it.
 
-## Imp cloud
+## Cloud computer
 
 An [E2B](https://e2b.dev) sandbox. It needs an E2B account: a new one gets a one-time free credit with no card, and E2B bills by the second once it is spent. Paste an E2B API key in Settings and pick a size:
 
@@ -69,7 +71,7 @@ The container is Debian, with the agent working as `imp` (passwordless sudo insi
 
 It never suspends on its own: it runs on your machine and bills nothing. After the machine restarts, the host starts the container and agentd again the next time it needs them. Removing it as the imp's computer leaves the container and its volume in place, so switching back picks up there; `docker rm -f` and `docker volume rm` remove them (their names start with `imp-`).
 
-A container shares the kernel of the machine it runs on, so it isolates less than Imp cloud's sandbox or a separate computer. See [Security model](security.md#what-the-agents-computer-can-do).
+A container shares the kernel of the machine it runs on, so it isolates less than the cloud computer's sandbox or a separate computer. See [Security model](security.md#what-the-agents-computer-can-do).
 
 ## Switching
 

@@ -1,5 +1,7 @@
 # Install the host
 
+Self-hosting is how Imp is developed and tested. The product is the Mac app with [Imp's cloud](cloud.md), which needs none of this.
+
 The host runs on one machine you keep on: a home server, a spare Mac, a small VM. It needs Linux with systemd, or macOS, plus Node 24 or newer and [Tailscale](https://tailscale.com). The vault and the GitHub CLI that Connect GitHub signs in with, it downloads itself.
 
 1. **Run the installer**
@@ -41,7 +43,7 @@ The host runs on one machine you keep on: a home server, a spare Mac, a small VM
 
 3. **Give your imp a computer**
 
-   The app asks next. Imp cloud takes an E2B key, and a computer of yours is any Linux computer on your tailnet, which a setup prompt you hand to a coding agent prepares. With neither, or to try Imp first, **Skip, use a container here** runs it in a container on the host's machine, free, once Docker, OrbStack or Podman is installed there. See [The agent's computer](computer.md).
+   The app asks next. **Cloud computer** takes an E2B key, and a computer of yours is any Linux computer on your tailnet, which a setup prompt you hand to a coding agent prepares. With neither, or to try Imp first, **Skip, use a container here** runs it in a container on the host's machine, free, once Docker, OrbStack or Podman is installed there. See [The agent's computer](computer.md).
 
 4. **Build your first app**
 
