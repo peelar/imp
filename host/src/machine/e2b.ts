@@ -184,8 +184,8 @@ function e2bMachine(
 
   return {
     key: spec.key,
-    async daemonCommand() {
-      return endpoints.daemonCommand;
+    async daemonSocket() {
+      return endpoints.daemon;
     },
     async appSocket() {
       return endpoints.appSocket;

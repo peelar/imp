@@ -18,7 +18,7 @@ import {
 import { Connection, RemoteExecutionEnv } from "@earendil-works/pi-env";
 import { type RawData, WebSocket } from "ws";
 import { Topics } from "../src/live/live.ts";
-import type { MachineProvider } from "../src/machine/machine.ts";
+import { daemonCommand, type MachineProvider } from "../src/machine/machine.ts";
 import { containerProvider } from "../src/machine/container.ts";
 import { e2bProvider } from "../src/machine/e2b.ts";
 import { localProvider } from "../src/machine/local.ts";
@@ -86,7 +86,7 @@ const machine = await provider.ensure({
 lap("machine ensured");
 
 const connection = new Connection({
-  command: async () => await machine.daemonCommand(),
+  command: async () => daemonCommand(await machine.daemonSocket()),
 });
 
 const info = await connection.info();

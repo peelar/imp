@@ -24,7 +24,7 @@ export { e2bKeyProblem, e2bProvider } from "./e2b.ts";
 
 export { localProvider } from "./local.ts";
 
-export { machineImage } from "./runtime.ts";
+export { daemonCommand, machineImage } from "./runtime.ts";
 
 export { probeSsh, sshProvider } from "./ssh.ts";
 
@@ -71,10 +71,10 @@ export type MachineSpec = {
 export type Machine = {
   readonly key: string;
   /**
-   * A local command whose stdin and stdout reach a pi-env daemon on the machine. pi-env's `Connection` runs it with
-   * `serve --token <hex>` appended, on its first request and again after a lost connection.
+   * A pi-env daemon on the machine (agentd's `/pi-env`): a WebSocket URL, which takes the daemon's arguments as
+   * `&args=<JSON list>`, and the headers it needs. A host reaches it through `daemonCommand`.
    */
-  readonly daemonCommand: (signal?: AbortSignal) => Promise<readonly string[]>;
+  readonly daemonSocket: (signal?: AbortSignal) => Promise<Endpoint>;
   /** The machine runtime's app socket (agentd's `/apps`): a WebSocket URL and the headers it needs. */
   readonly appSocket: (signal?: AbortSignal) => Promise<Endpoint>;
   /**

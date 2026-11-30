@@ -182,7 +182,7 @@ function localMachine(key: string, agentd: LocalAgentd): Machine {
 
   return {
     key,
-    daemonCommand: async () => endpoints.daemonCommand,
+    daemonSocket: async () => endpoints.daemon,
     appSocket: async () => endpoints.appSocket,
     screen: async () => endpoints.screen,
     chrome: async () => endpoints.chrome,

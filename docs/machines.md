@@ -36,7 +36,7 @@ interface MachineProvider {
 
 interface Machine {
   readonly key: string;
-  daemonCommand(signal?: AbortSignal): Promise<readonly string[]>; // reaches pi-env
+  daemonSocket(signal?: AbortSignal): Promise<Endpoint>; // pi-env over a WebSocket (agentd's /pi-env)
   appSocket(signal?: AbortSignal): Promise<Endpoint>; // agentd's /apps
   screen(signal?: AbortSignal): Promise<Endpoint>; // VNC over a WebSocket
   expose(port: number, signal?: AbortSignal): Promise<Endpoint>;
@@ -45,7 +45,7 @@ interface Machine {
 }
 ```
 
-An `Endpoint` is a URL and the headers it needs.
+An `Endpoint` is a URL and the headers it needs. A host reaches pi-env through `daemonCommand(endpoint)`, a local process that carries the daemon's stdin and stdout over the socket; Imp's cloud opens the socket itself.
 
 ## Setup and the runtime
 

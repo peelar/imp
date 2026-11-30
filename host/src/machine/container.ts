@@ -400,7 +400,7 @@ function containerMachine(box: Box, size: MachineSize) {
 
   const machine: Machine = {
     key: box.key,
-    daemonCommand: async () => (await endpoints()).daemonCommand,
+    daemonSocket: async () => (await endpoints()).daemon,
     appSocket: async () => (await endpoints()).appSocket,
     screen: async () => (await endpoints()).screen,
     chrome: async () => (await endpoints()).chrome,

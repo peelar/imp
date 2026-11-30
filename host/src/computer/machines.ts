@@ -5,6 +5,7 @@ import { type Choice, DEFAULT_SIZE, sizeOf } from "./choice.ts";
 import type { OwnComputers } from "./own.ts";
 import {
   containerProvider,
+  daemonCommand,
   e2bKeyProblem,
   e2bProvider,
   findContainerRuntime,
@@ -191,7 +192,8 @@ export function machineRunner(first: MachinePlan, changed: () => void) {
       ...plan,
       lastKeepAlive: 0,
       connection: new Connection({
-        command: async () => await (await ensure(slot)).daemonCommand(),
+        command: async () =>
+          daemonCommand(await (await ensure(slot)).daemonSocket()),
       }),
     };
 

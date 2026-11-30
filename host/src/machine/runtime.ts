@@ -17,13 +17,15 @@ import { tmpdir } from "node:os";
 import { createRequire, stripTypeScriptTypes } from "node:module";
 import path from "node:path";
 import { packagedDaemon } from "@earendil-works/pi-env";
-import type { ImageSpec, MachineSize } from "./machine.ts";
+import type { Endpoint, ImageSpec, MachineSize } from "./machine.ts";
 
-const here = import.meta.dirname;
-const require = createRequire(import.meta.url);
-const MACHINE_SOURCES = path.join(here, "..", "..", "machine");
-const WS_PACKAGE = path.dirname(require.resolve("ws/package.json"));
-const BRIDGE_CLIENT = path.join(here, "bridge-client.ts");
+// Where the runtime's sources are, worked out when they are read: Imp's cloud loads this file in a Worker, which has no
+// files and no file URLs (cloud/src/computer.ts).
+const machineSources = () =>
+  path.join(import.meta.dirname, "..", "..", "machine");
+
+const wsPackage = () =>
+  path.dirname(createRequire(import.meta.url).resolve("ws/package.json"));
 
 export const AGENTD_PORT = 7070;
 
@@ -36,7 +38,7 @@ export const SETUP_MARKER = "/var/lib/imp/setup";
 /** The image every machine gets: this host's setup script, at `size` where the provider lets us choose. */
 export async function machineImage(size: MachineSize): Promise<ImageSpec> {
   return {
-    setup: await readFile(path.join(MACHINE_SOURCES, "setup.sh"), "utf-8"),
+    setup: await readFile(path.join(machineSources(), "setup.sh"), "utf-8"),
     size,
   };
 }
@@ -79,7 +81,8 @@ export async function runtime(platform: {
   platform: "linux" | "darwin";
   arch: "x64" | "arm64";
 }): Promise<Runtime> {
-  const wsFiles = await listFiles(WS_PACKAGE);
+  const ws = wsPackage();
+  const wsFiles = await listFiles(ws);
 
   const files: RuntimeFile[] = await Promise.all([
     readFile(packagedDaemon(platform)).then((data): RuntimeFile => ({
@@ -91,13 +94,10 @@ export async function runtime(platform: {
     stripped("worker"),
     stripped("egress"),
     stripped("chrome"),
-    shipped("screen.sh", path.join(MACHINE_SOURCES, "screen.sh")),
+    shipped("screen.sh", path.join(machineSources(), "screen.sh")),
     ...wsFiles.map(
       async (file) =>
-        await shipped(
-          `node_modules/ws/${path.relative(WS_PACKAGE, file)}`,
-          file
-        )
+        await shipped(`node_modules/ws/${path.relative(ws, file)}`, file)
     ),
   ]);
 
@@ -176,7 +176,7 @@ const stripped = async (name: string): Promise<RuntimeFile> => ({
   path: `${name}.mjs`,
   data: Buffer.from(
     stripTypeScriptTypes(
-      await readFile(path.join(MACHINE_SOURCES, `${name}.ts`), "utf-8"),
+      await readFile(path.join(machineSources(), `${name}.ts`), "utf-8"),
       { mode: "strip" }
     ).replaceAll(/(from "\.\/[\w-]+)\.ts"/g, '$1.mjs"')
   ),
@@ -271,13 +271,8 @@ export function agentdEndpoints(
   const ws = base.url.replace(/^http/, "ws");
 
   return {
-    /** pi-env's Connection appends `serve --token <hex>` to this command. */
-    daemonCommand: [
-      process.execPath,
-      BRIDGE_CLIENT,
-      `${ws}/pi-env?token=${token}`,
-      JSON.stringify(base.headers),
-    ],
+    /** A pi-env daemon's stdin and stdout; `?args=` gives the daemon its arguments (`daemonCommand`). */
+    daemon: { url: `${ws}/pi-env?token=${token}`, headers: base.headers },
     appSocket: { url: `${ws}/apps?token=${token}`, headers: base.headers },
     screen: { url: `${ws}/screen?token=${token}`, headers: base.headers },
     /** Chrome's DevTools protocol on the machine (its browser target). */
@@ -286,6 +281,17 @@ export function agentdEndpoints(
     egress: { url: `${ws}/egress?token=${token}`, headers: base.headers },
   };
 }
+
+/**
+ * A command on this computer whose stdin and stdout reach the pi-env daemon behind `daemon` (Machine.daemonSocket),
+ * for pi-env's Connection, which appends `serve --token <hex>`.
+ */
+export const daemonCommand = (daemon: Endpoint): readonly string[] => [
+  process.execPath,
+  path.join(import.meta.dirname, "bridge-client.ts"),
+  daemon.url,
+  JSON.stringify(daemon.headers),
+];
 
 async function listFiles(dir: string): Promise<string[]> {
   const entries = await readdir(dir, { withFileTypes: true });
