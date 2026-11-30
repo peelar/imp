@@ -4,7 +4,7 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "deploy": "API_BASE_URL= pnpm --filter @imp/client build && node scripts/machine.ts && alchemy deploy --stage prod",
+    "deploy": "API_BASE_URL= pnpm --filter @imp/client build && node scripts/computer.ts && alchemy deploy --stage prod",
     "destroy": "alchemy destroy",
     "logs": "alchemy logs --stage prod",
     "plan": "alchemy plan --stage prod",

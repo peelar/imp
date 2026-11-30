@@ -33,11 +33,12 @@ jobs:
       GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
       IMP_CLOUD_URL: ${{ secrets.IMP_CLOUD_URL }}
       INVITED_EMAILS: ${{ secrets.INVITED_EMAILS }}
+      E2B_API_KEY: ${{ secrets.E2B_API_KEY }}
     steps:
       - name: Repository secrets
         run: |
           missing=""
-          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET IMP_CLOUD_URL INVITED_EMAILS; do
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET IMP_CLOUD_URL INVITED_EMAILS E2B_API_KEY; do
             [ -n "$(printenv "$name")" ] || missing="$missing $name"
           done
           if [ -n "$missing" ]; then
@@ -72,6 +73,7 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - run: pnpm install --frozen-lockfile
       - run: sh scripts/link-exact.sh
-      # Builds the shell into client/dist and deploys; --yes lets Alchemy create its state store on the first run.
+      # Builds the shell into client/dist, adds the computer's files and makes sure its E2B template exists
+      # (cloud/scripts/computer.ts), and deploys; --yes lets Alchemy create its state store on the first run.
       - run: pnpm --filter @imp/cloud run deploy --yes
       - run: sh cloud/scripts/smoke.sh "$IMP_CLOUD_URL"

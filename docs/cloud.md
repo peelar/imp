@@ -33,6 +33,7 @@ The workflow reads these from the repository's Actions secrets. While any is mis
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in | Google Cloud console → APIs & Services → Credentials → Create OAuth client ID → Web application, with `<IMP_CLOUD_URL>/api/auth/callback/google` as an authorized redirect URI. Its consent screen needs the `email` and `profile` scopes. While the consent screen is in Testing, only its test users can sign in, so add each invited email there too. |
 | `IMP_CLOUD_URL` | The address people open, with no trailing slash | A host on a zone in the same Cloudflare account, such as `https://imp.peelar.dev`: the deploy makes it the Worker's custom domain, with its DNS record and certificate. Or the Worker's `workers.dev` address, which a deploy prints as the stack's `url`. |
 | `INVITED_EMAILS` | Who may create an account, comma-separated | The Google accounts to let in. |
+| `E2B_API_KEY` | The owner's E2B account, which every person's computer runs on and is billed to | [E2B dashboard](https://e2b.dev/dashboard) → API Keys. Each deploy makes sure the account has the computer's template (`cloud/scripts/computer.ts`); the first after `host/machine/setup.sh` changes builds it, which takes minutes. |
 
 Set each with `gh secret set <NAME> --repo peelar/imp` (it reads the value from stdin), then rerun the latest Cloud run from the Actions tab or with `gh workflow run cloud.yml --repo peelar/imp`.
 
@@ -40,7 +41,7 @@ With a custom domain the first deploy needs nothing more. Without one it can't k
 
 ### Looking at production
 
-From `cloud/`, with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in `cloud/.env` (Alchemy reads it) or the environment. Each command evaluates the stack, so it also needs the four app values there or fails with `SchemaError(Expected string at ["GOOGLE_CLIENT_ID"])`. GitHub won't show a secret again once set, so keep the real values somewhere you can read; for `logs` alone, placeholders do, since it changes nothing.
+From `cloud/`, with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in `cloud/.env` (Alchemy reads it) or the environment. Each command evaluates the stack, so it also needs the app values there or fails with `SchemaError(Expected string at ["GOOGLE_CLIENT_ID"])`. GitHub won't show a secret again once set, so keep the real values somewhere you can read; for `logs` alone, placeholders do, since it changes nothing.
 
 - `pnpm run plan` shows what a deploy of the checkout would change.
 - `pnpm run logs --since 1h`, or `--tail`, reads the Worker's logs: each request, `console` output and exceptions, including those of every person's Imp object. Workers Logs are on (Alchemy's default for a Worker).

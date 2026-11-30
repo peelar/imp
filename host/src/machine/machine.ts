@@ -24,7 +24,11 @@ export { e2bKeyProblem, e2bProvider } from "./e2b.ts";
 
 export { localProvider } from "./local.ts";
 
-export { daemonCommand, machineImage } from "./runtime.ts";
+export {
+  daemonCommand,
+  machineImage,
+  runtime as machineRuntime,
+} from "./runtime.ts";
 
 export { probeSsh, sshProvider } from "./ssh.ts";
 
