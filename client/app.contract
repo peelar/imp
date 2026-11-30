@@ -21,7 +21,7 @@ use showNotification, closeNotification, setAppBadge, clearAppBadge, notificatio
 use getUserMedia, stopTrack, MediaStream, MediaStreamTrack from "@exact/media-capture"
 use startSpeechRecognition, stopSpeechRecognition, abortSpeechRecognition, speechRecognitionState, speechRecognitionStatus, SpeechRecognitionInfo, SpeechRecognitionState, SpeechRecognitionStatus from "@exact/speech-recognition"
 use Label, pulse, Key, rise, Body, Control, Display, Heading, Lead, Mono, Title, Initial, Page from "./look.contract"
-use Button, DeviceCode from "./controls.contract"
+use Button from "./controls.contract"
 use SecretSettings, SecretAsk from "./settings/secrets.contract"
 use MemorySettings from "./settings/memory.contract"
 use GeneralSettings from "./settings/general.contract"
@@ -39,7 +39,7 @@ use TrickList from "./tricks.contract"
 use ComputerSettings, ComputerScreen, ComputerWizard, ScreenPreview from "./computer.contract"
 use AppPage, AppBar, AppTab, FirstAppWizard from "./apps.contract"
 use Sidebar from "./sidebar.contract"
-use WizardTitle, WizardFold, KeyField, WizardButton, CloudSignIn from "./onboarding.contract"
+use WizardTitle, WizardFold, KeyField, WizardButton, CloudSignIn, ChatgptSignIn from "./onboarding.contract"
 
 font "Instrument Serif" = "assets/fonts/InstrumentSerif-Regular.ttf"
 font "Pinyon Script" = "assets/fonts/PinyonScript-Regular.ttf"
@@ -168,6 +168,8 @@ component App
   // The host's address as the Mac app framing the page knows it, for when the page cannot ask the host (app.ts).
   state framedHost = searchParam(top(nav), "embed") == "1" ? searchParam(top(nav), "host") : ""
   state hostDraft = ""
+  // The address the browser landed on after the person allowed Imp at ChatGPT, pasted to finish the sign-in.
+  state signinAddress = ""
   // Signing the Mac app in to Imp's cloud: the code it shows while the person allows it in the browser, the cloud's
   // page that does, and why the last try ended.
   state cloudCode = ""
@@ -235,6 +237,7 @@ component App
   mutation restarting as shape Reply then quitForUpdate
   mutation signInStarted as shape Reply
   mutation signInCancelled as shape Reply
+  mutation signInFinished as shape Reply
   mutation keyUsed as shape Reply then afterKeyUsed
   mutation signedOut as shape Reply
   mutation modelChosen as shape Reply
@@ -570,6 +573,12 @@ component App
       keyForm = false
       onboardingBack = ""
       send signInStarted = accountSignIn()
+  action editSigninAddress(v: string)
+    signinAddress = v
+  action finishSignIn
+    if signinAddress.trim() != ""
+      send signInFinished = accountFinishSignIn(signinAddress.trim())
+      signinAddress = ""
   action toggleKeyForm
     if not keyForm and signingIn
       send signInCancelled = accountCancel()
@@ -595,8 +604,6 @@ component App
     send signedOut = accountSignOut()
   action chooseModel(id: string)
     send modelChosen = accountChooseModel(id)
-  action copyCode
-    copyText(account.code)
   action startCloudSignIn
     cloudError = ""
     send cloudCodeAsked = cloudSignIn()
@@ -1414,7 +1421,8 @@ component App
                 WizardFold(label="Continue with ChatGPT", press=foldChatGPT, testId="signin", primary=(not signingIn),
                   open=signingIn, disabled=(pending(signInStarted) or pending(signInCancelled)))
                   if account.status == "waiting"
-                    DeviceCode(code=account.code, url=account.url, site="ChatGPT", copy=copyCode, prefix="signin-")
+                    ChatgptSignIn(url=account.url, address=signinAddress, edit=editSigninAddress, finish=finishSignIn,
+                      busy=pending(signInFinished), error=(match signInFinished { case some(r) => r.error, case none => "" }))
                   else
                     row gap="space.sm" align-items="center"
                       progress aria-label="Connecting"

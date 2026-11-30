@@ -8,8 +8,9 @@ shape Host
   served: bool
 
 // The model account the agent runs on: a ChatGPT plan, or a key for an OpenAI-compatible API. `status` is
-// "checking", "signedOut", "starting", "waiting" (for the person to enter `code` at `url`), "signedIn", or "failed"
-// (with `error`). `kind` is "chatgpt" or "apiKey" once signed in; the agent runs on `model`, at `baseUrl` for a key.
+// "checking", "signedOut", "starting", "waiting" (for the person to allow Imp at `url`, then paste the address the
+// browser landed on unless the host took it), "signedIn", or "failed" (with `error`). `code` is always "": ChatGPT's
+// sign-in had one to enter once, and a Mac app from before still reads it. `kind` is "chatgpt" or "apiKey" once signed in; the agent runs on `model`, at `baseUrl` for a key.
 // `models` are the ones the composer offers to choose from, best first: none unless a ChatGPT sign-in has several.
 shape Account
   status: string

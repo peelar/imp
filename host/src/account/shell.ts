@@ -1,5 +1,6 @@
-// The person's side of the model account, in Settings, the onboarding and the composer: sign in to ChatGPT, use an API
-// key instead, cancel a sign-in, sign out, choose the model. What they see of it rides on the account stream (account.ts, `state`).
+// The person's side of the model account, in Settings, the onboarding and the composer: sign in to ChatGPT and finish
+// it with the address the browser landed on, use an API key instead, cancel a sign-in, sign out, choose the model.
+// What they see of it rides on the account stream (account.ts, `state`).
 import { type Calls, ok, refused, text } from "../live/live.ts";
 import type { ModelAccount } from "./account.ts";
 
@@ -11,6 +12,14 @@ export function accountCalls(account: ModelAccount): Calls {
         account.start();
 
         return ok;
+      },
+    ],
+    [
+      "accountFinishSignIn",
+      (args) => {
+        const error = account.finish(text(args, 0));
+
+        return error ? refused(error) : ok;
       },
     ],
     [

@@ -1,8 +1,8 @@
 // What the host's parts keep, filled from one person's Durable Object: the SQL interface the model credentials use
-// (host/src/sql/sql.ts) on the object's own SQLite, and the list of conversations and the chosen ChatGPT model in its
-// key-value storage. Both are
+// (host/src/sql/sql.ts) on the object's own SQLite, and the list of conversations, the chosen ChatGPT model and the
+// ChatGPT installation ID in its key-value storage. Both are
 // synchronous there, as on a self-hosted host, and both live only in that person's object.
-import type { ModelChoice } from "../../host/src/account/account.ts";
+import type { HostId, ModelChoice } from "../../host/src/account/account.ts";
 import type { IndexStore } from "../../host/src/chats/chats.ts";
 import type { SqlDatabase } from "../../host/src/sql/sql.ts";
 
@@ -68,3 +68,20 @@ export const objectChoice = (storage: DurableObjectStorage): ModelChoice => ({
     storage.kv.put("chatgpt-model", id);
   },
 });
+
+/** This person's Imp as OpenAI knows it, under one key of the object's storage: made the first time it is asked for. */
+export const objectHostId =
+  (storage: DurableObjectStorage): HostId =>
+  () => {
+    const kept = storage.kv.get<string>("chatgpt-host-id");
+
+    if (kept) {
+      return kept;
+    }
+
+    const made = crypto.randomUUID();
+
+    storage.kv.put("chatgpt-host-id", made);
+
+    return made;
+  };

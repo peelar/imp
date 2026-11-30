@@ -3,7 +3,7 @@
 // and the computer's (computer.contract).
 
 use Label, Body, ControlLarge, Mono, Subheading, Title, rise from "./look.contract"
-use DeviceCode from "./controls.contract"
+use Button, DeviceCode from "./controls.contract"
 
 // A wizard screen's question, and one short line under it.
 component WizardTitle
@@ -35,6 +35,37 @@ component CloudSignIn
         WizardButton(label="Sign in", press=start, testId="cloud-signin-start", primary=true, disabled=busy)
       else
         DeviceCode(code=code, url=url, site="Imp", copy=copy, prefix="cloud-signin-")
+
+// A ChatGPT sign-in under way: OpenAI's page to allow Imp at, then the address the browser lands on, pasted, for when
+// that page doesn't load because the browser is on another device than the host (account.ts).
+component ChatgptSignIn
+  props
+    url: string
+    address: string
+    edit: action
+    finish: action
+    busy: bool
+    error: string
+  view
+    column gap="space.ms" testId="signin-waiting"
+      link href=url testId="signin-open" display="flex" align-items="center" cursor="pointer"
+        justify-content="center" gap="space.sm" padding="space.ms space.md" background-color="AccentColor"
+        color="ink.on-fill" class=Mono text-transform="uppercase" text-decoration-line="none"
+        text "Open ChatGPT"
+        image "symbol:icon.open" width=14 height=14 aria-hidden=true
+      text "Allow Imp there. If the page it sends you to doesn't load, paste that page's address here." color="ink.muted" class=Body
+      row align-items="center" gap="space.sm" padding="space.xs space.xs space.xs space.ms" border="1px solid line.strong"
+        input value=address input=edit submit=finish placeholder="http://127.0.0.1:1455/auth/callback?…"
+          aria-label="The address the browser landed on" testId="signin-address" flex=1 min-width=0 padding="space.sm 0"
+          border="none" background-color="transparent" outline="none" class=Mono color="ink.strong"
+          autocapitalize="none" autocorrect="off" spellcheck=false
+        Button(press=finish, variant="primary", disabled=(busy or address.trim() == ""), testId="signin-finish")
+          text "Finish"
+      if error != ""
+        text error color="ink.danger" class=Body testId="signin-finish-error"
+      row gap="space.sm" align-items="center"
+        progress aria-label="Waiting for approval"
+        text "Waiting for approval…" font-style="italic" color="ink.muted"
 
 // A wizard's full-width button: the step's answer when `primary`, another way when not.
 component WizardButton

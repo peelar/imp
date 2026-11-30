@@ -2,13 +2,14 @@
 // host's API with `request`: the first starts from nothing to onboard; the rest are signed in, with GitHub installed
 // as onboarding leaves it, and Todos and its todos where they need them. Each opens Imp on a new chat.
 
-test "onboarding signs in with ChatGPT through a device code"
+test "onboarding signs in with ChatGPT on OpenAI's page, which the host's own callback finishes"
   clock data
   expect tree has "onboarding"
   expect tree missing "composer"
   tap "signin"
   clock until state account.status == "waiting" within 5000
-  expect text "signin-code" == "TEST-1234"
+  expect tree has "signin-open"
+  expect disabled "signin-finish"
   clock until state account.status == "signedIn" within 5000
   // The test host's computer is fixed, so the onboarding goes on to the first app, which the person skips here for
   // Imp's GitHub app (the next test builds it).
@@ -900,3 +901,13 @@ test "a code the person refuses on the cloud's page lets them sign in again"
   clock data
   expect text "cloud-signin-error" == "This Mac wasn't allowed. Sign in again to allow it."
   expect tree has "cloud-signin-start"
+
+// The browser is on another device than the host, so OpenAI's callback page doesn't load: its address finishes it.
+test "a ChatGPT sign-in finishes with the address the browser landed on"
+  clock data
+  tap "signin"
+  clock until state account.status == "waiting" within 5000
+  type "signin-address" "http://127.0.0.1:1455/auth/callback?code=abc&state=s"
+  tap "signin-finish"
+  clock until state account.status == "signedIn" within 5000
+  expect tree missing "signin-finish-error"

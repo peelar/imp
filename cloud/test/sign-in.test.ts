@@ -1,5 +1,5 @@
-// Signing in to the cloud from outside a browser: the Mac app by a device code the person allows at /mac, and a
-// person's Imp signing in to ChatGPT by OpenAI's device code, with OpenAI's side answered by `outside` (cloud.ts).
+// Signing in from outside the cloud's own page: the Mac app by a device code the person allows at /mac, and a person's
+// Imp signing in to ChatGPT with Sign in with ChatGPT, with OpenAI's side answered by `outside` (cloud.ts).
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { compile, obj, str } from "@earendil-works/pi-schema";
@@ -156,7 +156,7 @@ test("a code the person refuses gives the Mac app no session", async () => {
 const base64url = (text: string) =>
   btoa(text).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 
-/** A ChatGPT access token as OpenAI's sign-in issues it: a JWT whose claims name the account, the person and the plan. */
+/** An access token as Sign in with ChatGPT issues it: a JWT whose claims name the person and their plan. */
 const chatgptToken = (email: string) =>
   [
     JSON.stringify({ alg: "none" }),
@@ -172,35 +172,26 @@ const chatgptToken = (email: string) =>
     .map(base64url)
     .join(".");
 
-/** One event of ChatGPT's streamed answer, by its type and the fields it carries. */
-const codexEvent = (type: string, fields: Readonly<Record<string, Json>>) =>
+/** One event of a streamed answer from OpenAI's Responses API, by its type and the fields it carries. */
+const responseEvent = (type: string, fields: Readonly<Record<string, Json>>) =>
   `event: ${type}\ndata: ${JSON.stringify({ type, ...fields })}\n\n`;
 
 /**
- * OpenAI as a ChatGPT sign-in and answer reach it: the device code, approved on the second poll, the tokens, and an
- * answer of REPLY streamed from ChatGPT's backend.
+ * OpenAI as a Sign in with ChatGPT and an answer reach it: the tokens for the code the browser came back with, and an
+ * answer of REPLY streamed from the Responses API.
  */
 function chatgptAnswers(email: string) {
-  const auth = outside.get("https://auth.openai.com");
-
-  auth
-    .intercept({ path: "/api/accounts/deviceauth/usercode", method: "POST" })
+  outside
+    .get("https://auth.openai.com")
+    .intercept({ path: "/api/accounts/oauth/token", method: "POST" })
     .reply(200, {
-      device_auth_id: "device-1",
-      user_code: "CHAT-1234",
-      interval: "1",
+      access_token: chatgptToken(email),
+      refresh_token: "refresh-1",
+      id_token: "id-1",
+      scope:
+        "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct",
+      expires_in: 3600,
     });
-  auth
-    .intercept({ path: "/api/accounts/deviceauth/token", method: "POST" })
-    .reply(403, { error: { code: "deviceauth_authorization_pending" } });
-  auth
-    .intercept({ path: "/api/accounts/deviceauth/token", method: "POST" })
-    .reply(200, { authorization_code: "code-1", code_verifier: "verifier-1" });
-  auth.intercept({ path: "/oauth/token", method: "POST" }).reply(200, {
-    access_token: chatgptToken(email),
-    refresh_token: "refresh-1",
-    expires_in: 3600,
-  });
 
   const message = {
     type: "message",
@@ -211,33 +202,33 @@ function chatgptAnswers(email: string) {
   };
 
   outside
-    .get("https://chatgpt.com")
-    .intercept({ path: "/backend-api/codex/responses", method: "POST" })
+    .get("https://api.openai.com")
+    .intercept({ path: "/v1/responses", method: "POST" })
     .reply(
       200,
       [
-        codexEvent("response.created", {
+        responseEvent("response.created", {
           response: { id: "response-1", status: "in_progress" },
         }),
-        codexEvent("response.output_item.added", {
+        responseEvent("response.output_item.added", {
           output_index: 0,
           item: { ...message, status: "in_progress", content: [] },
         }),
-        codexEvent("response.content_part.added", {
+        responseEvent("response.content_part.added", {
           output_index: 0,
           content_index: 0,
           part: { type: "output_text", text: "", annotations: [] },
         }),
-        codexEvent("response.output_text.delta", {
+        responseEvent("response.output_text.delta", {
           output_index: 0,
           content_index: 0,
           delta: REPLY,
         }),
-        codexEvent("response.output_item.done", {
+        responseEvent("response.output_item.done", {
           output_index: 0,
           item: message,
         }),
-        codexEvent("response.completed", {
+        responseEvent("response.completed", {
           response: {
             id: "response-1",
             status: "completed",
@@ -250,7 +241,7 @@ function chatgptAnswers(email: string) {
     );
 }
 
-test("a person signs in with ChatGPT by a code, and their imp answers on it", async () => {
+test("a person signs in with ChatGPT and pastes where the browser landed, and their imp answers on it", async () => {
   const linus = await signedIn("linus-chatgpt", "linus.chatgpt@example.com");
 
   chatgptAnswers("linus@example.com");
@@ -258,10 +249,32 @@ test("a person signs in with ChatGPT by a code, and their imp answers on it", as
     ok: true,
     error: "",
   });
-  assert.match(
-    await liveUntil("account", linus, (answer) => answer.includes("CHAT-1234")),
-    /"status":"waiting".*"url":"https:\/\/auth\.openai\.com\/codex\/device"/
+
+  const waiting = await liveUntil("account", linus, (answer) =>
+    answer.includes('"status":"waiting"')
   );
+
+  const page = new URL(
+    /"url":"([^"]+)"/.exec(waiting)?.[1] ?? "https://invalid"
+  );
+
+  assert.equal(
+    page.origin + page.pathname,
+    "https://auth.openai.com/api/accounts/authorize"
+  );
+  assert.equal(page.searchParams.get("agent_name_hint"), "Imp");
+  assert.match(
+    page.searchParams.get("ext_agent_host_id") ?? "",
+    /^urn:uuid:[0-9a-f-]{36}$/
+  );
+
+  // The browser's callback can't reach the object, so the person pastes where OpenAI sent it.
+  const landed = `http://127.0.0.1:1455/auth/callback?code=code-1&state=${page.searchParams.get("state") ?? ""}&client_id=issued-1`;
+
+  assert.deepEqual(await call("accountFinishSignIn", [landed], linus), {
+    ok: true,
+    error: "",
+  });
 
   const signedInAnswer = await liveUntil("account", linus, (answer) =>
     answer.includes('"status":"signedIn"')
@@ -269,7 +282,6 @@ test("a person signs in with ChatGPT by a code, and their imp answers on it", as
 
   assert.match(signedInAnswer, /"kind":"chatgpt"/);
   assert.match(signedInAnswer, /"email":"linus@example.com","plan":"pro"/);
-  assert.match(signedInAnswer, /"edition":"cloud"/);
 
   assert.deepEqual(await call("chatSend", ["What can you do?"], linus), {
     ok: true,

@@ -46,6 +46,7 @@ import { shellApi } from "./shell-api.ts";
 import {
   TOPIC as ACCOUNT,
   choiceFile,
+  hostIdFile,
   type ModelAccount,
   type ModelRef,
   modelAccount,
@@ -549,6 +550,7 @@ export async function startHost(options: HostOptions) {
   const account = modelAccount(options.models, topics, {
     ids: chatgptModels(options),
     choice: choiceFile(options.dataDir),
+    hostId: hostIdFile(options.dataDir),
   });
 
   const agent = await openAgent(parts, { gateway, secrets, account });

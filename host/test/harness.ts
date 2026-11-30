@@ -56,7 +56,7 @@ async function spawnTestHost() {
       env: {
         ...process.env,
         PORT: String(port),
-        TEST_SIGNIN_MS: "300",
+        TEST_SIGNIN_MS: process.env.TEST_SIGNIN_MS ?? "300",
         TEST_DATA_DIR: dataDir,
       },
       stdio: ["ignore", "pipe", "inherit"],

@@ -254,13 +254,13 @@ test("a sign-in that cannot reach ChatGPT says why", async () => {
   );
 });
 
-test("signing in shows the device code, then the account", async () => {
+test("signing in opens OpenAI's page, then the host's own callback finishes it", async () => {
   const waiting = until("account", withStatus("waiting"));
   assert.deepEqual(await call("accountSignIn", []), done);
   assert.deepEqual(await waiting, {
     status: "waiting",
-    code: "TEST-1234",
-    url: "https://auth.openai.com/codex/device",
+    code: "",
+    url: "https://auth.openai.com/api/accounts/authorize?client_id=dynamic_agent_client",
     error: "",
     email: "",
     plan: "",

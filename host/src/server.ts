@@ -20,10 +20,10 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { createModels } from "@earendil-works/pi-ai/models";
-import { openaiCodexProvider } from "@earendil-works/pi-ai/providers/openai-codex";
 import {
   CHATGPT,
   CHATGPT_MODELS,
+  chatgptProvider,
   openCredentialStore,
 } from "./account/account.ts";
 import { startHost } from "./host.ts";
@@ -53,7 +53,7 @@ const models = createModels({
   credentials: openCredentialStore(path.join(dataDir, "credentials.sqlite")),
 });
 
-models.setProvider(openaiCodexProvider());
+models.setProvider(chatgptProvider());
 
 // MODEL pins one ChatGPT model; without it the host moves down Imp's list until one answers.
 const [model = "gpt-6.1-sol", ...fallbacks] = process.env.MODEL

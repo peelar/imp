@@ -35,7 +35,7 @@ The host runs on one machine you keep on: a home server, a spare Mac, a small VM
 
 2. **Sign in with ChatGPT**
 
-   The host shows a code and a link. Approve it on any device. This is ChatGPT's device code flow, so it works from your phone too. Your ChatGPT plan is the model the agent runs on.
+   **Open ChatGPT** opens OpenAI's page, where you allow Imp. This is OpenAI's [Sign in with ChatGPT](https://developers.openai.com/siwc) for apps, and the agent runs on your ChatGPT plan: Imp shows up in ChatGPT's settings, where you can cap how much of your plan it uses. Afterwards OpenAI sends your browser to an address on `127.0.0.1`. On the computer the host runs on, the host takes it and you're signed in. On any other device, a phone too, that page doesn't load: copy its address from the address bar and paste it into Imp.
 
    No ChatGPT plan? Choose **Use an API key** and enter the API's address, a key and a model: OpenAI's API, OpenRouter, a local server, anything that speaks the Chat Completions API. The host checks the key against the API's model list and keeps it in `DATA_DIR/credentials.sqlite`. The API's provider bills what the imp uses.
 

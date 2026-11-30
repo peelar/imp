@@ -260,6 +260,7 @@ export const grants =
 const mutations: Record<Exclude<MutationSource, 'updateRestart' | 'chatAttach' | 'meetingDo' | 'cloudSignIn' | 'cloudSignInPoll'>, true> = {
   chatMeeting: true,
   accountSignIn: true,
+  accountFinishSignIn: true,
   accountCancel: true,
   accountUseKey: true,
   accountSignOut: true,

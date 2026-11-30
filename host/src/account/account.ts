@@ -1,13 +1,15 @@
 // The model account the agent runs on: a ChatGPT plan, or a key for an OpenAI-compatible API (api-key.ts). An account
 // handed no ChatGPT models runs on a key alone, and a ChatGPT sign-in fails there and says to use a key.
 //
-// ChatGPT: the host is usually opened from another device (a phone on the tailnet), where ChatGPT's browser flow
-// cannot reach its localhost callback, so this uses ChatGPT's device code flow: the shell shows a code and a link, the
-// person approves on any device, and the host polls for the tokens.
-import { writeFileSync } from "node:fs";
+// ChatGPT: OpenAI's Sign in with ChatGPT for apps (developers.openai.com/siwc), whose token reaches the model at
+// api.openai.com and draws on the person's plan. The shell opens OpenAI's page to allow Imp, which then sends the
+// browser to a callback on 127.0.0.1. On the computer the host runs on, the host's own callback takes it; anywhere else
+// (a phone on the tailnet, Imp's cloud) the page doesn't load, and the person pastes its address into the shell.
+import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { Models, MutableModels } from "@earendil-works/pi-ai/models";
-import { compile, nullable, obj, opt, str } from "@earendil-works/pi-schema";
+import { compile, obj, str } from "@earendil-works/pi-schema";
 import { readKept } from "../datadir/datadir.ts";
 import type { Topics } from "../live/live.ts";
 import {
@@ -18,6 +20,7 @@ import {
   storedApiKey,
 } from "./api-key.ts";
 import { chatgptChoice } from "./fallback.ts";
+import { CHATGPT, identity, signInAttempts } from "./signin.ts";
 
 // What the other parts of the host use of this context's inner files (scripts/boundaries.ts).
 export { credentialStore, openCredentialStore } from "./credentials.ts";
@@ -26,12 +29,17 @@ export { API } from "./api-key.ts";
 
 export { accountCalls } from "./shell.ts";
 
-export const CHATGPT = "openai-codex";
+export { CHATGPT, chatgptProvider } from "./signin.ts";
+
 export const TOPIC = "account";
 
 export type Account = {
-  /** "checking", "signedOut", "starting", "waiting" (for the person to enter the code), "signedIn", or "failed". */
+  /**
+   * "checking", "signedOut", "starting", "waiting" (for the person to allow Imp at `url`, and paste the address their
+   * browser landed on unless this host took it), "signedIn", or "failed".
+   */
   status: string;
+  /** A code to enter at `url`: none for ChatGPT, whose page needs none. A Mac app from before reads it. */
   code: string;
   url: string;
   error: string;
@@ -62,9 +70,6 @@ const SIGNED_OUT: Account = {
   models: [],
 };
 
-/** Why a ChatGPT sign-in fails where the account signs in with a key alone. */
-const KEY_ONLY = "This Imp connects to a model with an API key.";
-
 /** Choosing a ChatGPT model where there are none. */
 const noChatgpt = (id: string) => `Imp doesn't run on ${id}.`;
 
@@ -76,29 +81,6 @@ const withKey = ({ baseUrl, model }: ApiSettings): Account => ({
   model,
 });
 
-type Interaction = Parameters<Models["login"]>[2];
-
-/**
- * The claims read from a ChatGPT access token. A token carries many more, so every object is open, and any of these
- * may be absent or null; a token whose claims do not match says nothing about who signed in.
- */
-const tokenClaims = compile(
-  obj(
-    {
-      email: opt(nullable(str())),
-      "https://api.openai.com/profile": opt(
-        nullable(obj({ email: opt(nullable(str())) }, { open: true }))
-      ),
-      "https://api.openai.com/auth": opt(
-        nullable(
-          obj({ chatgpt_plan_type: opt(nullable(str())) }, { open: true })
-        )
-      ),
-    },
-    { open: true }
-  )
-);
-
 /** The ChatGPT model the person chose, in DATA_DIR/model.json. */
 const choiceJson = compile(obj({ chatgpt: str() }));
 
@@ -108,6 +90,27 @@ export const CHATGPT_MODELS: readonly string[] = [
   "gpt-6-sol",
   "gpt-6-luna",
 ];
+
+/** This Imp's installation as OpenAI knows it (`ext_agent_host_id`): one UUID, made once and kept. */
+export type HostId = () => string;
+
+/** The installation ID in `dataDir`'s chatgpt-host-id, as a self-hosted host keeps it. */
+export const hostIdFile =
+  (dataDir: string): HostId =>
+  () => {
+    const file = path.join(dataDir, "chatgpt-host-id");
+    const kept = existsSync(file) ? readFileSync(file, "utf-8").trim() : "";
+
+    if (/^[0-9a-f-]{36}$/.test(kept)) {
+      return kept;
+    }
+
+    const made = randomUUID();
+
+    writeFileSync(file, made);
+
+    return made;
+  };
 
 /** Where the ChatGPT model the person chose is kept: "" when they chose none. */
 export type ModelChoice = {
@@ -128,21 +131,19 @@ export const choiceFile = (dataDir: string): ModelChoice => {
 };
 
 /**
- * `chatgptModels` are the models a ChatGPT sign-in runs on, best first: the person chooses one, and it moves down
- * them as ChatGPT refuses one (fallback.ts). Without them the account signs in with an API key only. An API key
- * names its own model.
+ * `chatgptAccount` names the models a ChatGPT sign-in runs on, best first: the person chooses one, and it moves down
+ * them as ChatGPT refuses one (fallback.ts). Without it the account signs in with an API key only. An API key names
+ * its own model.
  */
 export function modelAccount(
   models: MutableModels,
   topics: Topics,
-  chatgptModels?: ChatgptModels
+  chatgptAccount?: ChatgptAccount
 ) {
   let state: Account = { ...SIGNED_OUT, status: "checking" };
 
-  let attempt: AbortController | undefined;
-
-  const chatgpt = chatgptModels
-    ? chooseChatgptModel(models, topics, chatgptModels)
+  const chatgpt = chatgptAccount
+    ? chooseChatgptModel(models, topics, chatgptAccount)
     : undefined;
 
   const set = (next: Partial<Account>) => {
@@ -152,24 +153,14 @@ export function modelAccount(
 
   const ready = stored(models, chatgpt !== undefined).then(set);
 
-  /** Runs one sign-in attempt to its end. A newer attempt, or a cancel, takes the account's state from it. */
-  async function signIn(controller: AbortController) {
-    if (!chatgpt) {
-      throw new Error(KEY_ONLY);
-    }
-
-    const flow = deviceCodeFlow(controller.signal, (code, url) => {
-      if (attempt === controller) {
-        set({ status: "waiting", code, url });
-      }
-    });
-
-    await models.login(CHATGPT, "oauth", flow);
-
-    if (attempt === controller) {
+  const attempts = signInAttempts({
+    models,
+    hostId: chatgptAccount?.hostId,
+    set,
+    async finished() {
       set(await signedIn(models));
-    }
-  }
+    },
+  });
 
   return {
     ready,
@@ -201,26 +192,17 @@ export function modelAccount(
         return;
       }
 
-      const controller = new AbortController();
+      attempts.start();
+    },
 
-      attempt = controller;
-      set({ status: "starting", code: "", url: "", error: "" });
-
-      // Nobody waits for a sign-in: the person may take minutes, and its outcome is the account's state.
-      signIn(controller).catch((cause: unknown) => {
-        if (attempt !== controller) {
-          return;
-        }
-
-        if (controller.signal.aborted) {
-          set({ status: "signedOut", code: "", url: "" });
-        } else {
-          const error = failure(cause);
-
-          console.error(`signin: ${error}`);
-          set({ status: "failed", code: "", url: "", error });
-        }
-      });
+    /**
+     * Finishes the waiting sign-in with the address the person's browser landed on after they allowed Imp. Answers why
+     * not, or "": a wrong address fails the sign-in, which says why.
+     */
+    finish(address: string) {
+      return state.status === "waiting"
+        ? attempts.finish(address)
+        : "Start signing in to ChatGPT first.";
     },
 
     /** Runs a ChatGPT sign-in on one of its models from now on, and after a restart. Answers why not, or "". */
@@ -240,17 +222,15 @@ export function modelAccount(
         return result.error;
       }
 
-      // A ChatGPT sign-in still waiting for its code is dropped: the agent runs on one account.
-      attempt?.abort();
-      attempt = undefined;
+      // A ChatGPT sign-in still waiting is dropped: the agent runs on one account.
+      attempts.stop();
       set(withKey(result.settings));
 
       return "";
     },
 
     cancel() {
-      attempt?.abort();
-      attempt = undefined;
+      attempts.stop();
 
       if (state.status !== "signedIn") {
         set({ status: "signedOut", code: "", url: "", error: "" });
@@ -258,8 +238,7 @@ export function modelAccount(
     },
 
     async signOut() {
-      attempt?.abort();
-      attempt = undefined;
+      attempts.stop();
       await (chatgpt && models.logout(CHATGPT));
       await signOutOfKey(models);
       set(SIGNED_OUT);
@@ -278,57 +257,14 @@ const withChoice = (
     ? { ...state, model: chatgpt.current(), models: chatgpt.offered() }
     : state;
 
-/** The device code flow's side of a sign-in: it picks the method, and hands over the code once ChatGPT issues it. */
-function deviceCodeFlow(
-  signal: AbortSignal,
-  issued: (code: string, url: string) => void
-): Interaction {
-  return {
-    signal,
-    async prompt(prompt) {
-      // The only question this flow asks is which method to use.
-      if (
-        prompt.type === "select" &&
-        prompt.options.some((option) => option.id === "device_code")
-      ) {
-        return "device_code";
-      }
-
-      throw new Error(`Unexpected sign-in question: ${prompt.message}`);
-    },
-    notify(event) {
-      if (event.type === "device_code") {
-        issued(event.userCode, event.verificationUri);
-      }
-    },
-  };
-}
-
 /**
- * Why a sign-in failed, for the person. When the host cannot reach ChatGPT, Node's fetch says only "fetch failed" and
- * keeps the reason in its cause: a name that does not resolve, a refused connection, a timeout, a certificate.
+ * What a ChatGPT sign-in needs: the models it runs on, best first, where the one the person chose is kept, and this
+ * Imp's installation ID.
  */
-function failure(cause: unknown): string {
-  if (!(cause instanceof Error)) {
-    return String(cause);
-  }
-
-  const why = cause.cause;
-
-  if (cause.message !== "fetch failed" || !(why instanceof Error)) {
-    return cause.message;
-  }
-
-  // A connection refused at every address is an AggregateError with no message of its own, only a code.
-  const code = "code" in why ? String(why.code) : "";
-
-  return `The host could not reach ChatGPT: ${why.message || code || why.name}`;
-}
-
-/** The models a ChatGPT sign-in runs on, best first, and where the one the person chose is kept. */
-export type ChatgptModels = {
+export type ChatgptAccount = {
   readonly ids: readonly string[];
   readonly choice: ModelChoice;
+  readonly hostId: HostId;
 };
 
 /**
@@ -339,7 +275,7 @@ export type ChatgptModels = {
 function chooseChatgptModel(
   models: MutableModels,
   topics: Topics,
-  { ids, choice }: ChatgptModels
+  { ids, choice }: ChatgptAccount
 ) {
   const provider = models.getProvider(CHATGPT);
 
@@ -402,43 +338,13 @@ async function hasCredential(models: Models): Promise<boolean> {
 }
 
 async function signedIn(models: Models): Promise<Account> {
-  const identity = await readIdentity(models);
+  const who = await identity(models);
 
   return {
     ...SIGNED_OUT,
     status: "signedIn",
     kind: "chatgpt",
-    email: identity?.email ?? "",
-    plan: identity?.plan ?? "",
+    email: who?.email ?? "",
+    plan: who?.plan ?? "",
   };
-}
-
-/** Who the stored ChatGPT credential belongs to, from its access token's claims. */
-async function readIdentity(
-  models: Models
-): Promise<{ email: string; plan: string } | undefined> {
-  try {
-    const token = (await models.getAuth(CHATGPT))?.auth.apiKey;
-
-    if (!token) {
-      return undefined;
-    }
-
-    const claims: unknown = JSON.parse(
-      Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf-8")
-    );
-
-    if (!tokenClaims.check(claims)) {
-      return undefined;
-    }
-
-    return {
-      email:
-        claims["https://api.openai.com/profile"]?.email ?? claims.email ?? "",
-      plan: claims["https://api.openai.com/auth"]?.chatgpt_plan_type ?? "",
-    };
-  } catch {
-    // No credential that can be read, or a token that is not a JWT: the account is signed in, but to nobody we can name.
-    return undefined;
-  }
 }

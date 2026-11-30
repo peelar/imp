@@ -40,9 +40,12 @@ test "onboarding: sign in, the first app's step, and Build it"
   resize 1280x800
   tap "signin"
   clock until state account.status == "waiting" within 5000
-  expect text "signin-code" == "TEST-1234"
+  expect tree has "signin-open"
   clock settle
-  screenshot ".exact/walkthrough/onboarding-2-code-wide.png"
+  screenshot ".exact/walkthrough/onboarding-2-allow-wide.png"
+  resize 390x844
+  screenshot ".exact/walkthrough/onboarding-2-allow-phone.png"
+  resize 1280x800
   clock until state account.status == "signedIn" within 5000
   expect tree has "first-app"
   clock settle

@@ -4,9 +4,7 @@
 // What the cloud does not run yet (building apps, the computer, secrets) the shell reads as empty, and as the cloud's
 // edition it leaves out what would offer them (client/host.contract, `edition`; docs/cloud.md).
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import { registerBunOAuthFlows } from "@earendil-works/pi-ai/bun-oauth";
 import { createModels } from "@earendil-works/pi-ai/models";
-import { openaiCodexProvider } from "@earendil-works/pi-ai/providers/openai-codex";
 import {
   createRegistry,
   defineExtension,
@@ -19,6 +17,7 @@ import {
   API,
   accountCalls,
   CHATGPT_MODELS,
+  chatgptProvider,
   credentialStore,
   modelAccount,
   type ModelAccount,
@@ -46,13 +45,14 @@ import {
 } from "../../host/src/memory/memory.ts";
 import { facetApps } from "./apps.ts";
 import { objectGraph } from "./graph.ts";
-import { objectChoice, objectIndex, objectSql } from "./storage.ts";
+import {
+  objectChoice,
+  objectHostId,
+  objectIndex,
+  objectSql,
+} from "./storage.ts";
 
 const context = BACKGROUND_CONTEXT;
-
-// pi-ai loads a provider's sign-in through an import its URL names at run time, which a bundled Worker has no URL for.
-// This registers the sign-ins the bundle already carries instead (ChatGPT's among them), as a standalone binary does.
-registerBunOAuthFlows();
 
 /** The release the shell shows in Settings. */
 const VERSION = "cloud";
@@ -187,13 +187,15 @@ export async function openImp({ ctx, loader, onWake }: ImpOptions) {
     credentials: credentialStore(objectSql(storage)),
   });
 
-  // ChatGPT's device code flow, as on a self-hosted host: the shell shows the code, the person approves it on any
-  // device, and the object polls for the tokens, which it keeps in its own SQLite. Or the person's own API key.
-  models.setProvider(openaiCodexProvider());
+  // Sign in with ChatGPT, as on a self-hosted host: its token reaches the model at api.openai.com, which takes a
+  // Worker's requests where chatgpt.com's Codex backend refuses them. The browser's callback never reaches the object, so
+  // the person pastes its address. The object keeps the tokens in its own SQLite. Or the person's own API key.
+  models.setProvider(chatgptProvider());
 
   const account = modelAccount(models, topics, {
     ids: CHATGPT_MODELS,
     choice: objectChoice(storage),
+    hostId: objectHostId(storage),
   });
 
   await account.ready;

@@ -311,7 +311,8 @@ const faux = fauxProvider({
 
 faux.setResponses(Array.from({ length: 500 }, () => respond));
 
-// A ChatGPT sign-in shaped like the real device code flow: it asks for the method, shows a code, then succeeds.
+// A ChatGPT sign-in shaped like Sign in with ChatGPT's: it opens OpenAI's page, then succeeds when the browser reaches
+// the host's own callback, after TEST_SIGNIN_MS, or when the person pastes the callback's address, whichever is first.
 const claims = {
   email: "tester@example.com",
   "https://api.openai.com/auth": { chatgpt_plan_type: "plus" },
@@ -330,6 +331,9 @@ const credential = () => ({
   expires: Date.now() + 3_600_000,
 });
 
+/** The address OpenAI sends the browser to once the person allows Imp. */
+const CALLBACK = "http://127.0.0.1:1455/auth/callback?code=";
+
 // With TEST_SIGNIN_UNREACHABLE, the first sign-in fails as the real one does when the host cannot reach ChatGPT.
 let unreachable = Boolean(process.env.TEST_SIGNIN_UNREACHABLE);
 
@@ -343,20 +347,16 @@ const auth: Provider["auth"] = {
         await fetch("https://auth.invalid/oauth/device");
       }
 
-      await interaction.prompt({
-        type: "select",
-        message: "Method",
-        options: [{ id: "device_code", label: "Device code" }],
-      });
       interaction.notify({
-        type: "device_code",
-        userCode: "TEST-1234",
-        verificationUri: "https://auth.openai.com/codex/device",
+        type: "auth_url",
+        url: "https://auth.openai.com/api/accounts/authorize?client_id=dynamic_agent_client",
       });
-      await new Promise((resolve, reject) => {
+
+      const callback = new Promise<string>((resolve, reject) => {
         const timer = setTimeout(
           resolve,
-          Number(process.env.TEST_SIGNIN_MS ?? 1500)
+          Number(process.env.TEST_SIGNIN_MS ?? 1500),
+          CALLBACK
         );
 
         interaction.signal.addEventListener("abort", () => {
@@ -364,6 +364,17 @@ const auth: Provider["auth"] = {
           reject(new Error("Login cancelled"));
         });
       });
+
+      const pasted = interaction.prompt({
+        type: "manual_code",
+        message: "Paste the address",
+        signal: interaction.signal,
+      });
+
+      // As pi-ai's flow does: a pasted address must be the callback, with a code.
+      if (!(await Promise.race([callback, pasted])).startsWith(CALLBACK)) {
+        throw new Error("Paste the full callback URL from the browser");
+      }
 
       return credential();
     },
