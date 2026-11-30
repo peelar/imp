@@ -1,5 +1,11 @@
 # @imp/host
 
+## 0.28.0
+
+### Minor Changes
+
+- 58dbbc1: Imp's cloud runs on your ChatGPT plan too: Continue with ChatGPT shows a code to approve at OpenAI, as on your own host. An API key still works.
+
 ## 0.27.0
 
 ### Minor Changes
