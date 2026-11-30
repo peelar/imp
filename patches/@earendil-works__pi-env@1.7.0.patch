@@ -1,0 +1,176 @@
+diff --git a/dist/connection.d.ts b/dist/connection.d.ts
+index 049040fc39df7e2ea6b60a8ecf849be907533548..0b341e7aaa4a49788c9c4131aece8a2cf3bc16f2 100644
+--- a/dist/connection.d.ts
++++ b/dist/connection.d.ts
+@@ -39,10 +39,26 @@ export interface ConnectionOptions {
+      * "~/.pi/mobile/tools/pi-env"]`. A function computes it at each start (detecting and deploying first, for example);
+      * its failure fails that start, and the next request tries again.
+      */
+-    command: readonly string[] | (() => Promise<readonly string[]>);
++    command?: readonly string[] | (() => Promise<readonly string[]>);
++    /**
++     * Instead of `command`: opens a pipe to a daemon started with these arguments (`serve --token <hex>`), such as a
++     * WebSocket to a bridge on the machine, for a runtime that cannot start processes. Its failure fails that start,
++     * and the next request tries again.
++     */
++    open?: (args: readonly string[]) => Promise<DaemonPipe>;
+     /** Receives the daemon's and the transport's diagnostic output. */
+     onLog?: (text: string) => void;
+ }
++/** A byte stream to a daemon's stdin and from its stdout and stderr (`ConnectionOptions.open`). */
++export interface DaemonPipe {
++    write(data: Uint8Array): void;
++    /** Ends the daemon: it kills everything it started. */
++    close(): void;
++    onStdout(listener: (chunk: Uint8Array) => void): void;
++    onStderr(listener: (text: string) => void): void;
++    /** The pipe ended, from either side. */
++    onClose(listener: () => void): void;
++}
+ export interface Reply {
+     json: Json;
+     payload: Uint8Array;
+diff --git a/dist/connection.js b/dist/connection.js
+index 1cc86eeafb31831033565b3963179019c097db2c..8eb32803499c08cf4127992d836dbdde7cf21623 100644
+--- a/dist/connection.js
++++ b/dist/connection.js
+@@ -1,4 +1,5 @@
+ import { spawn } from "node:child_process";
++import { EventEmitter } from "node:events";
+ import { randomBytes } from "node:crypto";
+ import { stripVTControlCharacters } from "node:util";
+ /** Frame types (docs/protocol.md). */
+@@ -105,6 +106,26 @@ function withStderr(message, stderr) {
+         return message;
+     return `${message}\nremote stderr:\n${lines.slice(-STDERR_TAIL_LINES).join("\n")}`;
+ }
++/**
++ * A pipe to a daemon (`ConnectionOptions.open`) dressed as the child process the connection otherwise starts: its
++ * stdin, stdout and stderr, and its end.
++ */
++function pipeProcess(pipe) {
++    const child = new EventEmitter();
++    const stderr = new EventEmitter();
++    stderr.setEncoding = () => stderr;
++    child.stdout = new EventEmitter();
++    child.stderr = stderr;
++    child.stdin = { write: (data) => pipe.write(data), end: () => pipe.close(), on: () => child.stdin };
++    child.kill = () => pipe.close();
++    pipe.onStdout((chunk) => child.stdout.emit("data", Buffer.from(chunk)));
++    pipe.onStderr((text) => stderr.emit("data", text));
++    pipe.onClose(() => {
++        child.emit("exit", null);
++        child.emit("close", null);
++    });
++    return child;
++}
+ /** One running daemon. */
+ class Session {
+     id;
+@@ -252,22 +273,21 @@ export class Connection {
+             session.child.stdin.write(data);
+     }
+     async #start() {
+-        let command;
++        const token = randomBytes(16).toString("hex");
++        let child;
+         try {
+-            const option = this.#options.command;
+-            command = typeof option === "function" ? await option() : option;
++            child = await this.#daemon(token);
+         }
+         catch (error) {
++            if (error instanceof RemoteError)
++                throw error;
+             const message = error instanceof Error ? error.message : String(error);
+             throw new RemoteError({ code: "spawn_error", message, lost: true });
+         }
+-        if (this.#closed)
++        if (this.#closed) {
++            child.kill();
+             throw closed();
+-        const [program, ...args] = command;
+-        if (program === undefined)
+-            throw new RemoteError({ code: "spawn_error", message: "No daemon command" });
+-        const token = randomBytes(16).toString("hex");
+-        const child = spawn(program, [...args, "serve", "--token", token], { stdio: ["pipe", "pipe", "pipe"] });
++        }
+         const session = new Session(++this.#sessions, child, token);
+         this.#session = session;
+         let ready = false;
+@@ -298,7 +318,7 @@ export class Connection {
+                 this.#teardown(session, lost("pi-env connection timed out"));
+             }
+         }, PING_INTERVAL_MS);
+-        session.timer.unref();
++        session.timer.unref?.();
+         try {
+             const { json } = await Promise.race([this.#send(session, "hello", { protocol: 1 }, {}), failed]);
+             if (json.protocol !== 1)
+@@ -321,6 +341,20 @@ export class Connection {
+             clearTimeout(startTimer);
+         }
+     }
++    /** The daemon's process, or a pipe `open` gave that stands in for one. */
++    async #daemon(token) {
++        const args = ["serve", "--token", token];
++        if (this.#options.open)
++            return pipeProcess(await this.#options.open(args));
++        const option = this.#options.command;
++        const command = typeof option === "function" ? await option() : option;
++        if (this.#closed)
++            throw closed();
++        const [program, ...rest] = command ?? [];
++        if (program === undefined)
++            throw new RemoteError({ code: "spawn_error", message: "No daemon command" });
++        return spawn(program, [...rest, ...args], { stdio: ["pipe", "pipe", "pipe"] });
++    }
+     #teardown(session, error) {
+         if (!session.live)
+             return;
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+index d6ffd6f25498729a9e092b1054302dd9375891cc..2b1bc26564f79952cd42f22a67dbaab741f5b207 100644
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -1,4 +1,4 @@
+-export { Connection, type ConnectionOptions, isConnectionLost, nodePlatform, RemoteError, type RemoteInfo, type Reply, type RequestOptions, } from "./connection.ts";
++export { Connection, type ConnectionOptions, type DaemonPipe, isConnectionLost, nodePlatform, RemoteError, type RemoteInfo, type Reply, type RequestOptions, } from "./connection.ts";
+ export { LocalExecutionEnv, type LocalExecutionEnvOptions } from "./list-files.ts";
+ export { openProcess, type ProcessOptions, RemoteProcess } from "./process.ts";
+ export { RemoteExecutionEnv, type RemoteExecutionEnvOptions } from "./remote-env.ts";
+diff --git a/dist/ssh.js b/dist/ssh.js
+index 7113405d857c01b1e1c2ecbc3a8dd09c8707224a..7468faec0bbef288dafe2acffb33dbb3491c1304 100644
+--- a/dist/ssh.js
++++ b/dist/ssh.js
+@@ -22,7 +22,8 @@ export class SshError extends Error {
+         this.stderr = stderr;
+     }
+ }
+-const packageRoot = fileURLToPath(new URL("..", import.meta.url));
++/** Where the package is installed, worked out when a daemon is looked up: a bundle for a runtime without file URLs still loads. */
++const packageRoot = () => fileURLToPath(new URL("..", import.meta.url));
+ /** No leading `-` (it would be read as an `ssh` option) and no whitespace or control characters. */
+ function checkField(name, value) {
+     if (value === "" || value.startsWith("-") || /[\s\x00-\x1f\x7f]/.test(value)) {
+@@ -299,7 +300,7 @@ export async function detectPlatform(target) {
+ /** The daemon binary this package ships for a remote system. */
+ export function packagedDaemon(remote) {
+     const name = `pi-env-${remote.platform}-${remote.arch}`;
+-    return join(packageRoot, "bin", name, remote.platform === "windows" ? "pi-env.exe" : "pi-env");
++    return join(packageRoot(), "bin", name, remote.platform === "windows" ? "pi-env.exe" : "pi-env");
+ }
+ /** The daemon this package ships for the machine it runs on, e.g. for terminals of local sessions. */
+ export function localDaemon() {
+diff --git a/dist/watch.js b/dist/watch.js
+index 7daa94828cfe0f96b151da4a47bc9e1cd69cf588..4e5737d392cc041b416e482c60c01a51b535a08e 100644
+--- a/dist/watch.js
++++ b/dist/watch.js
+@@ -109,7 +109,7 @@ export class RemoteWatcher {
+         for (let delay = RECONNECT_FIRST_MS; !this.#stopped; delay = Math.min(delay * 2, RECONNECT_MAX_MS)) {
+             await new Promise((resolve) => {
+                 const timer = setTimeout(resolve, delay);
+-                timer.unref();
++                timer.unref?.();
+                 this.#wake = () => {
+                     clearTimeout(timer);
+                     resolve();

@@ -4,7 +4,7 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "deploy": "API_BASE_URL= pnpm --filter @imp/client build && alchemy deploy --stage prod",
+    "deploy": "API_BASE_URL= pnpm --filter @imp/client build && node scripts/machine.ts && alchemy deploy --stage prod",
     "destroy": "alchemy destroy",
     "logs": "alchemy logs --stage prod",
     "plan": "alchemy plan --stage prod",
@@ -14,6 +14,7 @@
     "@earendil-works/chord": "1.7.0",
     "@earendil-works/pi-ai": "1.7.0",
     "@earendil-works/pi-durable": "1.7.0",
+    "@earendil-works/pi-env": "1.7.0",
     "@earendil-works/pi-schema": "1.7.0",
     "better-auth": "1.7.29"
   },
