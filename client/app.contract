@@ -119,8 +119,10 @@ fn needsOf(name: string, apps: AppTile[]): string =
   match first(apps.filter(a => a.id == name)) { case some(a) => a.needs, case none => "" }
 // The count a Settings tab carries: what is remembered, the secrets; "" for none.
 fn settingsCount(section: string, memory: Memory, secrets: Secrets): string =
-  (section == "memory" ? `${sum(memory.entries.map(m => m.facts.length + m.links.length))}`
-    : section == "secrets" ? `${secrets.secrets.length}` : "")
+  (section == "memory" ? countOf(sum(memory.entries.map(m => m.facts.length + m.links.length)))
+    : section == "secrets" ? countOf(secrets.secrets.length) : "")
+// A count in words beside a name: none at zero, which says nothing a reader needs.
+fn countOf(n: number): string = n == 0 ? "" : `${n}`
 // What the person asks for when they install an app from GitHub, in their own words. How the imp does it (clone,
 // copy the app's folder into its workspace, preview) is the studio's to tell it (host/src/studio/tools.ts).
 fn installAsk(repo: string): string = `Install the app from github.com/${repoPath(repo)} so I can try it.`
@@ -1055,7 +1057,7 @@ component App
                   // On a wide window every page's header is the same bar, as tall as the sidebar's and the chat
                   // column's, its title at the left: switching pages moves nothing. The home page has none there:
                   // its greeting is its title.
-                  header display=(embedded or (homeWide and e.name == "chat") ? "none" : "flex") justify-content="center" padding=(wide ? "0 space.lg" : "0 space.md")
+                  header display=(embedded or (homeWide and e.name == "chat") ? "none" : "flex") justify-content="center" padding=(wide ? "0 space.page" : "0 space.md")
                     border-bottom="1px solid line.subtle" background-color="surface.page"
                     row width="100%" max-width=(wide ? "none" : "measure.page") align-items="center" gap="space.ms"
                       height=(wide ? "measure.bar" : "auto") box-sizing="border-box" padding=(wide ? "0" : "space.ms 0 space.ms")
@@ -1111,7 +1113,7 @@ component App
                       // Home on a wide window: the day and the computer over an ink rule, the greeting, what to try
                       // and the apps, in the chat's column above the composer at the foot, which stays where the
                       // chat has it, so sending the first message moves nothing.
-                      scroll id="home-scroll" flex=1 min-height=0
+                      scroll id="home-scroll" flex=1 min-height=0 mask-image="linear-gradient(to top, transparent 0px, black 24px)"
                         row justify-content="center" padding="space.xl space.md"
                           column width="100%" max-width="measure.page" gap="space.ms" testId="home"
                             row align-items="center" gap="space.ms" padding-bottom="space.sm" border-bottom="1px solid ink.strong"
@@ -1130,7 +1132,7 @@ component App
                               HomeApps(apps=apps, computer=computer, tile=true, level=2, builds=(not inCloud), open=pick, build=startApp)
                     else if chat.messages.length == 0 and not chat.busy and chat.routine == ""
                       // Home on a narrow window: a greeting, the apps, and what to try, over the composer.
-                      scroll id="home-scroll" flex=1 min-height=0
+                      scroll id="home-scroll" flex=1 min-height=0 mask-image="linear-gradient(to top, transparent 0px, black 24px)"
                         column max-width="48.5rem" margin="0 auto" padding="space.lg space.md space.lg" gap="space.lg" box-sizing="border-box"
                           width="100%" testId="home"
                           column gap="space.ms"
@@ -1162,7 +1164,7 @@ component App
                       attachments=attachments, attaching=pending(attached), attach=attach, detach=detach)
                   else if e.name == "settings"
                     scroll id="settings-list" flex=1 min-height=0
-                      column max-width="48.5rem" margin="0 auto" padding="space.md space.md space.xl" gap="space.lg" box-sizing="border-box" width="100%"
+                      column max-width="48.5rem" margin="0 auto" padding="space.md space.page space.xl" gap="space.lg" box-sizing="border-box" width="100%"
                         // Settings' sections, one at a time.
                         row role="group" aria-label="Settings sections" gap="space.ms" overflow-x="auto"
                           border-bottom="1px solid line.subtle" testId="settings-sections"
@@ -1178,7 +1180,7 @@ component App
                                 color="ink.strong"
                               text capitalized(s)
                               if settingsCount(s, memory, secrets) != ""
-                                text settingsCount(s, memory, secrets) color="ink.faint" margin-left="space.xs"
+                                text settingsCount(s, memory, secrets) color="ink.muted" margin-left="space.xs"
                                   testId=`settings-count-${s}`
                         if settingsShown == "computer"
                           ComputerSettings(computer=computer, switching=pending(computerSwitched) or pending(computerKeySaved),
@@ -1335,7 +1337,7 @@ component App
               Transcript(prefix="side-", compact=true, messages=chat.messages, lastId=lastId, still=still, origin=host.origin)
             // What the imp asked for, where the person pastes it: the value goes to the vault, not the conversation.
             if asked.length > 0
-              row justify-content="center" padding="0 space.ms"
+              row justify-content="center" padding="0 space.md"
                 column width="100%" max-width="measure.page" gap="space.sm"
                   for q, k in asked key=q.id
                     SecretAsk(request=q, prefix="side-", index=k, saving=(pending(secretSaved) or pending(loginSaved)),

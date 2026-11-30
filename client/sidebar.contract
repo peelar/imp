@@ -1,7 +1,7 @@
 // The sidebar, tinted beside the page: New chat, its places (Home, Tricks, App directory), the threads, the apps on a wide
 // window, and the conversations. The open place is the page's paper with an ink bar down its left.
 
-use Label, pulse, Key, Body, Mono from "./look.contract"
+use Label, pulse, Key, Body, Mono, Small from "./look.contract"
 use AppTile, ChatSummary, RowThread, Routine from "./host.contract"
 
 // What an app is called, by its id; the id itself for an app that is gone.
@@ -103,7 +103,7 @@ component ThreadEntry
       :hover
         color="ink.strong"
       text title class=Body min-width=0 white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
-      text label class=Label flex=1 white-space="nowrap" overflow="hidden" text-overflow="ellipsis" min-width=0
+      text label class=Small color="ink.muted" flex=1 white-space="nowrap" overflow="hidden" text-overflow="ellipsis" min-width=0
       if working
         row width=6 height=6 min-width=6 background-color="AccentColor" aria-label="Imp at work"
           testId=`${prefix}${kind}-working-${index}` animation=(still ? "none" : "pulse 1.2s ease-in-out infinite")

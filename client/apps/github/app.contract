@@ -89,8 +89,9 @@ component FilterButton
       :hover
         color="ink.strong"
       text filterLabel(filter) class=Label color="inherit"
-      text count.toString() font-family="family.mono" font-size="0.75rem"
-        color=(current and count > 0 ? "AccentColor" : "ink.faint")
+      if count > 0
+        text count.toString() font-family="family.mono" font-size="0.75rem"
+          color=(current ? "AccentColor" : "ink.muted")
 
 // One issue, pull request or notification: what it is, its title (a link to it on GitHub), why it is here, and its
 // triage.
@@ -161,7 +162,10 @@ component Screen
           class=Label
         if status.note != ""
           text status.note font-size="0.875rem" color="ink.muted" font-style="italic" testId="github-note"
-      row gap=20 overflow-x="auto" border-bottom="1px solid line.subtle" role="group" aria-label="Filter"
+      // The filters scroll sideways on a narrow page: the right edge fades, so a cut-off tab reads as more to scroll to,
+      // and the padding past the last one lets it clear the fade.
+      row gap=20 overflow-x="auto" padding-right=24 border-bottom="1px solid line.subtle" role="group" aria-label="Filter"
+        mask-image="linear-gradient(to left, transparent 0px, black 24px)"
         for f in filterIds() key=f
           FilterButton(filter=f, count=items.filter(i => under(i, f)).length, current=(filter == f), press=pick(f))
       row align-items="center" gap=8 padding="0 12px" background-color="surface.soft"

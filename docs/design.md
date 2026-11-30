@@ -81,7 +81,7 @@ Controls with a shape of their own stay their own components but are built from 
 
 ## Settings
 
-Every Settings tab has the same layout, from `parts.contract`, and builds from those parts rather than spacing and ruling its own:
+Every Settings tab has the same layout, from `parts.contract`, and so do Tricks and the App directory. They build from those parts rather than spacing and ruling their own:
 
 - `SettingsPage`: one muted line that says what the tab is for, then the tab's sections.
 - `SettingsSection`: the section's name in `Label` small capitals over a black rule, with an optional count or state beside it (`aside`) and an optional `note` under it.

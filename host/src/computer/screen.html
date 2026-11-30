@@ -14,6 +14,7 @@
 <link rel="icon" href="/assets/icons/app/icon-512.png">
 <style>
 	@font-face { font-family: "Instrument Serif"; src: url("/assets/fonts/InstrumentSerif-Regular.ttf"); }
+	@font-face { font-family: "Instrument Sans"; src: url("/assets/fonts/InstrumentSans.ttf"); }
 	@font-face { font-family: "IBM Plex Mono"; src: url("/assets/fonts/IBMPlexMono-Medium.ttf"); font-weight: 500; }
 	:root {
 		--ink: light-dark(#111111, #f2f2f0);
@@ -27,7 +28,7 @@
 	}
 	* { box-sizing: border-box; }
 	html, body { margin: 0; height: 100%; background: var(--page); color: var(--ink); }
-	body { display: flex; flex-direction: column; font: 15px/1.45 Georgia, serif; }
+	body { display: flex; flex-direction: column; font: 15px/1.45 "Instrument Sans", ui-sans-serif, system-ui, sans-serif; }
 	header {
 		display: flex; align-items: center; gap: 14px; padding: 10px 16px;
 		padding-top: max(10px, env(safe-area-inset-top)); border-bottom: 1px solid var(--ink);
