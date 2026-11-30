@@ -115,6 +115,11 @@
   max-width: var(--measure-page);
 }
 
+.s-page-bar-inner > .t-label {
+  flex: none;
+  white-space: nowrap;
+}
+
 .s-page-bar-inner .k-headline {
   white-space: nowrap;
   overflow: hidden;
@@ -1532,6 +1537,20 @@
 
 :root[data-desktop] .s-narrow .s-page-bar {
   padding-left: var(--measure-traffic-lights);
+}
+
+/* In a narrow window a meeting's bar sits above the page's, so it is the first bar. */
+:root[data-desktop] .s-narrow .s-meeting-bar {
+  padding-left: var(--measure-traffic-lights);
+  -webkit-app-region: drag;
+}
+
+:root[data-desktop] .s-narrow .s-meeting-bar :is(button, a) {
+  -webkit-app-region: no-drag;
+}
+
+:root[data-desktop] .s-narrow.s-with-meeting .s-page-bar {
+  padding-left: var(--space-page);
 }
 
 :root[data-desktop] .s-splash {

@@ -122,7 +122,7 @@
   /* How tall the bar across the top of each of those columns is, so their rules meet. */
   --measure-bar: 3.5rem;
   /* Where the Mac app's first bar starts, right of the window's traffic lights. */
-  --measure-traffic-lights: 5rem;
+  --measure-traffic-lights: 6rem;
   /* The control sizes: a symbol button in a bar, and the composer's send. */
   --measure-control: 2rem;
   --measure-icon-button: 2.125rem;

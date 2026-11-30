@@ -124,7 +124,8 @@ final class SystemAudioTap {
     }
 
     private func ownProcess() -> AudioObjectID? {
-        var pid = getpid(), process = AudioObjectID(kAudioObjectUnknown)
+        // The app that started this helper: its sound is Imp's own, not the call's.
+        var pid = getppid(), process = AudioObjectID(kAudioObjectUnknown)
         var size = UInt32(MemoryLayout<AudioObjectID>.size)
         var where_ = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyTranslatePIDToProcessObject, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         let status = AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &where_, UInt32(MemoryLayout<pid_t>.size), &pid, &size, &process)

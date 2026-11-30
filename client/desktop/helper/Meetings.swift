@@ -1,18 +1,18 @@
-// Meetings in the Mac app: the app's one native module (Exact's `ExactModule`), which the data module reaches with
-// `native.call` and `native.later` (client/app.ts, `meeting`, `meetingDo`). It notices a call (CallDetector.swift), records
+// Meetings in the Mac app, which the shell reaches through the helper (main.swift: `meeting.state` and
+// `meeting.<op>`, client/desktop/helper.ts). It notices a call (CallDetector.swift), records
 // it on this Mac when the person says so (MeetingRecorder.swift), and transcribes it on this Mac when they stop
 // (MeetingTranscriber.swift). The audio is deleted once the transcript is written; the transcript waits here until the
 // shell has handed it to the host, which gives it to the imp in a thread of its own, then `forget` drops it.
 //
 // The phases: idle; offered (a call is on and the person has not answered); recording; transcribing; done (a
-// transcript to hand over); failed. Every change says `meetings`, the topic the shell's `meeting` source watches.
+// transcript to hand over); failed. Every change sends the helper's `meeting` event with the new state.
 //
 // Under the agent no microphone or tap opens: recording only keeps time, and its transcript is a fixed one, so a drive
 // (the walkthrough) can reach every screen.
 import Foundation
 
-final class Meetings: ExactModule {
-    static let topic = "meetings"
+final class Meetings {
+    private let context: HelperContext
     private var phase = "idle", app = "", title = "", error = "", transcript = "", note = ""
     private var startedAt = 0.0, endedAt = 0.0, meetingID = ""
     private var declined = ""
@@ -20,13 +20,12 @@ final class Meetings: ExactModule {
     private var detector: AnyObject?
     private var recorder: AnyObject?
 
-    override func call(_ request: [String: Any]) throws -> [String: Any] {
-        guard request["op"] as? String == "state" else { throw ExactNativeRefusal("unknown meetings call") }
-        return state()
-    }
+    init(context: HelperContext) { self.context = context }
 
-    override func later(_ request: [String: Any], reply: ExactReply) {
-        switch request["op"] as? String ?? "" {
+    /// Does `op` (watch, start, stop, dismiss or forget; state only reads), and answers the state after it.
+    func handle(_ op: String, _ request: [String: Any]) throws -> [String: Any] {
+        switch op {
+        case "state": break
         case "watch": watch(request["on"] as? Bool == true)
         case "start": start(request["title"] as? String ?? "")
         case "stop": stop()
@@ -34,12 +33,12 @@ final class Meetings: ExactModule {
             if phase == "offered" { declined = meetingID; phase = "idle"; changed() }
         case "forget":
             if phase == "done" || phase == "failed" { reset() }
-        default: return reply.fail("unknown meetings request")
+        default: throw HelperRefusal("unknown meetings request")
         }
-        reply.send(state())
+        return state()
     }
 
-    override func destroy() {
+    func destroy() {
         timer?.invalidate()
         if #available(macOS 14.2, *) { (recorder as? MeetingRecorder)?.stop() }
     }
@@ -51,7 +50,7 @@ final class Meetings: ExactModule {
                 "transcript": transcript, "id": meetingID, "startedAt": startedAt, "endedAt": endedAt]
     }
 
-    private func changed() { context.changed(Self.topic) }
+    private func changed() { context.send("meeting", state()) }
 
     private func reset() {
         phase = "idle"; app = ""; title = ""; error = ""; transcript = ""; note = ""; startedAt = 0; endedAt = 0
@@ -153,4 +152,3 @@ final class Meetings: ExactModule {
     }
 }
 
-let exactModule: ExactModule.Type = Meetings.self

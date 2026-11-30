@@ -1,0 +1,18 @@
+{
+  // The Mac app's main process, preload and build, which run in Node and Electron, not in a page.
+  "compilerOptions": {
+    "target": "es2024",
+    "lib": ["es2024", "esnext.promise"],
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "types": ["node"],
+    "typeRoots": ["../../node_modules/@types"]
+  },
+  "include": ["*.ts", "../node_modules/electron/electron.d.ts"]
+}

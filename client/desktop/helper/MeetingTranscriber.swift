@@ -29,8 +29,8 @@ enum MeetingTranscriber {
         return try await recognized(url, speaker: speaker, locale: locale)
     }
 
-    /// SpeechAnalyzer with SpeechTranscriber, or DictationTranscriber where this Mac lacks the first (as Exact's
-    /// speech recognition does); nil when this Mac has neither for the locale, so SFSpeechRecognizer tries.
+    /// SpeechAnalyzer with SpeechTranscriber, or DictationTranscriber where this Mac lacks the first (as the
+    /// helper's dictation does); nil when this Mac has neither for the locale, so SFSpeechRecognizer tries.
     @available(macOS 26, *)
     private static func analyzed(_ url: URL, speaker: String, locale: Locale) async throws -> [Said]? {
         let module: any SpeechModule

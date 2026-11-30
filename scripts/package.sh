@@ -3,9 +3,10 @@
 #
 #   scripts/package.sh host <tag> <out>   imp-host-<tag>.tar.gz (the host, its production dependencies and the built
 #                                         web client) and install-host.sh; on Linux or macOS
-#   scripts/package.sh mac <tag> <out>    Imp-macos.zip, the ad-hoc signed Mac app; on macOS
+#   scripts/package.sh mac <tag> <out>    Imp-macos.zip, the ad-hoc signed Mac app (Electron, with the Swift helper);
+#                                         on macOS with Xcode
 #
-# Both need Bun and Exact (EXACT, or where scripts/setup.sh puts it); host also needs Node and pnpm.
+# Both need Node and the workspace's dependencies (pnpm install).
 set -eu
 
 fail() { echo "package: $*" >&2; exit 1; }
@@ -16,22 +17,16 @@ case "$tag" in v[0-9]*.[0-9]*.[0-9]*) version=${tag#v} ;; main-*) version="0.0.0
 mkdir -p "$3"
 out=$(cd "$3" && pwd)
 root=$(cd "$(dirname "$0")/.." && pwd)
-# The version Exact writes into the Mac app's Info.plist and the web build's app.version.json.
-export EXACT_VERSION="$version"
-# The web client asks the page's origin for its host, and the Mac app the address it saved (client/app.ts).
-export API_BASE_URL=
-# The Exact modules the client uses, which its builds read from client/node_modules.
-sh "$root/scripts/link-exact.sh"
+# The shell, which the host serves and the Mac app carries: client/dist.
+(cd "$root/client" && node scripts/build.ts)
 
 case "$what" in
 host)
-	(cd "$root/client" && bun exact.mjs web-build --out dist)
 	stage=$(mktemp -d)
 	trap 'rm -rf "$stage"' EXIT
-	# The repository's files, as git lists them (tracked, and new ones not ignored), then the built client. The client's
-	# source and scripts/setup.sh (with link-exact.sh) come along: the host rebuilds the client with each app it
-	# previews, with the Exact that script installs (host/src/studio/toolchain.ts).
-	(cd "$root" && git ls-files --cached --others --exclude-standard -- LICENSE host sdk client scripts/install-mac.sh scripts/setup.sh scripts/link-exact.sh |
+	# The repository's files the host reads, as git lists them (tracked, and new ones not ignored): the host, the SDK
+	# the imp builds apps against, the apps Imp ships, and the Mac installer it serves. Then the built shell.
+	(cd "$root" && git ls-files --cached --others --exclude-standard -- LICENSE host sdk client/apps scripts/install-mac.sh |
 		tar -cf - -T -) | tar -xf - -C "$stage"
 	cp -R "$root/client/dist" "$stage/client/dist"
 	# The host's production dependencies, as the workspace lockfile pins them (pnpm deploy). They go in
@@ -47,9 +42,11 @@ host)
 	;;
 mac)
 	[ "$(uname -s)" = Darwin ] || fail "the Mac app builds on macOS"
-	built=$(cd "$root/client" && bun exact.mjs mac --release --json | tail -1)
-	app=$(printf '%s' "$built" | sed -n 's/.*"path":"\([^"]*\)".*/\1/p')
-	[ -d "$app" ] || fail "the Mac build made no app: $built"
+	work=$(mktemp -d)
+	trap 'rm -rf "$work"' EXIT
+	app=$(cd "$root/client" && node desktop/build.ts --package "$version" "$work" | tail -1)
+	[ -d "$app" ] || fail "the Mac build made no app"
+	codesign --verify --deep --strict "$app"
 	rm -f "$out/Imp-macos.zip"
 	# ditto, not zip, which breaks the bundle's symlinks and its signature.
 	ditto -c -k --sequesterRsrc --keepParent "$app" "$out/Imp-macos.zip"

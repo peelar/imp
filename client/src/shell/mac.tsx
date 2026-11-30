@@ -60,7 +60,7 @@ export function useMacBridge(account: Account | undefined, signedIn: boolean) {
   return setFolders;
 }
 
-/** Settings → This Mac: the folders shared with the imp, with Add and Remove. */
+/** Settings → Your Mac: the folders shared with the imp, with Add and Remove. */
 export function MacSettings() {
   const { account } = useShell();
   const [busy, setBusy] = useState(false);

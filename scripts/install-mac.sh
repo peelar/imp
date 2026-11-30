@@ -23,8 +23,8 @@ case "$REPO" in */*) ;; *) REPO=peelar/imp ;; esac
 APP_ID="dev.imp.app"
 APP="$HOME/Applications/Imp.app"
 SUPPORT="$HOME/Library/Application Support/Imp"
-# The app's own storage, its `app:/data`, where the updater says a release is ready and the app asks for a restart
-# (client/app.ts).
+# Where the updater says a release is ready and the app asks for a restart (client/desktop/update.ts). It is the folder
+# the first Mac app used, so an agent installed then, which loads again only at login, still watches the right file.
 DATA="$HOME/Library/Application Support/exact/$APP_ID/data"
 LABEL="dev.imp.updater"
 AGENT="$HOME/Library/LaunchAgents/$LABEL.plist"
@@ -161,10 +161,13 @@ fi
 echo "Installing Imp from ${REPO}…"
 sh "$SUPPORT/update.sh"
 
-# The app keeps the host's address as its persisted `hostAddress` state (client/app.contract), a JSON string in its
-# defaults.
+# The app keeps the host's address in its storage (client/desktop/places.ts).
 case "$HOST" in
-	http://*|https://*) defaults write "$APP_ID" exact.state.hostAddress -string "\"$HOST\"" ;;
+	http://*|https://*)
+		mkdir -p "$SUPPORT/App"
+		printf '{"host":"%s"}\n' "$HOST" > "$SUPPORT/App/host.json"
+		chmod 600 "$SUPPORT/App/host.json"
+		;;
 esac
 
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true

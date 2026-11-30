@@ -319,7 +319,7 @@ export function Settings() {
               onClick={() => go("settings", section === "general" ? "" : section)}
               type="button"
             >
-              <span className="t-label">{section === "mac" ? "This Mac" : capitalized(section)}</span>
+              <span className="t-label">{section === "mac" ? "Your Mac" : capitalized(section)}</span>
               {(counts[section] ?? 0) > 0 && (
                 <span className="t-label ink-muted" data-testid={`settings-count-${section}`}>
                   {counts[section]}
