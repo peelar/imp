@@ -1,5 +1,11 @@
 # @imp/host
 
+## 0.29.1
+
+### Patch Changes
+
+- fa04e33: Imp's cloud answers clicks faster: it no longer checks your sign-in against a faraway database on every request.
+
 ## 0.29.0
 
 ### Minor Changes
