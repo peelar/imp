@@ -19,6 +19,9 @@ export type AuthEnv = {
 /** The only client a device code is for: the Mac app. */
 const MAC_CLIENT = "imp-mac";
 
+/** How long a browser's session is kept in its signed cookie before the Worker asks D1 again. */
+const SESSION_CACHE_SECONDS = 5 * 60;
+
 /** Where the person approves the Mac app's code (worker.ts). */
 export const MAC_PAGE = "/mac";
 
@@ -38,6 +41,10 @@ export function auth(env: AuthEnv) {
     secret: env.BETTER_AUTH_SECRET,
     database: env.DB,
     trustedOrigins: [new URL(env.IMP_CLOUD_URL).origin],
+    // D1 runs in one region, a round trip away from most people, and the Worker asks for the session on every request.
+    // A signed cookie keeps a browser's session for five minutes, so most requests never ask D1; a session ended
+    // elsewhere still lets that browser in until its cookie runs out.
+    session: { cookieCache: { enabled: true, maxAge: SESSION_CACHE_SECONDS } },
     emailAndPassword: { enabled: false },
     socialProviders: {
       google: {
@@ -55,7 +62,12 @@ export function auth(env: AuthEnv) {
         validateClient: (clientId) => clientId === MAC_CLIENT,
       }),
     ],
-    advanced: { ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] } },
+    advanced: {
+      ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
+      // Better Auth would read D1's tables on every request, since each builds its own instance. A deploy applies the
+      // migrations (alchemy.run.ts), so the schema is known.
+      database: { validateSchema: false },
+    },
     databaseHooks: {
       user: {
         create: {

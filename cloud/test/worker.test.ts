@@ -13,6 +13,7 @@ import {
   model,
   REMEMBER,
   REPLY,
+  sessionCookie,
   signedIn,
   URL_,
   worker,
@@ -88,6 +89,44 @@ test("each person reaches only their own Imp, whatever account header they send"
   const spoofed = await get("/api/me", { ...grace, "x-imp-account": "ada" });
 
   assert.deepEqual(await spoofed.json(), { account: "grace" });
+});
+
+test("a browser's session is read from D1 once, then from its signed cookie for five minutes", async () => {
+  await signedIn("hedy", "hedy@example.com");
+
+  const token = await sessionCookie("hedy");
+  const first = await get("/api/me", { cookie: token });
+
+  assert.equal(first.status, 200);
+  await first.body?.cancel();
+
+  const kept = first.headers
+    .getSetCookie()
+    .find((cookie) => cookie.startsWith("__Secure-better-auth.session_data="))
+    ?.split(";")[0];
+
+  assert.ok(
+    kept,
+    "the Worker hands the browser the signed copy of its session"
+  );
+
+  // The session ends in D1: only the signed copy can still let the browser in.
+  const db = await worker().getD1Database("DB");
+
+  await db
+    .prepare('DELETE FROM "session" WHERE "userId" = ?')
+    .bind("hedy")
+    .run();
+
+  const cached = await get("/api/me", { cookie: `${token}; ${kept}` });
+
+  assert.equal(cached.status, 200);
+  assert.deepEqual(await cached.json(), { account: "hedy" });
+
+  const asked = await get("/api/me", { cookie: token });
+
+  assert.equal(asked.status, 401);
+  await asked.body?.cancel();
 });
 
 test("an Imp object refuses an account that isn't its owner's", async () => {

@@ -76,6 +76,63 @@ async function macInstaller(origin: string) {
   );
 }
 
+/**
+ * The response with the cookies Better Auth set while it read the session: the signed copy of the session it keeps
+ * (auth.ts), a longer life for an active one, or clearing an ended one. A response a binding answered has fixed
+ * headers, so it is copied.
+ */
+function withCookies(response: Response, set: Headers) {
+  const cookies = set.getSetCookie();
+
+  if (cookies.length === 0) {
+    return response;
+  }
+
+  const copy = new Response(response.body, response);
+
+  for (const cookie of cookies) {
+    copy.headers.append("set-cookie", cookie);
+  }
+
+  return copy;
+}
+
+/** What a signed-in person, or someone not signed in, gets for a request past sign-in and the public files. */
+async function bySession(
+  request: Request,
+  env: Env,
+  session: ReturnType<typeof auth>["$Infer"]["Session"] | null
+): Promise<Response> {
+  const { pathname } = new URL(request.url);
+  const { origin } = new URL(env.IMP_CLOUD_URL);
+
+  if (pathname === MAC_PAGE) {
+    return new Response(macPage(session !== null), {
+      headers: { "content-type": "text/html; charset=utf-8" },
+    });
+  }
+
+  if (!session) {
+    return pathname.startsWith("/api/")
+      ? Response.json({ error: "Sign in to Imp first." }, { status: 401 })
+      : new Response(landing(origin), {
+          headers: { "content-type": "text/html; charset=utf-8" },
+        });
+  }
+
+  if (!pathname.startsWith("/api/")) {
+    return await shellFile(request, env.ASSETS);
+  }
+
+  const headers = new Headers(request.headers);
+
+  headers.set(ACCOUNT_HEADER, session.user.id);
+
+  return await env.IMP.getByName(session.user.id).fetch(
+    new Request(request, { headers })
+  );
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const { pathname } = new URL(request.url);
@@ -95,32 +152,11 @@ export default {
       return await macInstaller(origin);
     }
 
-    const session = await signIn.api.getSession({ headers: request.headers });
+    const { headers: set, response: session } = await signIn.api.getSession({
+      headers: request.headers,
+      returnHeaders: true,
+    });
 
-    if (pathname === MAC_PAGE) {
-      return new Response(macPage(session !== null), {
-        headers: { "content-type": "text/html; charset=utf-8" },
-      });
-    }
-
-    if (!session) {
-      return pathname.startsWith("/api/")
-        ? Response.json({ error: "Sign in to Imp first." }, { status: 401 })
-        : new Response(landing(origin), {
-            headers: { "content-type": "text/html; charset=utf-8" },
-          });
-    }
-
-    if (!pathname.startsWith("/api/")) {
-      return await shellFile(request, env.ASSETS);
-    }
-
-    const headers = new Headers(request.headers);
-
-    headers.set(ACCOUNT_HEADER, session.user.id);
-
-    return await env.IMP.getByName(session.user.id).fetch(
-      new Request(request, { headers })
-    );
+    return withCookies(await bySession(request, env, session), set);
   },
 } satisfies ExportedHandler<Env>;

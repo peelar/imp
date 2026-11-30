@@ -16,6 +16,9 @@ import { COMPATIBILITY_DATE, COMPATIBILITY_FLAGS } from "../compatibility.ts";
 const root = path.join(import.meta.dirname, "..");
 export const URL_ = "https://imp.example.test";
 
+/** What Better Auth signs its cookies with here. */
+const SECRET = "a-test-secret-that-is-long-enough-for-better-auth";
+
 /** Where a Node server listens on TCP. */
 export const listening = compile(obj({ port: int() }, { open: true }));
 
@@ -164,7 +167,7 @@ before(async () => {
       GOOGLE_CLIENT_SECRET: "test-secret",
       IMP_CLOUD_URL: URL_,
       INVITED_EMAILS: "ada@example.com, grace@example.com",
-      BETTER_AUTH_SECRET: "a-test-secret-that-is-long-enough-for-better-auth",
+      BETTER_AUTH_SECRET: SECRET,
     },
   });
 
@@ -210,6 +213,32 @@ export async function signedIn(id: string, email: string) {
     .run();
 
   return { authorization: `Bearer ${token}` };
+}
+
+/**
+ * The cookie a browser keeps once Google's callback signs it in: the session's token, signed with the secret, under the
+ * name Better Auth gives it on an https address.
+ */
+export async function sessionCookie(id: string) {
+  const token = `token-${id}`;
+
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(SECRET),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+
+  const signature = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    new TextEncoder().encode(token)
+  );
+
+  const signed = `${token}.${btoa(String.fromCodePoint(...new Uint8Array(signature)))}`;
+
+  return `__Secure-better-auth.session_token=${encodeURIComponent(signed)}`;
 }
 
 export const get = async (
