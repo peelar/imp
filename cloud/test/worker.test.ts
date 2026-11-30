@@ -9,7 +9,7 @@ import path from "node:path";
 import { after, before, test } from "node:test";
 import { compile, int, obj, str } from "@earendil-works/pi-schema";
 import { build } from "esbuild";
-import { Miniflare } from "miniflare";
+import { createFetchMock, Miniflare } from "miniflare";
 import { COMPATIBILITY_DATE, COMPATIBILITY_FLAGS } from "../compatibility.ts";
 
 const root = path.join(import.meta.dirname, "..");
@@ -129,6 +129,18 @@ before(async () => {
     logLevel: "silent",
   });
 
+  // The repository's Mac installer is this checkout's; every other request goes out as it is.
+  const github = createFetchMock();
+
+  github.enableNetConnect();
+  github
+    .get("https://raw.githubusercontent.com")
+    .intercept({ path: "/peelar/imp/main/scripts/install-mac.sh" })
+    .reply(
+      200,
+      readFileSync(path.join(root, "..", "scripts", "install-mac.sh"), "utf-8")
+    );
+
   mf = new Miniflare({
     // Listed, not scanned: Better Auth's bundle has an import() Miniflare can't follow, which workerd never runs.
     modules: [
@@ -143,6 +155,7 @@ before(async () => {
     d1Databases: { DB: "auth" },
     durableObjects: { IMP: { className: "Imp", useSQLite: true } },
     workerLoaders: { LOADER: {} },
+    fetchMock: github,
     bindings: {
       GOOGLE_CLIENT_ID: "test-client.apps.googleusercontent.com",
       GOOGLE_CLIENT_SECRET: "test-secret",
@@ -207,12 +220,26 @@ test("someone who has not signed in gets the landing page, and the API turns the
   const html = await page.text();
 
   assert.match(html, /Sign in with Google/);
-  assert.match(html, /releases\/latest\/download\/Imp-macos\.zip/);
+  assert.ok(html.includes(`curl -fsSL ${URL_}/install-mac.sh | sh`));
 
   const api = await get("/api/me");
 
   assert.equal(api.status, 401);
   await api.body?.cancel();
+});
+
+test("the Mac installer comes pointed at this cloud", async () => {
+  const response = await get("/install-mac.sh");
+
+  assert.equal(response.status, 200);
+
+  const script = await response.text();
+
+  assert.match(
+    script,
+    /^HOST="\$\{IMP_HOST:-https:\/\/imp\.example\.test\}"$/m
+  );
+  assert.match(script, /^REPO="\$\{IMP_REPO:-peelar\/imp\}"$/m);
 });
 
 test("Continue with Google sends the person to Google, which sends them back to this address", async () => {

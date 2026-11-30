@@ -1,10 +1,11 @@
 // Imp's cloud Worker: the one door to every person's Imp. It serves Better Auth's routes under /api/auth, the landing
-// page (landing.ts) to anyone who has not signed in, with the build's fonts, art and icons it is drawn from, the
-// shell's web build to whoever has, and sends every other request under /api to the signed-in person's own Imp object. Every request runs it before the build's files, so the shell itself
-// is only for people signed in.
+// page (landing.ts) to anyone who has not signed in, with the build's fonts, art and icons it is drawn from and the
+// Mac app's installer, the shell's web build to whoever has, and sends every other request under /api to the
+// signed-in person's own Imp object. Every request runs it before the build's files, so the shell itself is only for
+// people signed in.
 import { auth, type AuthEnv } from "./auth.ts";
 import { ACCOUNT_HEADER, Imp } from "./imp.ts";
-import { LANDING } from "./landing.ts";
+import { landing } from "./landing.ts";
 
 export { Imp };
 
@@ -44,6 +45,37 @@ async function shellFile(request: Request, assets: Fetcher | undefined) {
 /** The build's files anyone may load: the fonts, art and icons the landing page is drawn from. Nothing personal. */
 const PUBLIC_FILES = /^\/assets\/(?:fonts|art|icons)\//;
 
+/** Where the Mac installer is kept, and the repository whose releases it installs. */
+const REPO = "peelar/imp";
+const MAC_INSTALLER = `https://raw.githubusercontent.com/${REPO}/main/scripts/install-mac.sh`;
+
+/**
+ * `curl -fsSL https://<this cloud>/install-mac.sh | sh` installs the Mac app, already pointed at this cloud, as a
+ * self-hosted host serves it (host/src/http.ts). The Worker carries no copy of the script, so it reads the
+ * repository's.
+ */
+async function macInstaller(origin: string) {
+  const script = await fetch(MAC_INSTALLER);
+
+  if (!script.ok) {
+    return new Response("The Mac installer could not be read. Try again.", {
+      status: 502,
+    });
+  }
+
+  const text = await script.text();
+
+  return new Response(
+    text.replaceAll("__IMP_HOST__", origin).replaceAll("__IMP_REPO__", REPO),
+    {
+      headers: {
+        "content-type": "text/x-shellscript; charset=utf-8",
+        "cache-control": "no-store",
+      },
+    }
+  );
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const { pathname } = new URL(request.url);
@@ -57,12 +89,18 @@ export default {
       return await env.ASSETS.fetch(request);
     }
 
+    const { origin } = new URL(env.IMP_CLOUD_URL);
+
+    if (pathname === "/install-mac.sh") {
+      return await macInstaller(origin);
+    }
+
     const session = await signIn.api.getSession({ headers: request.headers });
 
     if (!session) {
       return pathname.startsWith("/api/")
         ? Response.json({ error: "Sign in to Imp first." }, { status: 401 })
-        : new Response(LANDING, {
+        : new Response(landing(origin), {
             headers: { "content-type": "text/html; charset=utf-8" },
           });
     }

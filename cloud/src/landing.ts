@@ -1,15 +1,11 @@
 // What someone who has not signed in sees at Imp's cloud: one screen, as tall as the window, that says what Imp is,
-// signs in on the web with Google, and downloads the Mac app. A wide window is a spread: the words on the paper to
+// signs in on the web with Google, and gives the command that installs the Mac app. A wide window is a spread: the words on the paper to
 // the left, the workshop engraving down the whole right side. A narrow one stacks them, and the engraving takes
 // whatever height the words leave. It keeps the shell's look (client/app.forma: white paper, black ink, one cobalt
 // action, square corners) and is drawn from the build's own fonts and art, which the Worker serves to anyone
 // (worker.ts).
 
-/** The latest release's Mac app (docs/updates.md). */
-const MAC_APP =
-  "https://github.com/peelar/imp/releases/latest/download/Imp-macos.zip";
-
-export const LANDING = `<!doctype html>
+const PAGE = `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -58,10 +54,13 @@ export const LANDING = `<!doctype html>
   }
   .primary { background: var(--accent); color: #ffffff; border: 1px solid var(--accent); }
   .primary:hover { background: color-mix(in srgb, var(--accent), #000000 12%); }
-  .secondary { background: transparent; color: var(--ink); border: 1px solid var(--strong-line); }
-  .secondary:hover { border-color: var(--ink); }
-  .action:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .action:focus-visible, .command button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .error { color: var(--danger); }
+  .mac { display: flex; flex-direction: column; gap: 8px; width: fit-content; max-width: 100%; color: var(--muted); }
+  .command { display: flex; align-items: stretch; border: 1px solid var(--strong-line); color: var(--ink); }
+  .command code { flex: 1; min-width: 0; padding: 14px 16px; overflow-x: auto; white-space: nowrap; scrollbar-width: none; font: 500 0.8125rem/1.4 "IBM Plex Mono", ui-monospace, monospace; }
+  .command button { padding: 0 16px; background: transparent; color: inherit; border: 0; border-left: 1px solid var(--strong-line); border-radius: 0; cursor: pointer; }
+  .command button:hover { background: color-mix(in srgb, var(--ink), transparent 92%); }
   figure { margin: 0; min-height: 0; border-left: 1px solid var(--ink); }
   figure img { display: block; width: 100%; height: 100%; object-fit: cover; }
   @media (prefers-reduced-motion: no-preference) {
@@ -100,7 +99,13 @@ export const LANDING = `<!doctype html>
       <p class="error" id="error" hidden></p>
       <div class="actions">
         <button class="action primary mono" id="google">Sign in with Google <span aria-hidden="true">→</span></button>
-        <a class="action secondary mono" href="${MAC_APP}">Download for Mac <span aria-hidden="true">↓</span></a>
+      </div>
+      <div class="mac">
+        <span class="mono">Or install the Mac app</span>
+        <div class="command">
+          <code id="command">curl -fsSL __ORIGIN__/install-mac.sh | sh</code>
+          <button class="mono" id="copy">Copy</button>
+        </div>
       </div>
     </div>
   </div>
@@ -121,5 +126,18 @@ export const LANDING = `<!doctype html>
     const { url } = await response.json();
     if (url) location.href = url;
   });
+  const copy = document.getElementById("copy");
+  copy.addEventListener("click", async () => {
+    await navigator.clipboard.writeText(document.getElementById("command").textContent);
+    copy.textContent = "Copied";
+    setTimeout(() => { copy.textContent = "Copy"; }, 1600);
+  });
 </script>
 </html>`;
+
+/**
+ * The landing page of the cloud at `origin`. The Mac app comes by command, not by download: the release is not signed
+ * with an Apple Developer ID, so macOS refuses a copy a browser downloaded, and opens one curl did (docs/updates.md).
+ */
+export const landing = (origin: string) =>
+  PAGE.replaceAll("__ORIGIN__", origin);
