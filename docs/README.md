@@ -17,6 +17,8 @@ Imp is the Mac app with Imp's cloud. Self-hosting is how Imp is developed and te
 
 ## Contents
 
+[What Imp is exploring](exploration.md): the question this repository is trying to answer, and what is still open
+
 **Self-hosting, for development and testing**
 
 - [Install the host](install.md): one command on a Linux or macOS machine on your tailnet
