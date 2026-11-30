@@ -302,6 +302,18 @@ const row = (
 
 type Calls = Map<string, { name: string; args: ToolArgs }>;
 
+/** A web page where an API's answer belongs: a firewall's block page, or an outage page. */
+const WEB_PAGE = /<(?:!doctype html|html)[\s>]/i;
+
+/**
+ * Why the model failed, as the person reads it. A service that sends back a web page instead of its API's answer says
+ * nothing a person can read in it, so this says what happened instead; any other reason is the service's own words.
+ */
+const failure = (error: string) =>
+  WEB_PAGE.test(error)
+    ? "The model's service sent back a web page instead of an answer, so it may be down or blocking this Imp. Try again later."
+    : error;
+
 /** The rows of what the assistant said, remembering its tool calls for their results. */
 function assistantRows(id: string, message: AssistantMessage, calls: Calls) {
   for (const part of message.content) {
@@ -315,7 +327,7 @@ function assistantRows(id: string, message: AssistantMessage, calls: Calls) {
   return [
     ...(text ? [row(id, "assistant", { text })] : []),
     ...(message.errorMessage
-      ? [row(`${id}-error`, "error", { text: message.errorMessage })]
+      ? [row(`${id}-error`, "error", { text: failure(message.errorMessage) })]
       : []),
   ];
 }
@@ -540,7 +552,7 @@ export async function lastReply(conversation: Conversation, context: Context) {
 
     if (entry.kind === "pi.assistant" && message?.role === "assistant") {
       const text = messageText(message.content);
-      const error = message.errorMessage ?? "";
+      const error = failure(message.errorMessage ?? "");
 
       if (text || error) {
         return { text, error };

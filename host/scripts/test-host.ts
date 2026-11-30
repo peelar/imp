@@ -9,7 +9,8 @@
 // "hand to rows: <app> | <row>=<title>, … | <instruction>" make it call the memory's, the studio's, the secrets', the
 // shell's and the routines' tools the same way, and "reply: <words>" makes it answer those words. Its
 // The model is "faux-1", with "faux-2" to fall back on: "refuse: <model>" (or "all") makes that model refuse as
-// ChatGPT refuses one the account's plan does not cover, and "which model?" answers the one that took it. Its
+// ChatGPT refuses one the account's plan does not cover, "block: page" makes it fail with the web page a firewall
+// sends instead of an answer, and "which model?" answers the one that took it. Its
 // agent-browser knows two tricks. TEST_DATA_DIR names
 // the host's data directory, for a test that starts the host again on it.
 //
@@ -164,10 +165,18 @@ function recalled(context: Parameters<FauxResponseFactory>[0]) {
 }
 
 /**
- * "refuse: <model>" (or "all") is refused as ChatGPT refuses a model the account's plan does not cover; "which model?"
- * answers the model that took it.
+ * "refuse: <model>" (or "all") is refused as ChatGPT refuses a model the account's plan does not cover; "block: page"
+ * fails with the page a firewall sends in place of an answer; "which model?" answers the model that took it.
  */
 function modelChoice(text: string, model: string) {
+  if (text.includes("block: page")) {
+    return fauxAssistantMessage([], {
+      stopReason: "error",
+      errorMessage:
+        '<html>\n  <head>\n    <meta name="viewport" content="width=device-width, initial-scale=1" />\n    <style global>body{font-family:Arial}</style>\n  </head>\n  <body><div class="message">Unable to load site</div></body>\n</html>',
+    });
+  }
+
   const [, refused] = /refuse: ([a-z0-9-]+)/.exec(text) ?? [];
 
   if (refused === model || refused === "all") {

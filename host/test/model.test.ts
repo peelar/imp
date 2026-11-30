@@ -63,6 +63,18 @@ test("when ChatGPT refuses every model, the person is told what that means", asy
   );
 });
 
+test("when the model's service sends back a web page, the person is told so in words, not shown the page", async () => {
+  const error = (await reply("block: page")).find(
+    (row) => row.role === "error"
+  );
+
+  assert.ok(error);
+  assert.equal(
+    error.text,
+    "The model's service sent back a web page instead of an answer, so it may be down or blocking this Imp. Try again later."
+  );
+});
+
 test("when ChatGPT refuses the model, the imp answers on the next one and stays on it", async () => {
   const refused = await reply("refuse: faux-1");
 
