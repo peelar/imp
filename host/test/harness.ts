@@ -244,8 +244,8 @@ export async function toolRow(message: string) {
   const messages = await until(
     "chat",
     settledChat((all) => all.at(-3)?.text === message),
-    // A preview builds the shell, which takes minutes where Exact's build caches are cold.
-    180_000
+    // A preview builds the app's screen and runs its migrations on a copy of the data: seconds, on a slow machine.
+    60_000
   );
 
   const { title, text, failed } = messages.at(-2) ?? {};

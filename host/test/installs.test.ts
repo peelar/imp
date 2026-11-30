@@ -63,24 +63,29 @@ test("Todos from the app directory is the person's own, like an app the imp buil
   );
 });
 
-test("an app shows as Imp ships it until its code is another, which the Mac app frames the host's page for", async () => {
-  const shipped = async () =>
-    rows(await first("apps")).map((app) => [app.id, app.shipped]);
+test("an app's screen is the version of its app.tsx the host keeps, which the shell loads by name", async () => {
+  const screens = async () =>
+    new Map(rows(await first("apps")).map((app) => [app.id, app.screen]));
+  const before = await screens();
+  const script = async (version: unknown) =>
+    await (await fetch(`${base}/api/screen/todos?v=${String(version)}`)).text();
 
-  assert.deepEqual(await shipped(), [
-    ["github", true],
-    ["todos", true],
-  ]);
+  assert.match(await script(before.get("todos")), /todo-draft/);
 
   // The imp changed Todos' screen and the person saved it.
-  const screen = path.join(dataDir, "code", "todos", "live", "app.contract");
+  const screen = path.join(dataDir, "code", "todos", "live", "app.tsx");
 
-  writeFileSync(screen, `${readFileSync(screen, "utf-8")}\n// Changed.\n`);
+  writeFileSync(
+    screen,
+    readFileSync(screen, "utf-8").replace('"Add a todo"', '"What next?"')
+  );
   await startTestHost();
-  assert.deepEqual(await shipped(), [
-    ["github", true],
-    ["todos", false],
-  ]);
+
+  const after = await screens();
+
+  assert.equal(after.get("github"), before.get("github"));
+  assert.notEqual(after.get("todos"), before.get("todos"));
+  assert.match(await script(after.get("todos")), /What next\?/);
 });
 
 test("an uninstalled app goes with its data, and installed again it starts empty", async () => {

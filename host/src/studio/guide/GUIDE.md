@@ -4,18 +4,18 @@ An app is a folder, `apps/<id>/`, with three files. `<id>` is lowercase letters 
 
 - `app.json`: `{ "id": "<id>", "name": "Calendar", "description": "…", "symbol": "symbol:calendar" }`. The description tells you, later, what the app is for.
 - `server.ts`: the app's data and operations (below). It runs in a worker with no packages; it may only `import type` from `../sdk.ts`.
-- `app.contract`: the app's screen, in Exact's Contract language (below).
+- `app.tsx`: the app's screen, a React component written with Imp's app kit (below).
 
 ## The loop
 
-1. `app_code(app)` writes the app's current code into `apps/<id>/` (a working starter for a new app), with this guide, `apps/sdk.ts` and Contract's docs in `apps/docs/`.
+1. `app_code(app)` writes the app's current code into `apps/<id>/` (a working starter for a new app), with this guide, `apps/sdk.ts` (server.ts's types) and `apps/kit.ts` (the screen's kit, every component with its props).
 2. Edit the three files.
-3. `preview_app(app)` checks everything: server.ts loads, its migrations apply to a copy of the user's data, and the screen compiles. If something fails it says what and where; fix it and call `preview_app` again.
+3. `preview_app(app)` checks everything: server.ts loads, its migrations apply to a copy of the user's data, and the screen builds and uses only operations server.ts has. If something fails it says what and where; fix it and call `preview_app` again.
 4. When it passes, the user sees the new version in the app's tab, on a copy of their data, with Save and Discard. Only the user saves. Ask them to try it, and keep improving it with each `preview_app` until they save.
 
 To change an app that exists, start with `app_code` too: `apps/<id>/` in your workspace may be gone or old.
 
-An app whose `app.json` says `"server": "imp"` comes with Imp: its `server.ts` and `app.json` are Imp's, and `preview_app` refuses a version that changes them. Change only its `app.contract`. If the screen the user wants needs data the operations do not give, tell them what is missing. A setting the screen must remember, such as a filter, goes through one of the app's writes: only the shell's root may say `persist`. The GitHub app keeps saved filters this way: `inbox` answers `orgs`, `hiddenRepos` and each item's `hidden`, and `showOrg`, `unshowOrg`, `hideRepo` and `unhideRepo` change them.
+An app whose `app.json` says `"server": "imp"` comes with Imp: its `server.ts` and `app.json` are Imp's, and `preview_app` refuses a version that changes them. Change only its `app.tsx`. If the screen the user wants needs data the operations do not give, tell them what is missing. A setting the screen must remember, such as a filter, goes through one of the app's writes: the screen keeps nothing between visits. The GitHub app keeps saved filters this way: `inbox` answers `orgs`, `hiddenRepos` and each item's `hidden`, and `showOrg`, `unshowOrg`, `hideRepo` and `unhideRepo` change them.
 
 ## server.ts
 
@@ -70,7 +70,7 @@ export default {
 - `app.caller` says who made the call: `"owner"` (the user on the screen), `"imp"` (you, through `run_action`), `"assistant"` (another assistant over MCP) or `"sync"`. Store it with a write when the app should show who changed what, and read it inside `run`: each call has its own.
 - A write may return `{ ok: false, error: "why" }` to refuse; anything else counts as done.
 - The main agent (you, later, in chat) finds every operation with `find_actions` and runs it with `run_action`, so give each one a description that says what it does. Add operations only an agent needs, such as a calculation, freely. `agent: false` hides one from the agent; use it only for what must stay the user's.
-- An answer the screen reads must match the screen's shape exactly: return only the fields the shape declares.
+- Answer what the screen shows and no more: every read's answer crosses to the screen whole.
 
 ## Reading a service: connections and sync
 
@@ -117,44 +117,49 @@ export default {
 - Say why it failed by the status: 401 is the key; 403 is the key's access, or an organization's SSO (GitHub names it in the `X-GitHub-SSO` header); 5xx is the service failing or timing out, usually a request that is too big. Never blame the key for a 5xx.
 - Operations answer from `app.db`, not from `app.fetch`: a read runs again after every write.
 
-## app.contract
+## app.tsx
 
-The file declares its shapes and one `component Screen`. The shell shows the Screen in the app's tab, below its own bar and inside a scroll, and feeds it through its props. **Each prop names an operation in server.ts:**
+The screen is a React component, the file's default export. The shell shows it in the app's tab, below its own bar and inside a scroll, in a sandboxed frame: it reaches nothing but the app's own operations. It imports only from `react` and `@imp/app`, the kit; `apps/kit.ts` lists everything the kit has.
 
-- a prop whose type is a value (`events: Event[]`) gets that read's answer, live: it updates after every write, by the user or by the agent. Such a read must take no params; filter and sort in the screen. **Give the screen one such prop**: each is a live stream, and the shell has room for one more. With two, the screen's writes hang. Put everything the screen shows in one read's answer, as an object.
-- a prop of type `action` (`addEvent: action`) is that write; the screen calls it with the write's params in order: `addEvent(title, day)`.
+- `useRead<T>("events")` is that read's answer, live: undefined until it arrives, then again after every write, by the user or by you. Arguments follow the name, in the order of `params`. **Use one read**: each is a live stream, and the shell has room for two at most. Put everything the screen shows in one read's answer, as an object, and filter and sort in the screen.
+- `useWrite("addEvent")` is that write: call it with the write's params in order, `addEvent(title, day)`. It answers `{ ok, error }` and never throws.
+- `preview_app` refuses a screen that reads or writes an operation server.ts does not have, or reads a write.
+- Keep the screen's own state with `useState`; it starts over each time the tab opens.
 
-The screen cannot declare `resource`, `mutation` or `task` (only the shell's root can). It keeps its own `state`, `derive`s and `action`s, and may declare more components and `fn`s in the same file.
+```tsx
+import { useState } from "react";
+import { Button, FieldRow, ListRow, Page, Text, TextField, useRead, useWrite } from "@imp/app";
 
-```contract
-shape Event
-  id: string
-  title: string
-  day: string
+type Event = { id: string; title: string; day: string };
 
-component Screen
-  props
-    events: Event[]
-    addEvent: action
-  state title = ""
-  action edit(value: string)
-    title = value
-  action add
-    if title.trim() != ""
-      addEvent(title.trim(), "2026-11-13")
-      title = ""
-  view
-    column max-width="48.5rem" margin="0 auto" padding="28px 20px 32px" gap=16 box-sizing="border-box" width="100%"
-      row gap=8
-        input value=title input=edit submit=add placeholder="New event" aria-label="New event" flex=1
-        button press=add disabled=(title.trim() == "") testId="event-add"
-          text "Add"
-      for e in events key=e.id
-        row gap=12 padding="10px 0" border-bottom="1px solid line.subtle"
-          text e.day font-family="family.mono" color="ink.muted"
-          text e.title flex=1
+export default function Calendar() {
+  const events = useRead<Event[]>("events") ?? [];
+  const addEvent = useWrite("addEvent");
+  const [title, setTitle] = useState("");
+  const add = () => {
+    if (title.trim()) {
+      void addEvent(title.trim(), "2026-11-13");
+      setTitle("");
+    }
+  };
+
+  return (
+    <Page>
+      <FieldRow>
+        <TextField value={title} onChange={setTitle} onSubmit={add} label="New event" placeholder="New event" />
+        <Button variant="primary" onPress={add} disabled={!title.trim()} testId="event-add">Add</Button>
+      </FieldRow>
+      {events.map((e) => (
+        <ListRow key={e.id}>
+          <Text role="mono" tone="muted">{e.day}</Text>
+          <Text role="lead">{e.title}</Text>
+        </ListRow>
+      ))}
+    </Page>
+  );
+}
 ```
 
-Look: Imp's "Catalogue" style. White paper, black ink, square corners, one cobalt accent. Use these colour names: `ink.strong`, `ink.muted`, `ink.faint`, `ink.on-fill`, `line.subtle`, `line.strong`, `surface.page`, `surface.soft`, `AccentColor`; fonts `family.display` (headlines), `family.text`, `family.mono`. The shell's styles are not the app's: declare a `style` in app.contract to use one (the starter declares `Label`, the small mono capitals), and import nothing from outside the app's folder. Icons are `image "symbol:<name>" width=16 height=16`, and app.json's `symbol` is one too, from this set: back close compose add microphone send search copy select-text more delete forward home person messages notifications settings repeat activity bookmark bookmark-fill document select select-fill reorder list cart sort filter heart heart-fill reply share ellipsis home-fill notifications-fill person-fill photo play play-fill pause pause-fill moon pin link checkmark forward-chevron at hashtag follow sign-out quote feeds calendar book layers lock people stop stop-fill circle alert minus-circle pencil waveform info camera star star-fill minus chart sparkles refresh menu adjust alert-fill info-fill chooser download install open-app package mail emoji translate bag bag-fill phone smartphone article radio.
+Look: Imp's "Catalogue" style. White paper, black ink, square corners, one cobalt accent. Build the screen from the kit's parts (`Page`, `Stack`, `Row`, `Section`, `ListRow`, `Text` with its roles, `Button` with its variants, `TextField`, `Checkbox`, `Tabs`, `Empty`, `Callout`, …) and it looks like the rest of Imp, in light and dark: the kit has no colour, font or size props on purpose. Use plain elements (`div`, `span`) only to group kit parts; style them with no colours or fonts of their own. Icons are the kit's `Icon` and `IconButton`, by name, and app.json's `symbol` is one too, as `symbol:<name>`: back close compose add microphone send search copy more delete forward home person messages notifications settings repeat activity bookmark document list cart sort filter heart reply share ellipsis photo play pause moon pin link check checkmark at hashtag calendar book layers lock people stop circle alert pencil waveform info camera star chart sparkles refresh menu download package mail emoji translate bag phone article radio clock flag folder gift globe key leaf lightbulb money music note notebook rocket tag target timer trophy wallet.
 
-Contract is strict and its compiler explains what it refuses; read the message and fix that line. The language: `apps/docs/start-here.md` first, then search `apps/docs/contract-for-agents.md` (grep a word, such as `input`, `for `, `match`, `fn `). The Todos app (`app_code("todos")`) is a complete example.
+The build explains what it refuses, with the file, the line and the code there: read the message and fix that line. The Todos app (`app_code("todos")`) is a complete example.

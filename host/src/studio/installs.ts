@@ -7,19 +7,15 @@ import {
   appInfo,
   type AppGateway,
 } from "../apps/apps.ts";
-import type { ShellBuilds } from "./builds.ts";
 import type { CodeFolders } from "./code.ts";
 
 export type InstallsOptions = {
   readonly gateway: AppGateway;
   readonly folders: CodeFolders;
-  readonly builds: ShellBuilds;
   /** The repository's apps, which the person can install as Imp ships them. */
   readonly shipped: ReadonlyMap<string, AppFiles>;
   /** Tells the open shells that the apps changed. */
   readonly appsChanged: () => void;
-  /** Rebuilds the served build after the work under way, without waiting for it. */
-  readonly rebuildLater: () => void;
   readonly log: (message: string) => void;
 };
 
@@ -27,15 +23,14 @@ export type InstallsOptions = {
 const INSTALL_WAIT_MS = 5000;
 
 export function appInstalls(options: InstallsOptions) {
-  const { gateway, folders, builds } = options;
+  const { gateway, folders } = options;
 
   return {
     /**
      * Installs an app Imp ships, and answers once it is in, or within a few seconds of starting to load: loading waits
      * for the computer, and a container or cloud machine that was asleep can take a minute to start, longer than a
      * caller waits (the Mac app gives up after 60 s, and the onboarding then never moves on). An app that fails to load
-     * later is removed again, as one that fails at once is, and the shell hears so. The served build is rebuilt only
-     * when it is the host's (the repository's has every one), after the answer: on a new host it installs Exact first.
+     * later is removed again, as one that fails at once is, and the shell hears so.
      */
     install: async (id: string) => {
       const files = options.shipped.get(id);
@@ -82,14 +77,9 @@ export function appInstalls(options: InstallsOptions) {
           );
         });
       }
-
-      if (builds.current() !== undefined) {
-        options.rebuildLater();
-      }
     },
     /**
-     * Removes the app: its versions, their history and its data. The shell lists it no more, so its screen can stay in
-     * the served build until the next one.
+     * Removes the app: its versions, their history and its data.
      */
     uninstall: async (id: string) => {
       if (!APP_ID.test(id) || !(gateway.live(id) || gateway.draft(id))) {

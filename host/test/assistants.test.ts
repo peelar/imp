@@ -49,8 +49,8 @@ function writeApp(id: string, kind: "live" | "draft", code: string) {
     JSON.stringify({ id, name, description: "Notes." })
   );
   writeFileSync(
-    path.join(dir, "app.contract"),
-    'component Screen\n  view\n    text "Notes"\n'
+    path.join(dir, "app.tsx"),
+    'export default function Notes() {\n  return "Notes";\n}\n'
   );
   writeFileSync(path.join(dir, "server.ts"), code);
 }

@@ -1,0 +1,165 @@
+// An app's screen, built on its own. An app's app.tsx is a React component written against Imp's app kit (`@imp/app`,
+// client/src/kit); the host bundles it into one script, which the shell runs in a sandboxed frame beside its own page
+// (client/src/shell/frame.tsx). The frame's runtime carries React and the kit, so a screen's script holds only the
+// app's own code: it imports `react`, `react/jsx-runtime` and `@imp/app` from the runtime, and nothing else.
+//
+// esbuild-wasm builds it, in milliseconds and the same on every platform a release runs on, with no toolchain to
+// install. A version's script is kept by the hash of its app.tsx, so the shell asks for it again only when it changes.
+import { createHash } from "node:crypto";
+import {
+  arr,
+  compile,
+  nul,
+  num,
+  obj,
+  type Static,
+  str,
+  union,
+} from "@earendil-works/pi-schema";
+import { build, type Plugin } from "esbuild-wasm";
+
+/** What a screen may import, and the runtime's global that answers each (client/src/frame/runtime.tsx). */
+const RUNTIME = new Map([
+  ["react", "React"],
+  ["react/jsx-runtime", "jsx"],
+  ["@imp/app", "kit"],
+]);
+
+/** The global the runtime keeps them on, and the one a screen's script puts its exports on. */
+const RUNTIME_GLOBAL = "__impRuntime";
+const SCREEN_GLOBAL = "__impScreen";
+
+/** A version of an app's screen: the hash of its source, which names it, and its script. */
+export type BuiltScreen = { readonly hash: string; readonly code: string };
+
+/** The hash that names a screen's source: what the shell compares to know it changed. */
+export const screenHash = (source: string) =>
+  createHash("sha256").update(source).digest("hex").slice(0, 16);
+
+const imports: Plugin = {
+  name: "imp-runtime",
+  setup(screen) {
+    screen.onResolve({ filter: /.*/ }, (args) =>
+      RUNTIME.has(args.path)
+        ? { path: args.path, namespace: "imp-runtime" }
+        : {
+            errors: [
+              {
+                text: `app.tsx imports "${args.path}", but a screen may import only from "@imp/app" and "react": the app kit has the controls, and server.ts the data.`,
+              },
+            ],
+          }
+    );
+    screen.onLoad({ filter: /.*/, namespace: "imp-runtime" }, (args) => ({
+      contents: `module.exports = globalThis.${RUNTIME_GLOBAL}.${RUNTIME.get(args.path) ?? ""};`,
+      loader: "js",
+    }));
+  },
+};
+
+/** What esbuild throws when a build fails: its messages, each with where it is about. */
+const failureSchema = obj(
+  {
+    errors: arr(
+      obj(
+        {
+          text: str(),
+          location: union([
+            nul(),
+            obj(
+              { file: str(), line: num(), column: num(), lineText: str() },
+              { open: true }
+            ),
+          ]),
+        },
+        { open: true }
+      )
+    ),
+  },
+  { open: true }
+);
+
+const failure = compile(failureSchema);
+
+/** esbuild's messages as the agent reads them: where, what, and the line it is about. */
+const said = (messages: Static<typeof failureSchema>["errors"]) =>
+  messages
+    .map(({ text, location }) =>
+      location
+        ? `${location.file}:${location.line}:${location.column + 1}: ${text}\n  ${location.lineText}`
+        : text
+    )
+    .join("\n");
+
+/** Whether a screen's source exports its component as the default, as the frame mounts it. */
+const exportsDefault = (source: string) =>
+  /\bexport\s+default\b|\bas\s+default\b/.test(source);
+
+/** Builds an app's screen; throws what is wrong with it, by file and line, for the agent to fix. */
+export async function buildScreen(
+  id: string,
+  source: string
+): Promise<BuiltScreen> {
+  const file = `apps/${id}/app.tsx`;
+
+  if (!exportsDefault(source)) {
+    throw new Error(
+      `${file} must export its screen as the default: export default function Screen() { … }.`
+    );
+  }
+
+  try {
+    const result = await build({
+      stdin: { contents: source, loader: "tsx", sourcefile: file },
+      bundle: true,
+      write: false,
+      format: "iife",
+      globalName: SCREEN_GLOBAL,
+      jsx: "automatic",
+      target: "es2022",
+      logLevel: "silent",
+      plugins: [imports],
+    });
+
+    return {
+      hash: screenHash(source),
+      code: result.outputFiles.map((out) => out.text).join("\n"),
+    };
+  } catch (error) {
+    const why = failure.check(error) ? said(error.errors) : String(error);
+
+    throw new Error(`${file} does not build:\n${why}`, { cause: error });
+  }
+}
+
+/** The screens the host has built, by their source's hash; each source is built once. */
+export function screenCache() {
+  const built = new Map<string, Promise<BuiltScreen>>();
+
+  return {
+    /** The app's screen for this source, built now or kept from before; throws what is wrong with it. */
+    async get(id: string, source: string): Promise<BuiltScreen> {
+      const hash = screenHash(source);
+      let screen = built.get(hash);
+
+      if (!screen) {
+        screen = buildScreen(id, source);
+        built.set(hash, screen);
+        screen.catch(() => built.delete(hash));
+      }
+
+      return await screen;
+    },
+  };
+}
+
+export type ScreenCache = ReturnType<typeof screenCache>;
+
+/**
+ * A script that shows why a screen didn't build, in place of the screen: the frame's runtime shows the error it throws,
+ * as it would one the screen threw itself.
+ */
+export const brokenScreen = (why: string): BuiltScreen => ({
+  hash: screenHash(`broken:${why}`),
+  code: `throw new Error(${JSON.stringify(why)});`,
+});

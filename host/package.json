@@ -19,6 +19,7 @@
     "@modelcontextprotocol/server-memory": "2.2.2",
     "@novnc/novnc": "1.7.0",
     "e2b": "2.66.0",
+    "esbuild-wasm": "0.28.2",
     "flags": "4.5.3",
     "ws": "^8.23.1"
   }

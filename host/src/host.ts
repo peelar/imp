@@ -70,10 +70,6 @@ export type HostOptions = {
   readonly dataDir: string;
   /** The app folders (the client's apps/), inside the shell's source. */
   readonly appsDir: string;
-  /** The Exact checkout the host builds the shell with. Default: the client's (../../../tools/exact from it). */
-  readonly exact?: string | undefined;
-  /** scripts/setup.sh, for a host that installs Exact itself: a release. Absent: a checkout, whose developer does. */
-  readonly exactSetup?: string | undefined;
   /** The built web client, served at /. Absent: the host serves only the API. */
   readonly clientDir?: string | undefined;
   readonly port: number;
@@ -141,7 +137,7 @@ const place = (computer: Computer, cwd?: string) => ({
   cwd: cwd ?? computer.workspace(),
 });
 
-/** The studio the agent builds apps in, which builds the shell for the apps the gateway runs. */
+/** The studio the agent builds apps in, which builds the screens of the apps the gateway runs. */
 function openStudio(
   { options, topics, computer, registry }: Parts,
   gateway: AppGateway,
@@ -151,14 +147,9 @@ function openStudio(
     previewed,
   }: Pick<Parameters<typeof studio>[0], "drafts" | "liveChanged" | "previewed">
 ) {
-  const clientSource = path.resolve(options.appsDir, "..");
-
   return studio({
     dataDir: options.dataDir,
     repoAppsDir: options.appsDir,
-    clientDir: clientSource,
-    exact: options.exact ?? path.resolve(clientSource, "../../../tools/exact"),
-    exactSetup: options.exactSetup,
     gateway,
     topics,
     registry,
@@ -596,8 +587,7 @@ export async function startHost(options: HostOptions) {
     mcp: assistants.serve,
     topics,
     screens,
-    // The newest shell the host built for its apps, else the one it shipped with.
-    clientDir: () => apps.clientDir() ?? options.clientDir,
+    clientDir: options.clientDir,
     version,
     macInstaller: options.macInstaller,
     repo: options.repo,

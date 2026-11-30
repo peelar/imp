@@ -12,7 +12,6 @@
 //   IMP_HOME      set by scripts/install-host.sh: the installed host, which updates itself (update/update.ts)
 //   IMP_AUTO_UPDATE  "0" keeps an installed host at its release
 //   IMP_REPO      the GitHub repository releases come from (default peelar/imp)
-//   EXACT         the Exact checkout the host builds the web client with (default: tools/exact beside the checkout)
 //   TAILSCALE     the tailscale CLI the host reads the tailnet with (default: tailscale on PATH)
 //
 // This is the one file in host/src that reads settings from the environment (scripts/boundaries.ts): every other part
@@ -71,14 +70,10 @@ const host = await startHost({
   dataDir,
   appsDir: path.join(root, "client", "apps"),
   clientDir: path.join(root, "client", "dist"),
-  // A release installs the Exact it rebuilds the client with; a checkout has it from scripts/setup.sh.
-  exactSetup:
-    version === "dev" ? undefined : path.join(root, "scripts", "setup.sh"),
   port: Number(process.env.PORT ?? 8787),
   owner: process.env.OWNER_LOGIN,
   cloudKey: process.env.E2B_API_KEY,
   flagsKey: process.env.FLAGS,
-  exact: process.env.EXACT,
   tailscale: process.env.TAILSCALE,
   version,
   repo,

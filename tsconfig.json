@@ -20,7 +20,7 @@
     "host/machine",
     "host/scripts",
     "host/test",
-    "sdk",
+    "sdk/app.ts",
     "client/apps/*/server.ts",
     "scripts/*.ts",
     "*.config.ts"

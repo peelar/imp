@@ -1,6 +1,6 @@
 // The agent's side of making an app: a preview. The studio takes the app's folder from the agent's workspace, tries
-// its server code on a copy of the data, builds the shell with its screen, and only then makes it the app's draft,
-// which the shell shows in the app's tab with Save and Discard.
+// its server code on a copy of the data, builds its screen (screens.ts), and only then makes it the app's draft, which
+// the shell shows in the app's tab with Save and Discard.
 import {
   type AppFiles,
   appInfo,
@@ -8,15 +8,16 @@ import {
   type Which,
   type Manifest,
 } from "../apps/apps.ts";
-import type { ShellBuilds } from "./builds.ts";
 import type { CodeFolders, ImpServers } from "./code.ts";
+import type { ScreenCache } from "./screens.ts";
 import { type AgentWorkspace, requireAppId } from "./workspace.ts";
 
 export type PreviewOptions = {
   readonly gateway: AppGateway;
   readonly workspace: AgentWorkspace;
   readonly folders: CodeFolders;
-  readonly builds: ShellBuilds;
+  /** The screens the host built, which a preview's must build into before it shows. */
+  readonly screens: ScreenCache;
   /** The apps whose server code is Imp's (code.ts). */
   readonly imp: ImpServers;
   /** Tells the open shells that the apps changed. */
@@ -38,8 +39,43 @@ export function requireImpServer(files: AppFiles, imp: AppFiles | undefined) {
 
   if (changed.length > 0) {
     throw new Error(
-      `This app's server.ts and app.json come with Imp, and Imp's updates replace them, so only its screen (app.contract) is the user's to change. Put back ${changed.join(" and ")} as app_code wrote them. If the screen needs data the app does not give, tell the user what is missing.`
+      `This app's server.ts and app.json come with Imp, and Imp's updates replace them, so only its screen (app.tsx) is the user's to change. Put back ${changed.join(" and ")} as app_code wrote them. If the screen needs data the app does not give, tell the user what is missing.`
     );
+  }
+}
+
+/**
+ * Throws when the screen names an operation server.ts lacks, or uses a read as a write or a write as a read: the
+ * screen's `useRead("<name>")` and `useWrite("<name>")` (client/src/kit) each name one of the app's operations.
+ */
+export function requireScreenOperations(
+  id: string,
+  screen: string,
+  manifest: Manifest
+) {
+  const uses = [
+    ...screen.matchAll(/\buse(Read|Write)\s*(?:<[^>]*>)?\(\s*["'`](\w+)["'`]/g),
+  ];
+
+  const problems = uses.flatMap(([, hook, name = ""]) => {
+    const operation = manifest.operations.find((o) => o.name === name);
+    const kind = hook === "Read" ? "read" : "write";
+
+    if (!operation) {
+      return [
+        `use${hook}("${name}") names no operation in server.ts (${manifest.operations.map((o) => o.name).join(", ") || "it has none"})`,
+      ];
+    }
+
+    return operation.kind === kind
+      ? []
+      : [
+          `use${hook}("${name}"): ${name} is a ${operation.kind}, so use use${operation.kind === "read" ? "Read" : "Write"}`,
+        ];
+  });
+
+  if (problems.length > 0) {
+    throw new Error(`apps/${id}/app.tsx: ${problems.join("; ")}.`);
   }
 }
 
@@ -48,7 +84,7 @@ const leadsTo = (had: readonly string[], schema: readonly string[]) =>
   had.every((sql, i) => schema[i] === sql);
 
 export function appPreview(options: PreviewOptions) {
-  const { gateway, workspace, folders, builds } = options;
+  const { gateway, workspace, folders, screens } = options;
 
   /** The manifest of one of the app's versions; none when it has none or it does not load. */
   const manifestOf = async (
@@ -107,20 +143,14 @@ export function appPreview(options: PreviewOptions) {
     const app = appInfo(files, id);
     const { manifest, keepDraftData } = await check(app);
 
-    // The shell, with this version's screen.
-    const built = await builds.build(
-      await builds.shown({
-        id,
-        files: app.files,
-        operations: manifest.operations,
-      })
-    );
+    // The screen builds, and reads only what server.ts offers.
+    await screens.get(id, app.files["app.tsx"]);
+    requireScreenOperations(id, app.files["app.tsx"], manifest);
 
     // All good: this is the draft now.
     folders.put(id, "draft", app.files);
     await gateway.stage(app, { keepData: keepDraftData });
     await options.previewed(id);
-    builds.serve(built);
     options.appsChanged();
 
     const data = gateway.live(id)

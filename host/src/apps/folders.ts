@@ -1,4 +1,4 @@
-// An app on disk: a folder of three files (app.json, app.contract, server.ts) named by the app's id.
+// An app on disk: a folder of three files (app.json, app.tsx, server.ts) named by the app's id.
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
@@ -37,7 +37,7 @@ const RESERVED = new Set([
 /** App ids: lowercase letters and digits, so `todosSetDone` splits into the app and its operation. */
 export const APP_ID = /^[a-z][a-z0-9]*$/;
 
-export const APP_FILES = ["app.json", "app.contract", "server.ts"] as const;
+export const APP_FILES = ["app.json", "app.tsx", "server.ts"] as const;
 
 /** The files of an app's folder. */
 export type AppFiles = Readonly<Record<(typeof APP_FILES)[number], string>>;
@@ -151,12 +151,33 @@ function readAppJson(text: string, id: string) {
   return checked.value;
 }
 
+/**
+ * The screen of a version kept from before screens were React (an app.contract and no app.tsx): it still runs, and says
+ * so, until the imp writes the app's screen again. Its data and operations are untouched.
+ */
+export const OLD_SCREEN = `import { Callout, Page, Text } from "@imp/app";
+
+export default function Screen() {
+  return (
+    <Page>
+      <Callout tone="accent">
+        <Text>This app's screen was made for an older Imp. Its data is safe: ask your imp to rebuild its screen.</Text>
+      </Callout>
+    </Page>
+  );
+}
+`;
+
 /** The files of the app folder at `folder`. */
-export const readAppFiles = (folder: string): AppFiles => ({
-  "app.json": readFileSync(path.join(folder, "app.json"), "utf-8"),
-  "app.contract": readFileSync(path.join(folder, "app.contract"), "utf-8"),
-  "server.ts": readFileSync(path.join(folder, "server.ts"), "utf-8"),
-});
+export const readAppFiles = (folder: string): AppFiles => {
+  const screen = path.join(folder, "app.tsx");
+
+  return {
+    "app.json": readFileSync(path.join(folder, "app.json"), "utf-8"),
+    "app.tsx": existsSync(screen) ? readFileSync(screen, "utf-8") : OLD_SCREEN,
+    "server.ts": readFileSync(path.join(folder, "server.ts"), "utf-8"),
+  };
+};
 
 /** Reads every app folder under `dir`. */
 export function readApps(dir: string): AppInfo[] {

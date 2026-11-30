@@ -11,7 +11,7 @@
 // builds: it runs from code/<id>/live/, and Imp's updates to it no longer reach it.
 //
 // An app Imp ships can keep its server code: its app.json says `"server": "imp"`. Then only its screen
-// (app.contract) is the person's. Every version of it the host reads, at start, in a preview and on Undo, takes
+// (app.tsx) is the person's. Every version of it the host reads, at start, in a preview and on Undo, takes
 // server.ts and app.json from the repository's copy, so Imp's updates to them reach a person who changed the screen,
 // and the screen they made stays theirs. A screen they never changed is the repository's, and updates with it.
 import {

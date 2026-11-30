@@ -31,8 +31,8 @@ export type HttpOptions = {
   ) => Promise<void>;
   readonly topics: Topics;
   readonly screens: ScreenSockets;
-  /** The built web client to serve now, if there is one: the host builds a new one when its apps change. */
-  readonly clientDir: () => string | undefined;
+  /** The built web client (client/dist), if there is one. */
+  readonly clientDir: string | undefined;
   /** The running release's tag; "dev" in a checkout. */
   readonly version: string;
   /** The Mac installer script and the repository it downloads Imp.app from. */
@@ -170,6 +170,33 @@ async function serveImage(options: HttpOptions, { res, url }: Request) {
   }
 }
 
+/**
+ * The script of an app's screen: /api/screen/<id>. The shell fetches it and hands it to the app's sandboxed frame,
+ * which has no origin to fetch with. `?v=<hash>` names the version the shell's app list says it shows, so that one is
+ * cached for good.
+ */
+async function serveScreen(options: HttpOptions, { res, url }: Request) {
+  const [, id = ""] =
+    /^\/api\/screen\/([a-z][a-z0-9]*)$/.exec(url.pathname) ?? [];
+  const screen = await options.api.screen(id);
+
+  if (!screen) {
+    send(res, 404, { error: `no app ${id}` });
+
+    return;
+  }
+
+  res.writeHead(200, {
+    "content-type": "text/javascript; charset=utf-8",
+    "cache-control":
+      url.searchParams.get("v") === screen.hash
+        ? "private, max-age=31536000, immutable"
+        : "no-cache",
+    etag: `"${screen.hash}"`,
+  });
+  res.end(screen.code);
+}
+
 /** Serves the file a GET asks for; false when the host has none to offer. */
 function serveFile(options: HttpOptions, { req, res, url }: Request): boolean {
   const { pathname } = url;
@@ -201,13 +228,13 @@ function serveFile(options: HttpOptions, { req, res, url }: Request): boolean {
     return true;
   }
 
-  const dir = options.clientDir();
+  const dir = options.clientDir;
 
   if (!dir) {
     return false;
   }
 
-  const file = clientFile({ dir, pathname, version: options.version });
+  const file = clientFile({ dir, pathname });
 
   if (file.found) {
     res.writeHead(file.status, file.headers);
@@ -244,6 +271,8 @@ async function serve(options: HttpOptions, request: Request) {
       "cache-control": "no-store",
     });
     res.end(message);
+  } else if (method === "GET" && /^\/api\/screen\/\w+$/.test(url.pathname)) {
+    await serveScreen(options, request);
   } else if (
     method === "GET" &&
     /^\/api\/image\/\d+\/\d+\/\d+$/.test(url.pathname)

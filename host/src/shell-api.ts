@@ -59,7 +59,6 @@ import { TOPIC as TRICKS, type Tricks } from "./tricks/tricks.ts";
 import {
   APPS_TOPIC,
   appsSource,
-  buildSource,
   type Studio,
   studioCalls,
 } from "./studio/studio.ts";
@@ -87,7 +86,7 @@ export type ShellApiOptions = {
   readonly flags: Flags;
   /** The apps the owner shares with other assistants over MCP, for Settings → Assistants. */
   readonly assistants: Assistants;
-  /** The app studio: drafts, saved versions and the shell's builds. */
+  /** The app studio: drafts, saved versions and each app's screen. */
   readonly studio: Studio;
   readonly gateway: AppGateway;
   /** The running release's tag; "dev" in a checkout. */
@@ -130,6 +129,8 @@ export function shellApi(options: ShellApiOptions) {
 
       return call ? await call(args) : undefined;
     },
+    /** The script of the screen an app shows, which the shell's frame runs (studio/screens.ts). */
+    screen: async (id: string) => await studio.screen(id),
     /** An image the person sent in a chat, by the path its transcript row names (chats' `imagePath`). */
     image: async (conversation: string, entry: number, nth: number) =>
       await chats.image(conversation, entry, nth),
@@ -206,7 +207,6 @@ function shellSources(options: ShellApiOptions) {
     ],
     ["chat", chatSource(chats)],
     ["apps", appsSource(studio)],
-    ["build", buildSource(studio)],
     // The computer's screen is a page of its own (computer/screen.html), which shows the computer's state above it.
     ["computer", computerSource(computer)],
     // Never changes while the host runs: an open page compares it with its own after the host restarts (static.ts).

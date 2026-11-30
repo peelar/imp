@@ -71,7 +71,7 @@ test("an installed app's code is the first version the host keeps, a folder per 
       cwd: path.join(dataDir, "backup"),
       encoding: "utf-8",
     }),
-    "github/app.contract\ngithub/app.json\ngithub/server.ts\n"
+    "github/app.json\ngithub/app.tsx\ngithub/server.ts\n"
   );
 });
 
@@ -207,19 +207,16 @@ test("disconnecting GitHub takes its key out of the vault and turns Backup off; 
 
 test("a host whose kept files were damaged still starts, and reads them as empty", async () => {
   await stopTestHost();
-  mkdirSync(path.join(dataDir, "builds"), { recursive: true });
 
   for (const file of [
     "backup.json",
     "connections.json",
     "computer.json",
     "secrets-uses.json",
-    path.join("builds", "current.json"),
   ]) {
     writeFileSync(path.join(dataDir, file), "{ half written");
   }
 
   await startTestHost();
   assert.equal((await until("account", withStatus("off"))).repo, "");
-  assert.deepEqual(await first("build"), { id: "repo" });
 });

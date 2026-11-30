@@ -3,8 +3,8 @@
 //
 // An app declares each thing it can do once, as an operation, and both its screen and the agent use it:
 //
-// - The shell's Contract calls an operation `<appId><Name>`, with its arguments in the order of `params`: the todos
-//   app's `setDone` is `todosSetDone(id, done)`. A read streams live to the screen and answers again after every write.
+// - The app's screen (app.tsx) calls an operation by its name through the kit (kit.ts), with its arguments in the order
+//   of `params`: `useWrite("setDone")(id, done)`. A read streams live to the screen and answers again after every write.
 // - The agent finds operations with `find_actions` and runs them with `run_action`, by name and with named
 //   arguments. Every operation is the agent's unless it says `agent: false`.
 

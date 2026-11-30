@@ -56,9 +56,9 @@ const reader = (host: string) => `export default {
   },
 };`;
 
-const contract = `component Screen
-  view
-    text "Reader"
+const screen = `export default function Screen() {
+  return <p>Reader</p>;
+}
 `;
 
 function writeApp(id: string, kind: "live" | "draft", server: string) {
@@ -69,7 +69,7 @@ function writeApp(id: string, kind: "live" | "draft", server: string) {
     path.join(dir, "app.json"),
     JSON.stringify({ id, name: id, description: "Reads a service." })
   );
-  writeFileSync(path.join(dir, "app.contract"), contract);
+  writeFileSync(path.join(dir, "app.tsx"), screen);
   writeFileSync(path.join(dir, "server.ts"), server);
 }
 
@@ -307,13 +307,13 @@ test("an app Imp ships keeps Imp's server code under the person's screen", () =>
   const repo = mkdtempSync(path.join(tmpdir(), "imp-repo-"));
   const data = mkdtempSync(path.join(tmpdir(), "imp-data-"));
 
-  const files = (server: string, screen: string) => ({
+  const files = (server: string, shown: string) => ({
     "app.json": JSON.stringify({ id: "hub", name: "Hub", server: "imp" }),
-    "app.contract": screen,
+    "app.tsx": shown,
     "server.ts": server,
   });
 
-  const ours = files(reader("api.example.com"), contract);
+  const ours = files(reader("api.example.com"), screen);
 
   for (const [dir, version] of [
     [path.join(repo, "hub"), ours],
@@ -322,7 +322,7 @@ test("an app Imp ships keeps Imp's server code under the person's screen", () =>
       path.join(data, "code", "hub", "live"),
       files(
         "export default { operations: {} };",
-        'component Screen\n  view\n    text "Mine"\n'
+        "export default () => <p>Mine</p>;\n"
       ),
     ],
   ] as const) {
@@ -341,12 +341,12 @@ test("an app Imp ships keeps Imp's server code under the person's screen", () =>
   }).live.find(({ id }) => id === "hub");
 
   assert.equal(hub?.files["server.ts"], ours["server.ts"]);
-  assert.match(hub?.files["app.contract"] ?? "", /Mine/);
+  assert.match(hub?.files["app.tsx"] ?? "", /Mine/);
 
   // A preview may change the screen, and nothing else.
   const imp = impServers(repo).get("hub");
 
-  requireImpServer({ ...ours, "app.contract": "changed" }, imp);
+  requireImpServer({ ...ours, "app.tsx": "changed" }, imp);
   assert.throws(() => {
     requireImpServer({ ...ours, "server.ts": "changed" }, imp);
   }, /Put back server.ts as app_code wrote them/);
@@ -362,7 +362,7 @@ test("an app Imp ships runs once installed, or where it ran before apps had to b
   ] as const) {
     mkdirSync(path.join(repo, id));
     writeFileSync(path.join(repo, id, "app.json"), JSON.stringify(json));
-    writeFileSync(path.join(repo, id, "app.contract"), contract);
+    writeFileSync(path.join(repo, id, "app.tsx"), screen);
     writeFileSync(
       path.join(repo, id, "server.ts"),
       "export default { operations: {} };"

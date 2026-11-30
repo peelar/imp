@@ -2,6 +2,7 @@
 // and the studio: the agent's preview of an app it wrote, and the person's Save, Discard and Undo. harness.ts starts
 // the host these tests talk to. Run: pnpm test
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -12,7 +13,6 @@ import {
 } from "node:fs";
 import path from "node:path";
 import { after, before, test } from "node:test";
-import { isDeepStrictEqual } from "node:util";
 import type { Json } from "../../sdk/app.ts";
 import {
   base,
@@ -36,6 +36,14 @@ import {
 
 const todoTitles = (answer: Json) => rows(answer).map((todo) => todo.title);
 
+/** What names a version of an app's screen in the shell's list: the start of its app.tsx's SHA-256. */
+const screenOf = (source: string) =>
+  createHash("sha256").update(source).digest("hex").slice(0, 16);
+
+/** The screen of an app as Imp ships it, from client/apps/<id>/app.tsx. */
+const shippedScreen = (id: string) =>
+  screenOf(readFileSync(path.join(repo, "client", "apps", id, "app.tsx"), "utf-8"));
+
 /** The Todos app as the shell lists it. */
 const todos = {
   id: "todos",
@@ -49,8 +57,8 @@ const todos = {
   reads: "",
   sync: "",
   needs: "",
-  // Its version is the one Imp ships, whose screen the Mac app carries.
-  shipped: true,
+  // The version of its screen the shell shows, which names the script it loads (/api/screen/todos).
+  screen: shippedScreen("todos"),
 };
 
 /**
@@ -146,7 +154,7 @@ test("the shell lists the installed apps and the running version", async () => {
         "Reads api.github.com with your github key, every 15 min, and when api.github.com/notifications changes.",
       sync: "",
       needs: "github",
-      shipped: true,
+      screen: shippedScreen("github"),
     },
     todos,
   ]);
@@ -431,15 +439,6 @@ test("after a chat the imp remembers what it learned on its own, without a tool 
 
 // ---- The studio: the agent previews an app it wrote; the person saves, discards and undoes ----
 
-// A preview builds the shell, so these tests need the Exact checkout the host builds with (HostOptions.exact): EXACT
-// names it. Without one they are skipped.
-const exact =
-  process.env.EXACT ?? path.resolve(repo, "..", "..", "tools", "exact");
-
-const it = existsSync(path.join(exact, "scripts", "app-cli.mjs"))
-  ? test
-  : test.skip;
-
 const starter = readFileSync(
   path.join(repo, "host", "src", "studio", "guide", "starter", "server.ts"),
   "utf-8"
@@ -485,7 +484,7 @@ const saved = (undo: string, ...texts: string[]) => ({
   texts,
 });
 
-it("app_code writes a starter into the agent's workspace, and preview_app shows it as a draft on empty data", async () => {
+test("app_code writes a starter into the agent's workspace, and preview_app shows it as a draft on empty data", async () => {
   const wrote = await toolRow("Please write app code: notes");
 
   assert.equal(wrote.title, "Opened an app's code");
@@ -497,7 +496,6 @@ it("app_code writes a starter into the agent's workspace, and preview_app shows 
   assert.match(inNotes("app.json"), /"id": "notes",\n {2}"name": "Notes"/);
   assert.ok(existsSync(path.join(notesDir, "..", "GUIDE.md")));
   assert.ok(existsSync(path.join(notesDir, "..", "sdk.ts")));
-  assert.deepEqual(await first("build"), { id: "repo" });
   assert.deepEqual(await toolRow("Please preview app: notes"), {
     title: "Built a preview",
     text: ready("empty data (the app is new)"),
@@ -506,12 +504,58 @@ it("app_code writes a starter into the agent's workspace, and preview_app shows 
   assert.deepEqual(await notes(), draft());
   assert.deepEqual(await call("notesAddNote", ["Draft only"]), done);
   assert.deepEqual(await notes(), draft("Draft only"));
-  // The host serves the shell it built with the draft's screen.
-  assert.notDeepEqual(await first("build"), { id: "repo" });
-  assert.equal((await fetch(`${base}/`)).status, 200);
+  // The shell loads the draft's screen by the version its list names: a script the frame runs, kept for good.
+  const shown = rows(await first("apps")).find(({ id }) => id === "notes");
+  const screen = await fetch(`${base}/api/screen/notes?v=${String(shown?.screen)}`);
+
+  assert.equal(
+    shown?.screen,
+    screenOf(inNotes("app.tsx")),
+    "the draft's screen"
+  );
+  assert.equal(screen.status, 200);
+  assert.match(screen.headers.get("content-type") ?? "", /javascript/);
+  assert.match(screen.headers.get("cache-control") ?? "", /immutable/);
+  assert.match(await screen.text(), /__impScreen/);
+  // Another version is asked again; an app nobody has, never.
+  assert.match(
+    (await fetch(`${base}/api/screen/notes?v=0`)).headers.get(
+      "cache-control"
+    ) ?? "",
+    /no-cache/
+  );
+  assert.equal((await fetch(`${base}/api/screen/nothing`)).status, 404);
 });
 
-it("only a draft is saved or discarded and only a save undone; Save makes the draft the app, on the person's data", async () => {
+test("preview_app refuses a screen that imports what the frame has not, or uses an operation server.ts has not", async () => {
+  const screen = inNotes("app.tsx");
+  const refusal = async (from: string, to: string) => {
+    const changed = screen.replace(from, to);
+
+    assert.notEqual(changed, screen);
+    writeFileSync(path.join(notesDir, "app.tsx"), changed);
+    previews += 1;
+
+    const row = await toolRow(`Please preview app: notes (change ${previews})`);
+
+    assert.equal(row.failed, true);
+
+    return JSON.stringify(row.text);
+  };
+
+  assert.match(
+    await refusal('from "react";', 'from "react";\nimport fs from "node:fs";\nvoid fs;'),
+    /apps\/notes\/app\.tsx:\d+.*may import only from/
+  );
+  assert.match(
+    await refusal('useWrite("addNote")', 'useWrite("addNotes")'),
+    /addNotes/
+  );
+  assert.match(await refusal('useRead<Note[]>("notes")', 'useRead<Note[]>("addNote")'), /addNote/);
+  writeFileSync(path.join(notesDir, "app.tsx"), screen);
+});
+
+test("only a draft is saved or discarded and only a save undone; Save makes the draft the app, on the person's data", async () => {
   const refusals = await Promise.all(
     [
       ["appsUndo", "notes"],
@@ -539,7 +583,7 @@ it("only a draft is saved or discarded and only a save undone; Save makes the dr
   assert.deepEqual(await call("notesAddNote", ["Kept"]), done);
 });
 
-it("a change previews on a copy of the data, the next preview keeps the draft's entries, and Undo brings back the version before", async () => {
+test("a change previews on a copy of the data, the next preview keeps the draft's entries, and Undo brings back the version before", async () => {
   const shown = await preview(...capitals);
 
   assert.equal(shown.text, ready("a copy of the user's data"));
@@ -562,7 +606,7 @@ it("a change previews on a copy of the data, the next preview keeps the draft's 
   assert.deepEqual(await notes(), saved("remove", "Kept", "Later"));
 });
 
-it("a saved migration cannot change; a new one is saved, and undoing that save restores the data from before it", async () => {
+test("a saved migration cannot change; a new one is saved, and undoing that save restores the data from before it", async () => {
   const changed = await preview("text TEXT NOT NULL", "text TEXT");
 
   assert.equal(changed.failed, true);
@@ -579,23 +623,21 @@ it("a saved migration cannot change; a new one is saved, and undoing that save r
   assert.deepEqual(await notes(), saved("remove", "Kept", "Later"));
 });
 
-it("a host started again has the saved app, its draft and its build; Discard drops the draft, and Undo the app the save made", async () => {
+test("a host started again has the saved app, its draft and its screen; Discard drops the draft, and Undo the app the save made", async () => {
   await preview(...capitals);
 
-  const build = await first("build");
+  const screen = (answer: Json) =>
+    rows(answer).find(({ id }) => id === "notes")?.screen;
+  const before = screen(await first("apps"));
 
   await startTestHost();
-  assert.deepEqual(await first("build"), build);
-  // Once the draft runs again, the host builds the shell again; it keeps the three newest builds.
-  await until(
-    "build",
-    (answer) => (isDeepStrictEqual(answer, build) ? undefined : answer),
-    180_000
+  // The draft's screen is the same version after the restart, and builds again on the first ask.
+  assert.equal(screen(await first("apps")), before);
+  assert.equal(
+    (await fetch(`${base}/api/screen/notes?v=${String(before)}`)).status,
+    200
   );
   assert.deepEqual(await notes(), draft("KEPT", "LATER"));
-  const builds = readdirSync(path.join(dataDir, "builds"));
-
-  assert.equal(builds.filter((name) => !name.includes(".")).length, 3);
   assert.deepEqual(await call("appsDiscard", ["notes"]), done);
   assert.deepEqual(await notes(), saved("remove", "Kept", "Later"));
   assert.deepEqual(await call("appsUndo", ["notes"]), done);

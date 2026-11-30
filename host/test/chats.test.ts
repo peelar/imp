@@ -394,19 +394,7 @@ test("beside an app opens the latest chat started beside it, or a new chat until
   );
 });
 
-// A preview builds the shell, so this test needs the Exact checkout the host builds with, as api.test.ts's studio
-// tests do: EXACT names it. Without one it is skipped.
-const withExact = existsSync(
-  path.join(
-    process.env.EXACT ?? path.resolve(repo, "..", "..", "tools", "exact"),
-    "scripts",
-    "app-cli.mjs"
-  )
-)
-  ? test
-  : test.skip;
-
-withExact(
+test(
   "a chat on the chat page that previews a new app sits beside that app from then on",
   async () => {
     assert.deepEqual(await call("chatNew", []), done);

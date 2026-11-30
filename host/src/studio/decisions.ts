@@ -12,11 +12,6 @@ export type DecisionsOptions = {
   readonly imp: ImpServers;
   /** Tells the open shells that the apps changed. */
   readonly appsChanged: () => void;
-  /**
-   * Rebuilds the served build after the work under way, without waiting for it: a build can outlast a caller that
-   * gives up on a slow answer (the Mac app's after 60 s), and open pages relaunch once the new build is served.
-   */
-  readonly rebuildLater: () => void;
 };
 
 export function appDecisions(options: DecisionsOptions) {
@@ -58,7 +53,6 @@ export function appDecisions(options: DecisionsOptions) {
 
     dropDraft(id);
     options.appsChanged();
-    options.rebuildLater();
   }
 
   async function undo(id: string) {
@@ -95,14 +89,13 @@ export function appDecisions(options: DecisionsOptions) {
     }
 
     options.appsChanged();
-    options.rebuildLater();
   }
 
   return {
     save,
     discard,
     undo,
-    /** What undoing the app's last save does, for the shell's button: see AppTile in client/app.contract. */
+    /** What undoing the app's last save does, for the shell's button: see AppTile in client/src/host.ts. */
     undoKind(id: string) {
       if (gateway.draft(id)) {
         return "";

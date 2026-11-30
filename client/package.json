@@ -2,9 +2,23 @@
   "name": "@imp/client",
   "private": true,
   "license": "MIT",
+  "type": "module",
   "scripts": {
-    "build": "bun exact.mjs web-build --out dist",
-    "start": "bun exact.mjs serve dist"
+    "build": "node scripts/build.ts",
+    "dev": "node scripts/build.ts --watch",
+    "desktop": "node desktop/build.ts && electron desktop/out",
+    "test": "playwright test"
   },
-  "dependencies": {}
+  "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "@playwright/test": "1.65.1",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "electron": "45.5.0",
+    "esbuild": "0.28.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-markdown": "10.1.0",
+    "remark-gfm": "4.0.1"
+  }
 }
