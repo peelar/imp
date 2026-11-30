@@ -1,10 +1,12 @@
 // The parts of one person's Imp that run in the cloud today, put together on their Durable Object's storage: the
-// model account (an API key only), the Pi Durable harness and the conversations, memory, the apps (apps.ts), and what
+// model account (a ChatGPT sign-in or an API key), the Pi Durable harness and the conversations, memory, the apps (apps.ts), and what
 // the shell reads and changes of them. The host's own contexts do the work; this file hands them the object's storage instead of a data directory.
 // What the cloud does not run yet (building apps, the computer, secrets) the shell reads as empty, and as the cloud's
 // edition it leaves out what would offer them (client/host.contract, `edition`; docs/cloud.md).
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
+import { registerBunOAuthFlows } from "@earendil-works/pi-ai/bun-oauth";
 import { createModels } from "@earendil-works/pi-ai/models";
+import { openaiCodexProvider } from "@earendil-works/pi-ai/providers/openai-codex";
 import {
   createRegistry,
   defineExtension,
@@ -16,6 +18,7 @@ import { openDurableObjectSqliteStorage } from "@earendil-works/pi-durable/stora
 import {
   API,
   accountCalls,
+  CHATGPT_MODELS,
   credentialStore,
   modelAccount,
   type ModelAccount,
@@ -43,9 +46,13 @@ import {
 } from "../../host/src/memory/memory.ts";
 import { facetApps } from "./apps.ts";
 import { objectGraph } from "./graph.ts";
-import { objectIndex, objectSql } from "./storage.ts";
+import { objectChoice, objectIndex, objectSql } from "./storage.ts";
 
 const context = BACKGROUND_CONTEXT;
+
+// pi-ai loads a provider's sign-in through an import its URL names at run time, which a bundled Worker has no URL for.
+// This registers the sign-ins the bundle already carries instead (ChatGPT's among them), as a standalone binary does.
+registerBunOAuthFlows();
 
 /** The release the shell shows in Settings. */
 const VERSION = "cloud";
@@ -53,7 +60,7 @@ const VERSION = "cloud";
 const PREAMBLE =
   "You are Imp, the user's own imp: a small, clever, loyal helper that runs their errands in the Imp app. In Imp's cloud you have no computer of your own yet, so you can't build apps; you answer in words, and use the user's apps through their actions. Keep answers short.";
 
-/** The model a conversation is made with before the person connects one; their key's model replaces it. */
+/** The model a conversation is made with before the person connects one; their account's model replaces it. */
 const NO_MODEL = { provider: API, modelId: "" };
 
 /** What Settings shows of the parts the cloud does not run yet, in the shapes client/host.contract names. */
@@ -180,8 +187,14 @@ export async function openImp({ ctx, loader, onWake }: ImpOptions) {
     credentials: credentialStore(objectSql(storage)),
   });
 
-  // No ChatGPT models: the cloud connects to a model with the person's own API key.
-  const account = modelAccount(models, topics);
+  // ChatGPT's device code flow, as on a self-hosted host: the shell shows the code, the person approves it on any
+  // device, and the object polls for the tokens, which it keeps in its own SQLite. Or the person's own API key.
+  models.setProvider(openaiCodexProvider());
+
+  const account = modelAccount(models, topics, {
+    ids: CHATGPT_MODELS,
+    choice: objectChoice(storage),
+  });
 
   await account.ready;
 

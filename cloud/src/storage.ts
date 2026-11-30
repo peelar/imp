@@ -1,6 +1,8 @@
 // What the host's parts keep, filled from one person's Durable Object: the SQL interface the model credentials use
-// (host/src/sql/sql.ts) on the object's own SQLite, and the list of conversations in its key-value storage. Both are
+// (host/src/sql/sql.ts) on the object's own SQLite, and the list of conversations and the chosen ChatGPT model in its
+// key-value storage. Both are
 // synchronous there, as on a self-hosted host, and both live only in that person's object.
+import type { ModelChoice } from "../../host/src/account/account.ts";
 import type { IndexStore } from "../../host/src/chats/chats.ts";
 import type { SqlDatabase } from "../../host/src/sql/sql.ts";
 
@@ -56,5 +58,13 @@ export const objectIndex = (storage: DurableObjectStorage): IndexStore => ({
   read: () => storage.kv.get<string>("conversations"),
   write(json) {
     storage.kv.put("conversations", json);
+  },
+});
+
+/** The ChatGPT model the person chose, under one key of the object's storage. */
+export const objectChoice = (storage: DurableObjectStorage): ModelChoice => ({
+  read: () => storage.kv.get<string>("chatgpt-model") ?? "",
+  write(id) {
+    storage.kv.put("chatgpt-model", id);
   },
 });

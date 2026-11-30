@@ -1411,16 +1411,15 @@ component App
                 WizardTitle(title="Connect a model", note="Your imp thinks with it.")
                 if account.status == "failed"
                   text account.error color="ink.danger" class=Body testId="signin-error"
-                if not inCloud
-                  WizardFold(label="Continue with ChatGPT", press=foldChatGPT, testId="signin", primary=(not signingIn),
-                    open=signingIn, disabled=(pending(signInStarted) or pending(signInCancelled)))
-                    if account.status == "waiting"
-                      DeviceCode(code=account.code, url=account.url, site="ChatGPT", copy=copyCode, prefix="signin-")
-                    else
-                      row gap="space.sm" align-items="center"
-                        progress aria-label="Connecting"
-                        text "Connecting…" font-style="italic" color="ink.muted"
-                WizardFold(label="Use an API key", press=toggleKeyForm, testId="key-open", primary=inCloud, open=(keyForm or inCloud),
+                WizardFold(label="Continue with ChatGPT", press=foldChatGPT, testId="signin", primary=(not signingIn),
+                  open=signingIn, disabled=(pending(signInStarted) or pending(signInCancelled)))
+                  if account.status == "waiting"
+                    DeviceCode(code=account.code, url=account.url, site="ChatGPT", copy=copyCode, prefix="signin-")
+                  else
+                    row gap="space.sm" align-items="center"
+                      progress aria-label="Connecting"
+                      text "Connecting…" font-style="italic" color="ink.muted"
+                WizardFold(label="Use an API key", press=toggleKeyForm, testId="key-open", primary=false, open=keyForm,
                   disabled=false)
                   column gap="space.ms" testId="key-form"
                     KeyField(label="API address", value=keyBase, edit=editKeyBase, secret=false,

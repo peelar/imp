@@ -1,5 +1,5 @@
-// The model account the agent runs on: a ChatGPT plan, or a key for an OpenAI-compatible API (api-key.ts). Imp's
-// cloud runs on a key alone: it hands no ChatGPT models, and a ChatGPT sign-in fails there and says to use a key.
+// The model account the agent runs on: a ChatGPT plan, or a key for an OpenAI-compatible API (api-key.ts). An account
+// handed no ChatGPT models runs on a key alone, and a ChatGPT sign-in fails there and says to use a key.
 //
 // ChatGPT: the host is usually opened from another device (a phone on the tailnet), where ChatGPT's browser flow
 // cannot reach its localhost callback, so this uses ChatGPT's device code flow: the shell shows a code and a link, the
