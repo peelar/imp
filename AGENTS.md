@@ -7,7 +7,7 @@ Imp is for people who do knowledge work and are not engineers. Decide every scre
 - The person never needs a terminal, a config file, an API key they must make themselves, or another coding agent.
 - The app's words are theirs: "your Mac", "your files", "the imp's computer". Never VM, container, sandbox, SSH, token or tailnet outside Settings' advanced parts and `docs/`.
 - The person asks for an outcome. The imp chooses where to work, and the chat says where.
-- Imp's cloud with the Mac app is the product. Self-hosting is how Imp is developed and tested, not something Imp is positioned or designed around: keep it working, and never shape a screen or a flow for it.
+- The Mac app is the product, and by default it runs Imp's host on the person's own Mac. Imp's cloud is the glue: it connects the person's environments and carries Imp to the web, where the web app reaches the same host. Hosting Imp on a separate machine is how Imp is developed and tested, not something Imp is positioned or designed around: keep it working, and never shape a screen or a flow for it.
 
 ## Conventions
 
