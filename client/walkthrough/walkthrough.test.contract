@@ -7,6 +7,30 @@
 //
 // A new screen, dialog or step a person goes through gets its shots here, in the test of the flow that reaches it.
 
+test "Imp's cloud: the Mac app signs in by a code"
+  answer stream "http://127.0.0.1:8787/api/live/account" with 401 {"error": "Sign in to Imp first."}
+  answer fetch "http://127.0.0.1:8787/api/auth/device/code" method POST with 200 {"device_code": "device-1", "user_code": "ABCD-EFGH", "verification_uri_complete": "http://127.0.0.1:8787/mac?user_code=ABCD-EFGH"}
+  answer fetch "http://127.0.0.1:8787/api/auth/device/token" method POST with 400 {"error": "authorization_pending"}
+  size 900x700
+  clock data
+  expect tree has "cloud-signin"
+  clock settle
+  screenshot ".exact/walkthrough/cloud-signin-1-ask-mac.png"
+  resize 390x844
+  screenshot ".exact/walkthrough/cloud-signin-1-ask-phone.png"
+  resize 1280x800
+  screenshot ".exact/walkthrough/cloud-signin-1-ask-wide.png"
+  resize 900x700
+  tap "cloud-signin-start"
+  clock data
+  expect text "cloud-signin-code" == "ABCD-EFGH"
+  clock settle
+  screenshot ".exact/walkthrough/cloud-signin-2-code-mac.png"
+  resize 390x844
+  screenshot ".exact/walkthrough/cloud-signin-2-code-phone.png"
+  resize 1280x800
+  screenshot ".exact/walkthrough/cloud-signin-2-code-wide.png"
+
 test "onboarding: sign in, the first app's step, and Build it"
   size 1280x800
   clock settle

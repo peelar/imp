@@ -313,3 +313,15 @@ shape Notice
 shape Reply
   ok: bool
   error: string
+
+// Signing the Mac app in to Imp's cloud (app.ts): the code to show and the cloud's page that allows it, or why it
+// couldn't start.
+shape CloudCode
+  code: string
+  url: string
+  error: string
+
+// Whether the person has allowed that code: "waiting", "in" (the Mac's session is kept) or "ended", with why.
+shape CloudPoll
+  status: string
+  error: string

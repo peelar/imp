@@ -28,7 +28,7 @@ use GeneralSettings from "./settings/general.contract"
 use ExperimentalSettings from "./settings/experimental.contract"
 use ConnectionsSettings, McpServerSettings from "./settings/connections.contract"
 use AssistantsSettings from "./settings/assistants.contract"
-use AppTile, Memory, Secrets, Connection, Notice, Host, Account, ChatState, Build, Update, Reply from "./host.contract"
+use AppTile, Memory, Secrets, Connection, Notice, Host, Account, ChatState, Build, Update, Reply, CloudCode, CloudPoll from "./host.contract"
 use repoPath, AppDirectory, directory from "./app-directory.contract"
 use withSpoken, Transcript, Composer from "./chat.contract"
 use KeyBadge, Initialled, Confirm, SettingsPage, RestartButton from "./parts.contract"
@@ -39,7 +39,7 @@ use TrickList from "./tricks.contract"
 use ComputerSettings, ComputerScreen, ComputerWizard, ScreenPreview from "./computer.contract"
 use AppPage, AppBar, AppTab, FirstAppWizard from "./apps.contract"
 use Sidebar from "./sidebar.contract"
-use WizardTitle, WizardFold, KeyField, WizardButton from "./onboarding.contract"
+use WizardTitle, WizardFold, KeyField, WizardButton, CloudSignIn from "./onboarding.contract"
 
 font "Instrument Serif" = "assets/fonts/InstrumentSerif-Regular.ttf"
 font "Pinyon Script" = "assets/fonts/PinyonScript-Regular.ttf"
@@ -168,6 +168,11 @@ component App
   // The host's address as the Mac app framing the page knows it, for when the page cannot ask the host (app.ts).
   state framedHost = searchParam(top(nav), "embed") == "1" ? searchParam(top(nav), "host") : ""
   state hostDraft = ""
+  // Signing the Mac app in to Imp's cloud: the code it shows while the person allows it in the browser, the cloud's
+  // page that does, and why the last try ended.
+  state cloudCode = ""
+  state cloudUrl = ""
+  state cloudError = ""
   // The onboarding's open section for the computer: "cloud", "own", "container" or none.
   state computerChoice = ""
   // Whether the onboarding's API key fold is open.
@@ -238,6 +243,8 @@ component App
   mutation stopped as shape Reply
   mutation chatChanged as shape Reply
   mutation openedHome as shape Reply then land
+  mutation cloudCodeAsked as shape CloudCode then showCloudCode
+  mutation cloudPolled as shape CloudPoll then afterCloudPoll
   mutation chatArchived as shape Reply queue
   mutation routineOpened as shape Reply
   mutation routineRan as shape Reply
@@ -359,7 +366,10 @@ component App
   derive composerError = sendError != "" ? sendError : attachError != "" ? attachError : dictationError
   // A live stream that ended (the host restarted, the network dropped) is opened again.
   derive hostLost = match failure(host) { case some(f) => true, case none => false }
-  derive accountLost = match failure(account) { case some(f) => true, case none => false }
+  // Imp's cloud refused this Mac, which has no session there: no retry lets it in, so the person signs in. The cloud's
+  // own page has the browser's cookie instead.
+  derive cloudSignIn = not host.served and match failure(account) { case some(f) => f.code == "signed-out", case none => false }
+  derive accountLost = match failure(account) { case some(f) => not cloudSignIn, case none => false }
   derive chatLost = match failure(chat) { case some(f) => true, case none => false }
   derive appsLost = match failure(apps) { case some(f) => true, case none => false }
   derive buildLost = match failure(build) { case some(f) => true, case none => false }
@@ -369,8 +379,9 @@ component App
   // No host answers: none is known yet (a Mac app installed without the installer), or the saved one is unreachable.
   derive unreachable = hostLost or (accountLost and hostAddress != "")
   // Imp is opening: the host has not said whether it is set up yet, or it is and the chat has not arrived.
-  derive opening = (not unreachable and (account.status == "" or account.status == "checking"
+  derive opening = (not unreachable and not cloudSignIn and (account.status == "" or account.status == "checking"
     or (signedIn and not needsComputer and chat.current == "" and not embedded)))
+  derive cloudProblem = cloudError != "" ? cloudError : failed(cloudCodeAsked) ? "Imp's cloud couldn't be reached. Try again." : ""
   derive computer = account.computer
   // The computer's screen above the composer while the imp uses the browser, on every page but the Computer tab, which
   // shows it already. Its frame connects to the screen only while it shows.
@@ -408,6 +419,9 @@ component App
     after(1, applyScheme)
   task heal mount
     every(3000, reconnect)
+  // Better Auth asks the Mac app to wait five seconds between asks (cloud/src/auth.ts).
+  task pollCloud when cloudCode != ""
+    every(5000, pollCloud)
   task clock mount
     every(60000, tick)
   task watchComputer when computerAwaited
@@ -583,6 +597,33 @@ component App
     send modelChosen = accountChooseModel(id)
   action copyCode
     copyText(account.code)
+  action startCloudSignIn
+    cloudError = ""
+    send cloudCodeAsked = cloudSignIn()
+  action showCloudCode
+    match cloudCodeAsked
+      case some(c)
+        cloudCode = c.code
+        cloudUrl = c.url
+        cloudError = c.error
+      case none
+        cloudCode = ""
+  action pollCloud
+    if not pending(cloudPolled)
+      send cloudPolled = cloudSignInPoll()
+  // Allowed: the account opens again, now with the Mac's session. Refused or run out: the person starts again.
+  action afterCloudPoll
+    match cloudPolled
+      case some(p)
+        if p.status != "waiting"
+          cloudCode = ""
+          cloudError = p.error
+        if p.status == "in"
+          refresh account
+      case none
+        cloudError = cloudError
+  action copyCloudCode
+    copyText(cloudCode)
   action setAppearance(value: string)
     scheme = value
     setScheme(value)
@@ -1322,7 +1363,7 @@ component App
               image "symbol:icon.imp" width=32 height=32 aria-hidden=true
               Initialled(word="Imp", size="2rem", heading=1)
               row flex=1
-              if not unreachable
+              if not unreachable and not cloudSignIn
                 if onboardingStep > 1 and not pending(appInstalled)
                   button press=onboardingStepBack aria-label="Back to the previous step" testId="onboarding-back"
                     appearance="none" cursor="pointer" display="flex" align-items="center" gap="space.xs"
@@ -1347,6 +1388,9 @@ component App
                       color="ink.strong" autocapitalize="none" autocorrect="off" spellcheck=false
                     Button(press=connect, variant="primary", disabled=(hostDraft.trim() == ""), testId="host-connect-button")
                       text "Connect"
+            else if cloudSignIn
+              CloudSignIn(code=cloudCode, url=cloudUrl, error=cloudProblem, busy=pending(cloudCodeAsked),
+                start=startCloudSignIn, copy=copyCloudCode, still=still)
             else if needsFirstApp and onboardingBack == ""
               FirstAppWizard(ask=firstAsk, edit=editFirstAsk, busy=(pending(appInstalled) or pending(sent)), error=installError,
                 build=buildFirstApp, skip=skipFirstApp, still=still)

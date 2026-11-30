@@ -862,3 +862,41 @@ test "onboarding takes an OpenAI-compatible API key in place of ChatGPT, and the
   expect state nav.tab == "chat"
   clock until state chat.messages.length == 0 within 5000
   expect tree has "home"
+
+// Imp's cloud refuses the Mac app until the person allows it: a code here, the same code on the cloud's page.
+test "Imp's cloud signs the Mac app in by a code the person allows in the browser"
+  answer stream "http://127.0.0.1:8787/api/live/account" with 401 {"error": "Sign in to Imp first."}
+  answer fetch "http://127.0.0.1:8787/api/auth/device/code" method POST with 200 {"device_code": "device-1", "user_code": "ABCD-EFGH", "verification_uri": "http://127.0.0.1:8787/mac", "verification_uri_complete": "http://127.0.0.1:8787/mac?user_code=ABCD-EFGH", "expires_in": 900, "interval": 5}
+  answer fetch "http://127.0.0.1:8787/api/auth/device/token" method POST with 400 {"error": "authorization_pending"}
+  clock data
+  // No retry lets it in, so it asks, and stays: no splash between tries.
+  expect tree has "cloud-signin"
+  expect tree missing "host-connect"
+  clock +6000
+  expect tree has "cloud-signin"
+  tap "cloud-signin-start"
+  clock data
+  expect text "cloud-signin-code" == "ABCD-EFGH"
+  clock +5000
+  clock data
+  expect text "cloud-signin-code" == "ABCD-EFGH"
+  // Allowed: the account opens again, now with the Mac's session.
+  answer fetch "http://127.0.0.1:8787/api/auth/device/token" method POST with 200 {"access_token": "session-1", "token_type": "Bearer", "expires_in": 604800}
+  pass stream "http://127.0.0.1:8787/api/live/account"
+  clock +5000
+  clock until state account.status == "signedOut" within 5000
+  expect tree missing "cloud-signin"
+  expect tree has "signin"
+
+test "a code the person refuses on the cloud's page lets them sign in again"
+  answer stream "http://127.0.0.1:8787/api/live/account" with 401 {"error": "Sign in to Imp first."}
+  answer fetch "http://127.0.0.1:8787/api/auth/device/code" method POST with 200 {"device_code": "device-2", "user_code": "WXYZ-1234", "verification_uri_complete": "http://127.0.0.1:8787/mac?user_code=WXYZ-1234"}
+  answer fetch "http://127.0.0.1:8787/api/auth/device/token" method POST with 400 {"error": "access_denied"}
+  clock data
+  tap "cloud-signin-start"
+  clock data
+  expect text "cloud-signin-code" == "WXYZ-1234"
+  clock +5000
+  clock data
+  expect text "cloud-signin-error" == "This Mac wasn't allowed. Sign in again to allow it."
+  expect tree has "cloud-signin-start"

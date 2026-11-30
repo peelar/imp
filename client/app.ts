@@ -1,7 +1,7 @@
 // The one data module every app shares. Reads are live: each opens a server-sent event stream from the host, which
 // sends a new answer whenever it changes, whoever changed it. Writes are POSTs. The host routes each name to the
 // shell or to the app that owns it, so the client needs no grant beyond its host.
-import type { Answer, MutationSource, NativeModule, Storage, StreamEvent } from './app.contract.d.ts';
+import type { Answer, MutationSource, NativeModule, Storage, Store, StreamEvent } from './app.contract.d.ts';
 
 // The host's origin. Development, tests and native builds name it. On the web the host serves this client, so a build
 // with API_BASE_URL set empty asks the page's own origin, whatever address `tailscale serve` gives it: Exact hides
@@ -42,6 +42,73 @@ async function askedOrigin(): Promise<string> {
   const { origin } = await response.json();
   if (typeof origin !== 'string' || !/^https?:\/\//.test(origin)) throw new Error('The host sent no address.');
   return origin;
+}
+
+// Imp's cloud lets the Mac app in on a session of its own, which the Mac can't keep as a browser does its cookie. The
+// app asks the cloud for a device code (RFC 8628, cloud/src/auth.ts), the person allows it at the cloud's /mac page
+// in the browser, and polling then gets a session token. The token is kept in the Keychain with the origin it is for,
+// and goes in an Authorization header only to that origin, so another host never sees it. A self-hosted host needs
+// none, and is sent none. Only the native app keeps one (Exact's web-sessions recipe): a page has the browser's cookie,
+// and a token in its localStorage is any script's to read.
+const CLOUD_SESSION = 'imp.cloud-session';
+const MAC_CLIENT = 'imp-mac';
+const DEVICE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
+
+// The secret half of the code the person is allowing, while they are. It never leaves the module.
+let deviceCode = '';
+
+// What the cloud refuses a request without a session with: the shell asks the person to sign in (`cloudSignIn`).
+const signedOut = () => Object.assign(new Error('Sign in to Imp first.'), { reason: 'signed-out' });
+
+function session(store: Store): Record<string, string> {
+  if (exactHost() !== 'native') return {};
+  const kept = store.get(CLOUD_SESSION);
+  if (!kept) return {};
+  try {
+    const { origin, token } = JSON.parse(kept);
+    if (origin === API && typeof token === 'string' && token) return { authorization: `Bearer ${token}` };
+  } catch {
+    // A damaged entry is no session: the cloud refuses, and the person signs in again.
+  }
+  return {};
+}
+
+async function cloudAuth(path: string, body: object): Promise<{ status: number; reply: Record<string, unknown> }> {
+  const response = await fetch(`${API}/api/auth/${path}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+    exactTimeout: 30000,
+  });
+  const reply: unknown = await response.json().catch(() => ({}));
+  return { status: response.status, reply: reply !== null && typeof reply === 'object' ? (reply as Record<string, unknown>) : {} };
+}
+
+// A new code to show, and the cloud's page that allows it.
+async function cloudSignIn(): Promise<{ code: string; url: string; error: string }> {
+  const { status, reply } = await cloudAuth('device/code', { client_id: MAC_CLIENT });
+  const { device_code, user_code, verification_uri_complete: url } = reply;
+  if (status !== 200 || typeof device_code !== 'string' || typeof user_code !== 'string' || typeof url !== 'string' || !url.startsWith(`${API}/`))
+    return { code: '', url: '', error: "Imp's cloud couldn't start signing in. Try again." };
+  deviceCode = device_code;
+  return { code: user_code, url, error: '' };
+}
+
+// Whether the person has allowed the code yet: "waiting", "in" (the session is kept), or "ended" with why.
+async function cloudSignInPoll(store: Store): Promise<{ status: string; error: string }> {
+  if (!deviceCode) return { status: 'ended', error: '' };
+  const { status, reply } = await cloudAuth('device/token', { client_id: MAC_CLIENT, grant_type: DEVICE_GRANT, device_code: deviceCode });
+  const { access_token: token, error } = reply;
+  if (status === 200 && typeof token === 'string' && token) {
+    if (exactHost() === 'native') store.set(CLOUD_SESSION, JSON.stringify({ origin: API, token }));
+    deviceCode = '';
+    return { status: 'in', error: '' };
+  }
+  if (error === 'authorization_pending' || error === 'slow_down') return { status: 'waiting', error: '' };
+  deviceCode = '';
+  if (error === 'access_denied') return { status: 'ended', error: "This Mac wasn't allowed. Sign in again to allow it." };
+  if (error === 'expired_token') return { status: 'ended', error: 'That code ran out. Sign in again for a new one.' };
+  return { status: 'ended', error: "Imp's cloud couldn't sign this Mac in. Try again." };
 }
 
 // The Mac app's updater (scripts/install-mac.sh) and the app talk through two files in the app's storage: the updater
@@ -138,14 +205,14 @@ function base64(bytes: Uint8Array): string {
 }
 
 // The message, the app open beside the chat, and the attached images as the model takes them.
-async function chatSend(storage: Storage, args: unknown[]) {
+async function chatSend(store: Store, storage: Storage, args: unknown[]) {
   const [message, beside, attached] = args;
   const images = [];
   for (const path of Array.isArray(attached) ? attached.map(String) : []) {
     const data = base64(new Uint8Array(await storage.fs.readFile(path)));
     images.push({ type: 'image', data, mimeType: typeOf(path) });
   }
-  return call('chatSend', [message, beside, images]);
+  return call(store, 'chatSend', [message, beside, images]);
 }
 
 // Meetings, which only the Mac app records (modules/apple/Meetings.swift): `meeting` is how the one on this Mac stands,
@@ -182,13 +249,15 @@ async function meetingDo(native: NativeModule | null | undefined, args: unknown[
 
 // Any origin, because the host's address is the person's (their tailnet name, later one they type on a phone). The
 // microphone and speech recognition are the composer's dictation; notifications tell the person what needs them. The
-// files are the images attached to a message. A meeting also records what the Mac plays, the other side of a call.
+// files are the images attached to a message. A meeting also records what the Mac plays, the other side of a call. The
+// secret is the Mac app's session with Imp's cloud.
 export const grants =
-  `net.fetch https:\nnet.fetch http:\ndevice.microphone purpose.microphone\ndevice.speech-recognition purpose.dictation\ndevice.system-audio-recording purpose.meetings\ndevice.notifications purpose.notifications\nfs.read ${UPDATE}\nfs.write ${RESTART}\nfs.read app:/tmp\nfs.write app:/tmp\nfs.read doc:/`;
+  `net.fetch https:\nnet.fetch http:\ndevice.microphone purpose.microphone\ndevice.speech-recognition purpose.dictation\ndevice.system-audio-recording purpose.meetings\ndevice.notifications purpose.notifications\nfs.read ${UPDATE}\nfs.write ${RESTART}\nfs.read app:/tmp\nfs.write app:/tmp\nfs.read doc:/\nsecret.keep ${CLOUD_SESSION}`;
 
 // Every write the shell sends to the host. Typed against the compiled plan, so adding or removing a mutation without
-// listing it here fails the build. A restart for an update, and attaching an image, stay on this device.
-const mutations: Record<Exclude<MutationSource, 'updateRestart' | 'chatAttach' | 'meetingDo'>, true> = {
+// listing it here fails the build. A restart for an update, and attaching an image, stay on this device; signing in
+// to Imp's cloud goes to its sign-in, not to the shell's API.
+const mutations: Record<Exclude<MutationSource, 'updateRestart' | 'chatAttach' | 'meetingDo' | 'cloudSignIn' | 'cloudSignInPoll'>, true> = {
   chatMeeting: true,
   accountSignIn: true,
   accountCancel: true,
@@ -248,31 +317,37 @@ const mutations: Record<Exclude<MutationSource, 'updateRestart' | 'chatAttach' |
 
 const isMutation = (source: string): source is MutationSource => Object.hasOwn(mutations, source);
 
-async function call(source: MutationSource, args: unknown[]) {
+async function call(store: Store, source: MutationSource, args: unknown[]) {
   const response = await fetch(`${API}/api/call/${source}`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', ...session(store) },
     body: JSON.stringify(args),
     exactTimeout: 30000,
   });
+  if (response.status === 401) throw signedOut();
   if (!response.ok) throw new Error(`The host answered ${response.status} for ${source}.`);
   return response.json();
 }
 
-export const answer: Answer = (source, args, _store, storage, native) => {
+export const answer: Answer = (source, args, store, storage, native) => {
   if (source === 'meeting') return meeting(native);
   if (source === 'meetingDo') return meetingDo(native, args);
   if (source === 'hostOrigin') return hostOrigin(String(args[0] ?? ''), String(args[1] ?? ''));
   if (source === 'updateReady') return updateReady(storage);
   if (source === 'updateRestart') return updateRestart(storage);
   if (source === 'chatAttach') return chatAttach(storage, (args[0] as unknown[]).map(String), Number(args[1]), Number(args[2]));
-  if (source === 'chatSend') return chatSend(storage, args);
-  if (isMutation(source)) return call(source, args);
+  if (source === 'chatSend') return chatSend(store, storage, args);
+  if (source === 'cloudSignIn') return cloudSignIn();
+  if (source === 'cloudSignInPoll') return cloudSignInPoll(store);
+  if (isMutation(source)) return call(store, source, args);
   if (!API) throw new Error(`The host's address is not known yet, so ${source} cannot open.`);
   return fetch(`${API}/api/live/${source}?args=${encodeURIComponent(JSON.stringify(args))}`, {
+    headers: session(store),
     exactStream(event: StreamEvent) {
       if (event.type === 'message') return JSON.parse(String(event.data));
       if (event.type === 'failure') throw new Error(JSON.parse(String(event.data)));
+      // Imp's cloud, without a session for this Mac: no retry lets it in, signing in does.
+      if (event.type === 'error' && event.kind === 'Response' && event.status === 401) throw signedOut();
       // The stream ended; the shell opens it again.
       throw new Error(event.message ?? `The live ${source} stream ended.`);
     },

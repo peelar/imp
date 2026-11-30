@@ -1,7 +1,9 @@
-// The onboarding's parts: its numbered steps, its titles and buttons, the folds that hide a step's detail, and the
-// fields of the API key form. The steps themselves are the root's (app.contract), and the computer's (computer.contract).
+// The onboarding's parts: its numbered steps, its titles and buttons, the folds that hide a step's detail, the fields
+// of the API key form, and signing the Mac app in to Imp's cloud. The steps themselves are the root's (app.contract),
+// and the computer's (computer.contract).
 
-use Label, Body, ControlLarge, Mono, Subheading, Title from "./look.contract"
+use Label, Body, ControlLarge, Mono, Subheading, Title, rise from "./look.contract"
+use DeviceCode from "./controls.contract"
 
 // A wizard screen's question, and one short line under it.
 component WizardTitle
@@ -12,6 +14,27 @@ component WizardTitle
     column gap="space.xs"
       text title class=Title role="heading" aria-level=2
       text note color="ink.muted" class=Body 
+
+// Imp's cloud lets the Mac app in once the person allows it in the browser, signed in with Google: the Mac shows a
+// code, and the cloud's page shows the same one to allow.
+component CloudSignIn
+  props
+    code: string
+    url: string
+    error: string
+    busy: bool
+    start: action
+    copy: action
+    still: bool
+  view
+    column gap="space.ms" testId="cloud-signin" animation=(still ? "none" : "rise 260ms ease-out both")
+      WizardTitle(title="Sign in to your Imp", note="Allow this Mac in your browser, signed in with Google.")
+      if error != ""
+        text error color="ink.danger" class=Body testId="cloud-signin-error"
+      if code == ""
+        WizardButton(label="Sign in", press=start, testId="cloud-signin-start", primary=true, disabled=busy)
+      else
+        DeviceCode(code=code, url=url, site="Imp", copy=copy, prefix="cloud-signin-")
 
 // A wizard's full-width button: the step's answer when `primary`, another way when not.
 component WizardButton
