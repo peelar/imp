@@ -105,19 +105,45 @@ export async function settle(page: Page) {
   });
 }
 
+/**
+ * What the page reports as broken from now on: an error it didn't catch, or one it logged, such as a script or frame
+ * its content security policy refused. The computer's screen is the host's own page, framed, and the test host's
+ * computer has no screen to connect to, so what that page and its scripts (/computer/…) log is left out.
+ */
+export function faultsOf(page: Page) {
+  const seen: string[] = [];
+
+  page.on("pageerror", (error) => {
+    seen.push(`uncaught: ${error.message}`);
+  });
+  page.on("console", (message) => {
+    const at = message.location().url;
+
+    if (message.type() === "error" && !at.includes("/computer/")) {
+      seen.push(`logged: ${message.text()} (${at})`);
+    }
+  });
+
+  return seen;
+}
+
 export const test = base.extend<{
   host: Host;
   shots: (name: string, sizes?: readonly Size[]) => Promise<void>;
 }>({
-  // The page goes first, so it closes before the host it talks to stops.
-  host: async ({ page: _first }, provide) => {
+  // The page goes first, so it closes before the host it talks to stops. Every walk fails on what the page reported
+  // as broken (`faultsOf`).
+  host: async ({ page }, provide) => {
     const { host, stop } = await startHost();
+    const seen = faultsOf(page);
 
     try {
       await provide(host);
     } finally {
       stop();
     }
+
+    expect(seen, "the page reported errors").toEqual([]);
   },
   // Photographs the page at each size, then goes back to the first.
   shots: async ({ page }, provide) => {

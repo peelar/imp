@@ -13,6 +13,7 @@ import {
 } from "@playwright/test";
 import {
   expect,
+  faultsOf,
   id,
   ROOT,
   say,
@@ -76,6 +77,7 @@ test("the Mac app: onboarding, its places, a meeting, and an app the imp changes
 
   try {
     const page = await app.firstWindow();
+    const seen = faultsOf(page);
 
     await resize(app, 1280, 800);
     await expect(id(page, "signin")).toBeVisible({ timeout: 20_000 });
@@ -152,6 +154,7 @@ test("the Mac app: onboarding, its places, a meeting, and an app the imp changes
     await id(page, "tab-notes").click();
     await expect(id(page, "app-frame")).toBeVisible();
     await shot(app, page, "notes-preview");
+    expect(seen, "the page reported errors").toEqual([]);
   } catch (cause) {
     writeFileSync(path.join(SHOTS, "mac-host.log"), host.log());
     throw cause;
