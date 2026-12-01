@@ -11,8 +11,8 @@
 // never in the chat (tools.ts). An app's code reads a service with a key through the host (app-fetch.ts), never on
 // the machine.
 import type { Registry } from "@earendil-works/pi-durable";
-import { type AppRequest, sendAppRequest } from "./app-fetch.ts";
-import { type Egress, openEgress } from "./egress.ts";
+import type { AppRequest } from "./app-fetch.ts";
+import { openEgress } from "./egress.ts";
 import type { EgressRule, EgressRules, EgressUse } from "./egress-proxy.ts";
 import type { Topics } from "../live/live.ts";
 import type { Machine } from "../machine/machine.ts";
@@ -24,7 +24,8 @@ import {
 } from "./descriptions.ts";
 import { connectionKeys } from "./connection-keys.ts";
 import { type LoginInput, newLogin, signIn, storeLogin } from "./logins.ts";
-import { secretRecords } from "./records.ts";
+import type { KeyRoute } from "./key-route.ts";
+import { fileRecords, type RecordStore, secretRecords } from "./records.ts";
 import { secretsExtension } from "./tools.ts";
 import { secretsState, type SecretsState } from "./view.ts";
 import { openVault, type Vault } from "./vault.ts";
@@ -39,6 +40,10 @@ export const TOPIC = "secrets";
 export type SecretsOptions = {
   readonly dataDir: string;
   readonly toolsDir: string;
+} & SecretsShared;
+
+/** What the secrets need wherever they run: where to say they changed, the agent's tools, and its machine. */
+type SecretsShared = {
   readonly topics: Topics;
   readonly registry: Registry;
   /** The agent's current machine, started if it must be. */
@@ -89,7 +94,7 @@ const standIns = (secrets: readonly Described[]) =>
 
 type Listed = {
   readonly vault: Vault;
-  readonly egress: Egress;
+  readonly egress: KeyRoute;
   readonly changed: () => void;
 };
 
@@ -139,7 +144,7 @@ function secretList({ vault, egress, changed }: Listed) {
 
 type CommandEnv = {
   readonly list: ReturnType<typeof secretList>;
-  readonly egress: Egress;
+  readonly egress: KeyRoute;
   readonly machine: () => Promise<Machine>;
 };
 
@@ -161,14 +166,10 @@ async function commandEnv({
   }
 
   try {
-    const running = await machine();
-
-    const [{ env }] = await Promise.all([
-      running.egress(),
-      egress.connect(running),
-    ]);
-
-    return { ...egress.commandEnv(env), ...standIns(secrets) };
+    return {
+      ...(await egress.commandEnv(await machine())),
+      ...standIns(secrets),
+    };
   } catch (cause) {
     // The command still runs; its requests to a secret's hosts fail with the proxy's reason.
     console.error(`secrets: ${why(cause)}`);
@@ -192,10 +193,30 @@ const changer =
     }
   };
 
+/** A self-hosted host's secrets: OpenBao for the vault, mitmproxy for the keys' route, and files for the records. */
 export function openSecrets(options: SecretsOptions) {
   const { dataDir, toolsDir } = options;
   const vault = openVault({ dataDir, toolsDir });
-  const records = secretRecords(dataDir);
+
+  return secretsOn({
+    ...options,
+    vault,
+    records: fileRecords(dataDir),
+    route: (onUse) => openEgress({ dataDir, toolsDir, vault, onUse }),
+  });
+}
+
+/** The secrets on a vault, a route for the keys and a store for the records, which each edition provides. */
+type SecretsParts = SecretsShared & {
+  readonly vault: Vault;
+  readonly records: RecordStore;
+  /** The keys' route, told where to record each use of a key. */
+  readonly route: (onUse: (use: EgressUse) => void) => KeyRoute;
+};
+
+function secretsOn(options: SecretsParts) {
+  const { vault } = options;
+  const records = secretRecords(options.records);
 
   const changed = () => {
     options.topics.changed(TOPIC);
@@ -206,7 +227,7 @@ export function openSecrets(options: SecretsOptions) {
     changed();
   };
 
-  const egress = openEgress({ dataDir, toolsDir, vault, onUse: used });
+  const egress = options.route(used);
 
   const list = secretList({ vault, egress, changed });
 
@@ -299,14 +320,13 @@ export function openSecrets(options: SecretsOptions) {
         .find((secret) => secret.name === name)
         ?.rules.map((rule) => rule.host),
     /** Sends an app's request, which the app gateway checked, with the key it names (app-fetch.ts). */
-    sendForApp: async (request: AppRequest) =>
-      await sendAppRequest(request, egress.viaProxy),
+    sendForApp: async (request: AppRequest) => await egress.send(request),
     /** The keys the host's own connections keep, such as an MCP server's sign-in (connection-keys.ts). */
     ...connectionKeys({
       vault,
       all: list.all,
       change,
-      viaProxy: egress.viaProxy,
+      send: egress.send,
     }),
     /**
      * The environment for a program the host runs itself whose requests go through the egress proxy, so the addon
@@ -324,4 +344,4 @@ export function openSecrets(options: SecretsOptions) {
   };
 }
 
-export type Secrets = ReturnType<typeof openSecrets>;
+export type Secrets = ReturnType<typeof secretsOn>;

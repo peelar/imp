@@ -28,6 +28,31 @@ export type StoredSecret = {
   readonly updated: string;
 };
 
+/**
+ * What the secrets need of a vault, which a self-hosted host's OpenBao (openVault) and the cloud's Durable Object
+ * (cloud/src/vault.ts) both are: it keeps each secret's fields and description, lists the descriptions, and reads a
+ * value back only for the code AGENTS.md names.
+ */
+export type Vault = {
+  /** "stopped", "starting", "ready", or "failed" (with `error`). */
+  readonly state: () => { readonly status: string; readonly error: string };
+  readonly list: () => Promise<StoredSecret[]>;
+  /**
+   * Stores new fields (`value`, and for a login `otp`), in place of every field it had, and replaces the
+   * description. Undefined fields keep the stored ones.
+   */
+  readonly put: (
+    name: string,
+    stored: Readonly<Record<string, string>> | undefined,
+    meta: Readonly<Record<string, string>>
+  ) => Promise<void>;
+  /** Removes a secret and every version of its value. */
+  readonly remove: (name: string) => Promise<void>;
+  /** A secret's stored fields. */
+  readonly read: (name: string) => Promise<Readonly<Record<string, string>>>;
+  readonly close: () => void;
+};
+
 export type VaultOptions = {
   readonly dataDir: string;
   /** Where downloaded programs are kept (processes/programs.ts). */
@@ -172,4 +197,5 @@ export function openVault(options: VaultOptions) {
   };
 }
 
-export type Vault = ReturnType<typeof openVault>;
+/** OpenBao, which the egress proxy also mints its read-only tokens from (egress-proxy.ts). */
+export type OpenBao = ReturnType<typeof openVault>;

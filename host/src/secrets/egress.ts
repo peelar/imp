@@ -28,12 +28,14 @@ import {
   fromEgressCheck,
   type ToEgress,
 } from "./egress-protocol.ts";
-import type { Vault } from "./vault.ts";
+import { type AppRequest, sendAppRequest } from "./app-fetch.ts";
+import type { KeyRoute } from "./key-route.ts";
+import type { OpenBao } from "./vault.ts";
 
 export type EgressOptions = {
   readonly dataDir: string;
   readonly toolsDir: string;
-  readonly vault: Vault;
+  readonly vault: OpenBao;
   readonly onUse: (use: EgressUse) => void;
 };
 
@@ -113,6 +115,26 @@ async function programEnv(proxy: MitmProxy) {
   };
 }
 
+/** A tunnel agentd asked for: a stream socket to it, piped into mitmproxy. */
+async function openStream(proxy: MitmProxy, socket: Endpoint, id: string) {
+  const { port } = await proxy.running();
+
+  const ws = new WebSocket(`${socket.url}&stream=${encodeURIComponent(id)}`, {
+    headers: { ...socket.headers },
+  });
+
+  const stream = createWebSocketStream(ws);
+  const upstream = connect(port, "127.0.0.1");
+
+  stream.on("error", () => {
+    upstream.destroy();
+  });
+  upstream.on("error", () => {
+    stream.destroy();
+  });
+  stream.pipe(upstream).pipe(stream);
+}
+
 export function openEgress(options: EgressOptions) {
   const dir = path.join(options.dataDir, "egress");
 
@@ -139,26 +161,6 @@ export function openEgress(options: EgressOptions) {
       passwordHash,
     } satisfies ToEgress);
 
-  /** A tunnel agentd asked for: a stream socket to it, piped into mitmproxy. */
-  const openStream = async (socket: Endpoint, id: string) => {
-    const { port } = await proxy.running();
-
-    const ws = new WebSocket(`${socket.url}&stream=${encodeURIComponent(id)}`, {
-      headers: { ...socket.headers },
-    });
-
-    const stream = createWebSocketStream(ws);
-    const upstream = connect(port, "127.0.0.1");
-
-    stream.on("error", () => {
-      upstream.destroy();
-    });
-    upstream.on("error", () => {
-      stream.destroy();
-    });
-    stream.pipe(upstream).pipe(stream);
-  };
-
   /** Opens the control socket to `machine`'s agentd, replacing one to another machine, and sends it the rules. */
   const connectTo = async (machine: Machine) => {
     const { socket } = await machine.egress();
@@ -179,7 +181,7 @@ export function openEgress(options: EgressOptions) {
       if (message?.t === "configured") {
         configured.resolve(true);
       } else if (message?.t === "open" && message.id) {
-        openStream(socket, message.id).catch((cause: unknown) => {
+        openStream(proxy, socket, message.id).catch((cause: unknown) => {
           console.error(`egress stream: ${why(cause)}`);
         });
       }
@@ -198,19 +200,27 @@ export function openEgress(options: EgressOptions) {
     return current;
   };
 
-  return {
-    /**
-     * The control socket to `machine` is open and agentd has the current rules, so a command started now has its
-     * requests to a secret's hosts reach the host. Waits at most 20 seconds.
-     */
-    connect: async (machine: Machine) => {
-      const current =
-        control?.machine === machine && control.ws.readyState <= WebSocket.OPEN
-          ? control
-          : await connectTo(machine);
+  /**
+   * The control socket to `machine` is open and agentd has the current rules, so a command started now has its
+   * requests to a secret's hosts reach the host. Waits at most 20 seconds.
+   */
+  const configure = async (machine: Machine) => {
+    const current =
+      control?.machine === machine && control.ws.readyState <= WebSocket.OPEN
+        ? control
+        : await connectTo(machine);
 
-      await Promise.race([current.configured, sleep(20_000)]);
-    },
+    await Promise.race([current.configured, sleep(20_000)]);
+  };
+
+  /** mitmproxy, started if it is not, for a request the host sends itself: an app's (app-fetch.ts). */
+  const viaProxy = async () => ({
+    port: (await proxy.running()).port,
+    ca: proxy.caCertificate(),
+    token: hostToken,
+  });
+
+  return {
     /** New rules: the addon reads them at once, and the machine connected now learns its hosts. */
     setRules: (next: EgressRules) => {
       proxy.setRules(next);
@@ -219,17 +229,20 @@ export function openEgress(options: EgressOptions) {
         control.ws.send(config());
       }
     },
-    /** mitmproxy, started if it is not, for a request the host sends itself: an app's (app-fetch.ts). */
-    viaProxy: async () => ({
-      port: (await proxy.running()).port,
-      ca: proxy.caCertificate(),
-      token: hostToken,
-    }),
+    /** A command's proxy variables on `machine`, given the proxy password, with the control socket to it open. */
+    commandEnv: async (machine: Machine) => {
+      const [{ env }] = await Promise.all([
+        machine.egress(),
+        configure(machine),
+      ]);
+
+      return withPassword(env, password);
+    },
+    /** Sends one of the host's own requests through mitmproxy, which puts the keys its rules name on it. */
+    send: async (request: AppRequest) =>
+      await sendAppRequest(request, viaProxy),
     /** mitmproxy, started if it is not, for a program the host runs itself, such as the backup's git. */
     programEnv: async () => await programEnv(proxy),
-    /** A command's environment for the machine's proxy, its proxy variables given the proxy password. */
-    commandEnv: (env: Readonly<Record<string, string>>) =>
-      withPassword(env, password),
     /** The agent moved to another machine: drop the control socket; the next command opens one there. */
     disconnect: () => {
       control?.ws.close();
@@ -239,7 +252,5 @@ export function openEgress(options: EgressOptions) {
       control?.ws.close();
       proxy.close();
     },
-  };
+  } satisfies KeyRoute;
 }
-
-export type Egress = ReturnType<typeof openEgress>;

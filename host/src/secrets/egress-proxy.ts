@@ -25,7 +25,7 @@ import {
   lastLines,
   tool,
 } from "../processes/processes.ts";
-import type { Vault } from "./vault.ts";
+import type { OpenBao } from "./vault.ts";
 
 const ADDON = path.join(import.meta.dirname, "inject.py");
 const TOKEN_ROTATE_MS = 30 * 60_000;
@@ -80,7 +80,7 @@ export type MitmProxyOptions = {
   /** DATA_DIR/egress. */
   readonly dir: string;
   readonly toolsDir: string;
-  readonly vault: Vault;
+  readonly vault: OpenBao;
   readonly onUse: (use: EgressUse) => void;
 };
 
@@ -181,7 +181,7 @@ function launch({ mitmdump, port, dir, caDir, vaultSocket }: Launch) {
  * The addon's vault token, which only reads values: a new one every half hour once started, each written where the
  * addon reads it, and the one it replaces revoked a minute later.
  */
-function addonToken(file: string, vault: Vault) {
+function addonToken(file: string, vault: OpenBao) {
   let rotation: NodeJS.Timeout | undefined;
   let accessor = "";
 

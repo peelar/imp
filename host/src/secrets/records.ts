@@ -1,8 +1,9 @@
 // What the host keeps about the secrets beside the vault: the keys the imp asked for and the owner has not answered,
-// and the latest uses of each secret. Names, hosts and times only; no value is ever written here.
+// and the latest uses of each secret. Names, hosts and times only; no value is ever written here. A self-hosted host
+// keeps them in files (fileRecords), Imp's cloud in the person's Durable Object:
 //
-//   DATA_DIR/secrets-requests.json   the open requests
-//   DATA_DIR/secrets-uses.json       the newest 200 uses
+//   DATA_DIR/secrets-requests.json   the open requests ("requests")
+//   DATA_DIR/secrets-uses.json       the newest 200 uses ("uses")
 import { randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
@@ -79,32 +80,44 @@ const usesJson = compile(
   )
 );
 
-/** The list a file holds, which the host wrote; none when the file is missing or damaged. */
-const readList = <T>(file: string, listed: Validator<T[]>): T[] =>
-  readKept(file, listed, (problem) => {
-    console.error(`secrets: ${problem}`);
-  }) ?? [];
+/** Where the records' two lists are kept, by name: none read back when missing or damaged. */
+export type RecordStore = {
+  readonly read: <T>(name: "requests" | "uses", listed: Validator<T[]>) => T[];
+  readonly write: (name: "requests" | "uses", list: readonly object[]) => void;
+};
 
-export function secretRecords(dataDir: string) {
-  const usesFile = path.join(dataDir, "secrets-uses.json");
-  const requestsFile = path.join(dataDir, "secrets-requests.json");
-  let uses: readonly RecordedUse[] = readList(usesFile, usesJson);
+/** The records' lists in files in DATA_DIR, which the host wrote. */
+export function fileRecords(dataDir: string): RecordStore {
+  const file = (name: string) => path.join(dataDir, `secrets-${name}.json`);
 
-  let requests: readonly KeyRequest[] = readList(
-    requestsFile,
-    requestsJson
-  ).map((request) => ({
-    ...request,
-    conversation: request.conversation ?? "",
-    header: request.header ?? "",
-    prefix: request.prefix ?? "",
-    envName: request.envName ?? "",
-    username: request.username ?? "",
-  }));
+  return {
+    read: (name, listed) =>
+      readKept(file(name), listed, (problem) => {
+        console.error(`secrets: ${problem}`);
+      }) ?? [],
+    write: (name, list) => {
+      writeFileSync(file(name), JSON.stringify(list), { mode: 0o600 });
+    },
+  };
+}
+
+export function secretRecords(store: RecordStore) {
+  let uses: readonly RecordedUse[] = store.read("uses", usesJson);
+
+  let requests: readonly KeyRequest[] = store
+    .read("requests", requestsJson)
+    .map((request) => ({
+      ...request,
+      conversation: request.conversation ?? "",
+      header: request.header ?? "",
+      prefix: request.prefix ?? "",
+      envName: request.envName ?? "",
+      username: request.username ?? "",
+    }));
 
   const keepRequests = (next: readonly KeyRequest[]) => {
     requests = next;
-    writeFileSync(requestsFile, JSON.stringify(requests), { mode: 0o600 });
+    store.write("requests", requests);
   };
 
   return {
@@ -116,7 +129,7 @@ export function secretRecords(dataDir: string) {
         ...uses,
         { ...use, id: randomUUID(), at: new Date().toISOString() },
       ].slice(-USES_KEPT);
-      writeFileSync(usesFile, JSON.stringify(uses), { mode: 0o600 });
+      store.write("uses", uses);
     },
     /** The imp asks for a key; a request for the same name from the same chat replaces the earlier one. */
     ask: (request: Omit<KeyRequest, "id">) => {
