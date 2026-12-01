@@ -173,6 +173,61 @@ test("managing an app: its bar, Manage, and the app directory", async ({
   await shots("apps-2-manage", ["wide", "phone"]);
 });
 
+test.describe("drafts of an app's data", () => {
+  test.use({ flags: ["data-drafts"] });
+
+  test("the imp drafts changes to an app's rows, and the person saves them row by row", async ({
+    page,
+    host,
+    shots,
+  }) => {
+    await ready(host, "github", "todos");
+    await call(host, "todosAdd", "Book train");
+    await call(host, "todosAdd", "Call the vet");
+    await page.goto(`${host.url}/todos`);
+    await expect(id(page, "app-bar")).toBeVisible({ timeout: 15_000 });
+    await say(
+      page,
+      "Tidy it, propose: todos | rename | {'id':'1','title':'Book the night train to Kraków'} | The trip is to Kraków, overnight.",
+      "side-"
+    );
+    await say(
+      page,
+      "propose: todos | add | {'title':'Pack camera'} | From Friday's packing list.",
+      "side-"
+    );
+    await say(
+      page,
+      "propose: todos | remove | {'id':'2'} | You called the vet on Monday.",
+      "side-"
+    );
+    await expect(id(page, "data-draft-rows")).toContainText("Pack camera", {
+      timeout: 15_000,
+    });
+    // Nothing the imp drafted is live yet: the app still shows the vet.
+    await expect(
+      page.frameLocator("[data-testid=app-frame]").getByText("Call the vet")
+    ).toBeVisible();
+    await shots("drafts-1-review");
+    // The person renames the first todo while the draft waits, so Save leaves that row for them to look at again.
+    await call(host, "todosRename", "1", "Book train, Tuesday");
+    await id(page, "data-draft-save").click();
+    await expect(id(page, "data-draft-since")).toBeVisible({ timeout: 15_000 });
+    await expect(
+      page.frameLocator("[data-testid=app-frame]").getByText("Pack camera")
+    ).toBeVisible({ timeout: 15_000 });
+    await shots("drafts-2-changed-since", ["wide", "phone"]);
+    await id(page, "data-draft-save").click();
+    await expect(id(page, "data-draft")).toHaveCount(0, { timeout: 15_000 });
+    await expect(
+      page
+        .frameLocator("[data-testid=app-frame]")
+        .getByText("Book the night train to Kraków")
+    ).toBeVisible({ timeout: 15_000 });
+    await shots("drafts-3-saved", ["wide"]);
+  });
+});
+
 test("the places: home, a chat, its threads, tricks and the computer", async ({
   page,
   host,

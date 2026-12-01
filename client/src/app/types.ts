@@ -242,6 +242,30 @@ export type MacRequest = {
   readonly text: string;
 };
 
+/** A row of an app's data, by column. */
+export type DataRow = { readonly [column: string]: string | number | null };
+
+/** One row a draft of an app's data changes (host/src/apps/changes.ts). */
+export type DataChange = {
+  /** `<table>:<rowid>`. */
+  readonly key: string;
+  readonly table: string;
+  readonly kind: "added" | "changed" | "removed";
+  readonly before: DataRow | null;
+  readonly after: DataRow | null;
+  /** Why the imp made the write, in its words. */
+  readonly reason: string;
+  /** The row changed in the app after the imp drafted it: `before` is what the app holds now. */
+  readonly changedSince: boolean;
+};
+
+/** A draft of an app's data, waiting for the person. */
+type DataDraft = {
+  readonly app: string;
+  readonly name: string;
+  readonly changes: readonly DataChange[];
+};
+
 export type Account = {
   /** "checking", "signedOut", "starting", "waiting", "signedIn" or "failed". */
   readonly status: string;
@@ -270,6 +294,8 @@ export type Account = {
   readonly notices: readonly Notice[];
   readonly flags: readonly Flag[];
   readonly assistants: readonly SharedApp[];
+  /** The drafts of the apps' data waiting for the person; none while drafts are off. */
+  readonly drafts: readonly DataDraft[];
   readonly introduceApps: boolean;
   readonly version: string;
   /** "selfHosted" or "cloud". */

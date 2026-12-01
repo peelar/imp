@@ -250,13 +250,12 @@ function openBackup(
  * The accounts the host connects to, whose sign-ins the vault keeps as keys: GitHub, which the backup pushes with, and
  * the MCP servers, whose keys only the host's own requests for each server get.
  */
+/** What the connections need; `drafts` says the imp's batches of writes land in drafts of the apps' data. */
+type Connected = { secrets: Secrets; backup: AppBackup; gateway: AppGateway };
+
 function openAccountConnections(
   { options, topics, registry }: Parts,
-  {
-    secrets,
-    backup,
-    gateway,
-  }: { secrets: Secrets; backup: AppBackup; gateway: AppGateway }
+  { secrets, backup, gateway, drafts }: Connected & { drafts: boolean }
 ) {
   const connections = openConnections({
     dataDir: options.dataDir,
@@ -295,7 +294,11 @@ function openAccountConnections(
 
   // What the imp can do with the apps and the MCP servers, behind one search and one run.
   registry.install(
-    actionsExtension({ apps: gateway.agent, servers: connections.servers })
+    actionsExtension({
+      apps: gateway.agent,
+      servers: connections.servers,
+      propose: drafts ? gateway.changes.run : undefined,
+    })
   );
 
   return connections;
@@ -563,6 +566,7 @@ export async function startHost(options: HostOptions) {
     secrets,
     backup,
     gateway,
+    drafts: flags.on.has("data-drafts"),
   });
 
   const account = modelAccount(options.models, topics, {
@@ -604,6 +608,7 @@ export async function startHost(options: HostOptions) {
       studio: apps,
       gateway,
       version,
+      drafts: flags.on.has("data-drafts") ? gateway.changes.state : () => [],
     }),
     mcp: assistants.serve,
     topics,

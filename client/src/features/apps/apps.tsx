@@ -11,6 +11,7 @@ import {
   Waiting,
 } from "../../kit/layout.tsx";
 import { AppFrame } from "./app-frame.tsx";
+import { DataDraft } from "./data-draft.tsx";
 import { native } from "../../app/native.ts";
 import { DeviceCode, KeyBadge, keysOf } from "../../app/parts.tsx";
 import { useShell } from "../../app/shell.ts";
@@ -136,6 +137,7 @@ export function AppPage({ app }: { readonly app: AppTile }) {
   return (
     <div className="s-app-page" id={`${app.id}-screen`}>
       <AppCard app={app} />
+      <DataDraft app={app.id} />
       <AppFrame app={app.id} name={app.name} screen={app.screen} />
     </div>
   );

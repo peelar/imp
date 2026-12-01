@@ -51,7 +51,18 @@ type ServerActions = {
   ) => Promise<ServerAnswer>;
 };
 
+/** Runs an app's operation on a draft of its data, which the person reviews before any of it is live. */
+type ProposeChanges = (call: {
+  readonly app: string;
+  readonly name: string;
+  readonly args: { readonly [name: string]: Json };
+  readonly caller: "imp";
+  readonly reason: string;
+}) => Promise<Json>;
+
 export type ActionsOptions = {
   readonly apps: AppActions;
   readonly servers: ServerActions;
+  /** Drafts of the apps' data, when they are on: the imp's batches of writes land there. */
+  readonly propose?: ProposeChanges | undefined;
 };

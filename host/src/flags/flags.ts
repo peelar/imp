@@ -26,6 +26,13 @@ const FLAGS = [
       "Apps others built, and any app on GitHub by its link, for your imp to install. It opens from the sidebar.",
     defaultValue: false,
   },
+  {
+    key: "data-drafts",
+    label: "Drafts of your data",
+    description:
+      "When the imp changes many rows of an app at once, the changes wait in a draft. You see each row before and after, with the imp's reason, and save or revert them.",
+    defaultValue: false,
+  },
 ] as const;
 
 export { flagCalls } from "./shell.ts";

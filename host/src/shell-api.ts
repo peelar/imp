@@ -5,7 +5,14 @@
 // may take as its id (apps/folders.ts); every other name goes to the app that owns it, such as `todosSetDone` to the
 // todos app's `setDone`.
 import type { Json } from "../../sdk/app.ts";
-import { type AppGateway, appCall, appSource, appsCalls } from "./apps/apps.ts";
+import {
+  type AppGateway,
+  appCall,
+  appSource,
+  appsCalls,
+  CHANGES_TOPIC,
+  type Draft,
+} from "./apps/apps.ts";
 import {
   type Assistants,
   assistantsCalls,
@@ -91,6 +98,8 @@ export type ShellApiOptions = {
   readonly gateway: AppGateway;
   /** The running release's tag; "dev" in a checkout. */
   readonly version: string;
+  /** The drafts of the apps' data waiting for the person; none while the flag for them is off. */
+  readonly drafts: () => readonly Draft[];
 };
 
 export type ShellApi = ReturnType<typeof shellApi>;
@@ -178,6 +187,7 @@ function shellSources(options: ShellApiOptions) {
     notices: notifications.state(),
     flags: flags.list(),
     assistants: assistants.state(),
+    drafts: options.drafts(),
     introduceApps: studio.introduceApps(),
     version,
     edition: "selfHosted",
@@ -203,6 +213,7 @@ function shellSources(options: ShellApiOptions) {
           FLAGS,
           ASSISTANTS,
           APPS_TOPIC,
+          CHANGES_TOPIC,
         ],
         load: whole,
       },

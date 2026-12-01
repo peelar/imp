@@ -45,8 +45,46 @@ export function appCall(gateway: AppRoutes, source: string): Call | undefined {
     : undefined;
 }
 
+/** A sentence for a count of rows. */
+const rowsWord = (n: number) => `${n} ${n === 1 ? "row" : "rows"}`;
+
 export function appsCalls(gateway: AppGateway): Calls {
+  const { changes } = gateway;
+
   return [
+    [
+      // Save a draft of an app's data: a row that changed in the app since stays, to be saved again once seen.
+      "appsChangesSave",
+      (args) => {
+        try {
+          const changedSince = changes.save(text(args, 0));
+
+          return changedSince.length === 0
+            ? ok
+            : refused(
+                `${rowsWord(changedSince.length)} changed in the app since the imp drafted ${changedSince.length === 1 ? "its change" : "their changes"}. Look at ${changedSince.length === 1 ? "it" : "them"} again, then save.`
+              );
+        } catch (error) {
+          return refused(why(error));
+        }
+      },
+    ],
+    [
+      "appsChangesRevert",
+      (args) => {
+        changes.revert(text(args, 0), text(args, 1));
+
+        return ok;
+      },
+    ],
+    [
+      "appsChangesDiscard",
+      (args) => {
+        changes.discard(text(args, 0));
+
+        return ok;
+      },
+    ],
     [
       "appsSync",
       async (args) => {

@@ -35,6 +35,14 @@ The app's database is a SQLite file on the host, `DATA_DIR/apps/<id>.sqlite`. Ev
 
 Versions run in slots. An app's live version runs in the slot named by its id. A draft being previewed runs beside it in `<id>~draft`, on a **copy** of the live data. The shell's views use the draft while there is one. The agent's actions always reach the live version unless they ask for the draft.
 
+## Drafts of your data
+
+With the **Drafts of your data** flag on (Settings → Flags, `data-drafts`), a batch of the imp's writes to an app's data waits for you instead of changing it at once (`host/src/apps/changes.ts`). The imp runs a write with `propose: true` and a `reason` whenever it changes many rows or changes data you did not just ask it to change: a routine, a cleanup, a thread over rows. A single change you ask for while you watch still runs at once.
+
+A draft is two copies of the live data taken together: `<id>~base`, kept as it was, and `<id>~changes`, where the app's live code runs the imp's writes. Comparing the two gives every row the draft changes, which the account stream carries as `drafts`, each with the imp's reason. Above the app's screen, the draft shows each row before and after, with Revert for one row, Save, and Discard draft. Nothing is live until you save.
+
+Save puts a row in only if the app still holds it as the draft found it. A row you changed in the app meanwhile stays in the draft, marked **Changed since**, with what the app holds now as its before; save again to put the imp's version in. The reasons and those marks are kept in `DATA_DIR/apps/<id>.changes.json`. Imp's cloud has no drafts of data yet.
+
 ## Live apps: reading your services
 
 An app can read your services and keep a copy current in its database ([Build an app](building-apps.md#reading-a-service)). What it may reach is in its code, as `connections`, and the preview's bar says it before you save: "Reads api.github.com with your github key, every 15 min." The host holds every `app.fetch` to those hosts, to reads, and to the keys the connections name (`host/src/apps/connections.ts`), and sends it from the host (`host/src/secrets/app-fetch.ts`), so the app's code never holds a key.

@@ -41,6 +41,7 @@ const cloudAccount = (status: string) => ({
   notices: [],
   flags: [],
   assistants: [],
+  drafts: [],
   introduceApps: false,
   version: "cloud",
   edition: "cloud",

@@ -4,7 +4,7 @@
 // smallest comfortable window (900x700) and a phone (390x844). The shots land in walkthrough/shots/, which
 // scripts/walkthrough.sh empties first and lists last.
 import { type ChildProcess, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test as base, expect, type Page } from "@playwright/test";
@@ -44,11 +44,26 @@ async function listening(child: ChildProcess) {
   });
 }
 
-export async function startHost(): Promise<{ host: Host; stop: () => void }> {
+/** Starts a test host, with the feature flags in `flags` turned on as the owner would in Settings. */
+export async function startHost(
+  flags: readonly string[] = []
+): Promise<{ host: Host; stop: () => void }> {
   ports += 2;
 
   const port = ports;
   const data = mkdtempSync(path.join(tmpdir(), "imp-walkthrough-"));
+
+  // Otherwise the test host chooses its own flags (host/scripts/test-host.ts): the app directory on.
+  if (flags.length > 0) {
+    writeFileSync(
+      path.join(data, "flags.json"),
+      JSON.stringify({
+        "app-directory": true,
+        ...Object.fromEntries(flags.map((flag) => [flag, true])),
+      })
+    );
+  }
+
   let log = "";
 
   const child = spawn(
@@ -128,13 +143,16 @@ export function faultsOf(page: Page) {
 }
 
 export const test = base.extend<{
+  /** The feature flags the test's host starts with on (`test.use({ flags: [...] })`). */
+  flags: readonly string[];
   host: Host;
   shots: (name: string, sizes?: readonly Size[]) => Promise<void>;
 }>({
   // The page goes first, so it closes before the host it talks to stops. Every walk fails on what the page reported
   // as broken (`faultsOf`).
-  host: async ({ page }, provide) => {
-    const { host, stop } = await startHost();
+  flags: [[], { option: true }],
+  host: async ({ page, flags }, provide) => {
+    const { host, stop } = await startHost(flags);
     const seen = faultsOf(page);
 
     try {

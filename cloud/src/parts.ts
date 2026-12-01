@@ -104,6 +104,7 @@ const NOT_YET = {
   notices: [],
   flags: [],
   assistants: [],
+  drafts: [],
   introduceApps: false,
   version: VERSION,
   edition: "cloud",

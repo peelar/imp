@@ -43,6 +43,7 @@ after(async () => {
 test("turned on in Settings, a flag is kept for the next start and changes nothing until then", async () => {
   assert.deepEqual(await flagStates(), [
     { key: "app-directory", on: false, next: false },
+    { key: "data-drafts", on: false, next: false },
   ]);
   assert.deepEqual(await call("flagsChoose", ["app-directory", true]), done);
   assert.deepEqual(
@@ -52,6 +53,7 @@ test("turned on in Settings, a flag is kept for the next start and changes nothi
 
   assert.deepEqual(await flagStates(), [
     { key: "app-directory", on: false, next: true },
+    { key: "data-drafts", on: false, next: false },
   ]);
 });
 
@@ -60,5 +62,6 @@ test("a flag turned on in Settings is on after a restart", async () => {
 
   assert.deepEqual(await flagStates(), [
     { key: "app-directory", on: true, next: true },
+    { key: "data-drafts", on: false, next: false },
   ]);
 });

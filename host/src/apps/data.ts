@@ -3,12 +3,139 @@
 import { copyFileSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import { copyJson } from "@earendil-works/chord/json";
-import { compile, int, obj } from "@earendil-works/pi-schema";
+import {
+  compile,
+  int,
+  map,
+  nul,
+  num,
+  obj,
+  str,
+  union,
+} from "@earendil-works/pi-schema";
 import type { Json, SqlValue } from "../../../sdk/app.ts";
 import { openSqliteFile, type SqlDatabase } from "../sql/sql.ts";
 import type { SqlRequest } from "./protocol.ts";
 
 const userVersion = compile(obj({ user_version: int() }));
+const tableName = compile(obj({ name: str() }));
+
+/** The user's tables in a database: SQLite's own are not the app's data. */
+const TABLES =
+  "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY name";
+
+/** The column a row's rowid is read under, which no app's column is named. */
+const KEY = "rowid~";
+
+/** A row of an app's data, by column. */
+export type Row = { readonly [column: string]: SqlValue };
+
+/** A slot's rows, by table and then by rowid. */
+export type Tables = Map<string, Map<string, Row>>;
+
+/** A row to put into a slot: `row` null deletes it; `expect` is what the slot must still hold. */
+export type RowPut = {
+  readonly table: string;
+  readonly key: string;
+  readonly row: Row | null;
+  readonly expect?: Row | null | undefined;
+};
+
+const quote = (name: string) => `"${name.replaceAll('"', '""')}"`;
+
+/** A row of an app's data as SQLite answers it: a table with a BLOB fails, and can't be drafted. */
+const plainRow = compile(map(union([nul(), num(), str()])));
+
+function plain(row: ReturnType<SqlDatabase["all"]>[number]): Row {
+  if (!plainRow.check(row)) {
+    throw new Error("A row holds a value JSON can't, such as a BLOB.");
+  }
+
+  return row;
+}
+
+/** Every row of every table in a database, by table and rowid. A table without rowids or with a BLOB is left out. */
+function readRows(db: SqlDatabase): Tables {
+  const tables: Tables = new Map();
+
+  const names = db
+    .all(TABLES)
+    .flatMap((row) => (tableName.check(row) ? [row.name] : []));
+
+  for (const name of names) {
+    try {
+      const rows = new Map<string, Row>();
+
+      for (const found of db.all(
+        `SELECT rowid AS ${quote(KEY)}, * FROM ${quote(name)}`
+      )) {
+        const { [KEY]: key, ...row } = found;
+
+        rows.set(String(key), plain(row));
+      }
+
+      tables.set(name, rows);
+    } catch {
+      // A table without rowids, or a value JSON can't hold: it can't be drafted.
+    }
+  }
+
+  return tables;
+}
+
+/** The row a database holds at a table and rowid, if any. */
+function rowAt(db: SqlDatabase, table: string, key: string) {
+  const found = db.get(`SELECT * FROM ${quote(table)} WHERE rowid = ?`, [
+    Number(key),
+  ]);
+
+  return found ? plain(found) : null;
+}
+
+/** Puts one row: none deletes it. */
+function putRow(db: SqlDatabase, put: RowPut) {
+  if (put.row === null) {
+    db.run(`DELETE FROM ${quote(put.table)} WHERE rowid = ?`, [
+      Number(put.key),
+    ]);
+
+    return;
+  }
+
+  const { row } = put;
+  const columns = Object.keys(row);
+
+  db.run(
+    `INSERT OR REPLACE INTO ${quote(put.table)} (rowid, ${columns.map(quote).join(", ")}) VALUES (?, ${columns.map(() => "?").join(", ")})`,
+    [Number(put.key), ...columns.map((column) => row[column] ?? null)]
+  );
+}
+
+/**
+ * Puts rows in one transaction. A row whose `expect` no longer matches what the database holds is left as it is, and
+ * its `<table>:<rowid>` is answered.
+ */
+function putRowsIn(db: SqlDatabase, puts: readonly RowPut[]) {
+  const changedSince: string[] = [];
+
+  db.transaction(() => {
+    for (const put of puts) {
+      const stale =
+        put.expect !== undefined &&
+        JSON.stringify(rowAt(db, put.table, put.key)) !==
+          JSON.stringify(put.expect);
+
+      if (stale) {
+        changedSince.push(`${put.table}:${put.key}`);
+      } else {
+        putRow(db, put);
+      }
+    }
+  });
+
+  return changedSince;
+}
+
 const changeCount = compile(obj({ n: int() }));
 
 export type AppData = ReturnType<typeof openAppData>;
@@ -61,6 +188,8 @@ export function openAppData(dir: string) {
   };
 
   return {
+    /** The directory the data is kept in. */
+    dir,
     has: (slot: string) => existsSync(file(slot)),
     /** The migrations a slot's data has had. */
     schemaVersion,
@@ -120,6 +249,12 @@ export function openAppData(dir: string) {
     },
     remove,
     close,
+    /** Every row of every table in a slot's data, by table and rowid: what a draft of the data is compared by. */
+    rows: (slot: string): Tables =>
+      existsSync(file(slot)) ? readRows(database(slot)) : new Map(),
+    /** Puts rows into a slot's data (putRowsIn): answers the rows left as they were because they changed since. */
+    putRows: (slot: string, puts: readonly RowPut[]) =>
+      putRowsIn(database(slot), puts),
     closeAll() {
       for (const db of open.values()) {
         db.close();

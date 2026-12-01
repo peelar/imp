@@ -14,6 +14,7 @@ import path from "node:path";
 import { bool, compile, obj, str } from "@earendil-works/pi-schema";
 import type { Caller, FetchAnswer, Json } from "../../../sdk/app.ts";
 import { checkFetch, readsLine } from "./connections.ts";
+import { appChanges, CHANGES_TOPIC } from "./changes.ts";
 import { openAppData } from "./data.ts";
 import {
   type AppInfo,
@@ -71,6 +72,10 @@ export type AgentApps = {
 };
 
 export { SYNC_TOPIC } from "./sync.ts";
+
+export { CHANGES_TOPIC } from "./changes.ts";
+
+export type { Draft } from "./changes.ts";
 
 export { hasAppData } from "./data.ts";
 
@@ -274,6 +279,8 @@ export function appGateway(options: GatewayOptions) {
     }
   };
 
+  const changes = gatewayChanges({ data, machine, uninstall, topics, log });
+
   const versions = appVersions({
     machine,
     data: fileSlotData(data, path.join(options.dataDir, "apps")),
@@ -291,6 +298,8 @@ export function appGateway(options: GatewayOptions) {
     apps: () => shown(slots),
     /** Each app's live version and draft, which only the studio moves (versions.ts). */
     ...versions,
+    /** Drafts of the apps' data, which the imp proposes and the person saves row by row (changes.ts). */
+    changes,
     /** The app and the operation name of a shell source such as `todosSetDone`, if an app owns it. */
     route: (source: string) => route(slots, source),
     fromShell: async (call: ShellCall) => {
@@ -327,6 +336,43 @@ export function appGateway(options: GatewayOptions) {
       data.closeAll();
     },
   };
+}
+
+/** Drafts of the apps' data, where a batch of the imp's writes lands for the person to review (changes.ts). */
+function gatewayChanges({
+  data,
+  machine,
+  uninstall,
+  topics,
+  log,
+}: {
+  readonly data: ReturnType<typeof openAppData>;
+  readonly machine: AppMachine;
+  readonly uninstall: (slot: string) => void;
+  readonly topics: Topics;
+  readonly log: (message: string) => void;
+}) {
+  const slots = machine.slots();
+
+  return appChanges({
+    data,
+    dir: data.dir,
+    apps: () => saved(slots),
+    running: (slot) => slots.get(slot),
+    install: async (slot, app) => {
+      await machine.install(slot, app);
+    },
+    uninstall,
+    call: async (call) => await run(machine, call),
+    changed: (id, live) => {
+      topics.changed(CHANGES_TOPIC);
+
+      if (live) {
+        topics.changed(appTopic(id));
+      }
+    },
+    log,
+  });
 }
 
 /** The saved apps' operations, as the imp's catalogue finds and runs them, and other assistants over MCP. */

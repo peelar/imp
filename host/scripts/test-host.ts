@@ -6,7 +6,7 @@
 // "app code: <id>", "preview app: <id>", "ask for a key: <service>", "ask for an api key: <hosts> | <header> | <prefix>",
 // "ask for a login: <site>", "sign in: <login>", "run: <command>" (with " | then run: <command>" for each step after
 // it) and "save routine: <name> | <cron> | <instruction>" and
-// "hand to rows: <app> | <row>=<title>, … | <instruction>" and "on mac: <op> | <path> | <to>" make it call the memory's, the studio's, the secrets', the
+// "hand to rows: <app> | <row>=<title>, … | <instruction>" and "propose: <app> | <action> | <args, JSON with ' for "> | <reason>" and "on mac: <op> | <path> | <to>" make it call the memory's, the studio's, the secrets', the
 // shell's and the routines' tools the same way, and "reply: <words>" makes it answer those words. Its
 // The model is "faux-1", with "faux-2" to fall back on: "refuse: <model>" (or "all") makes that model refuse as
 // ChatGPT refuses one the account's plan does not cover, "block: page" makes it fail with the web page a firewall
@@ -32,6 +32,7 @@ import {
   fauxToolCall,
   type FauxResponseFactory,
 } from "@earendil-works/pi-ai/providers/faux";
+import { isJsonValue } from "@earendil-works/chord/json";
 import { startHost } from "../src/host.ts";
 import { localProvider } from "../src/machine/local.ts";
 import { CHATGPT, openCredentialStore } from "../src/account/account.ts";
@@ -137,6 +138,24 @@ const TOOL_CALLS = [
           return { row, title };
         }),
         instruction,
+      });
+    },
+  },
+  {
+    // "propose: <app> | <action> | <args as JSON> | <reason>": a write on a draft of the app's data.
+    pattern: /propose: ([^"\\]+)/,
+    call: (asked: string) => {
+      const [app = "", action = "", args = "{}", reason = ""] =
+        asked.split(" | ");
+
+      const parsed: unknown = JSON.parse(args.replaceAll("'", '"'));
+
+      return fauxToolCall("run_action", {
+        app,
+        action,
+        args: isJsonValue(parsed) ? parsed : {},
+        propose: true,
+        reason,
       });
     },
   },
