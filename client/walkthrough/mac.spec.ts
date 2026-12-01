@@ -28,26 +28,69 @@ test.skip(
   "The Mac app's walkthrough runs on macOS."
 );
 
+/** The window the walk lays the app out in, in the page's pixels: a wide window, with the sidebar and the chat. */
+const WINDOW = { width: 1280, height: 800 };
+
+/**
+ * Opens the Mac app, with the scale its window is laid out at. On a screen too small for WINDOW, such as CI's 1024×768
+ * virtual Mac, the walk zooms the page out (see resize) so it sees the same wide layout everywhere; its shots are then
+ * that much smaller, and macOS's traffic lights, which don't zoom, sit a little over the page's top corner. IMP_WALK_SCREEN (`<width>x<height>`) stands in for the screen's work area, to try that on a large
+ * one.
+ */
+async function launch(env: Readonly<Record<string, string>>) {
+  const app = await electron.launch({
+    args: [path.join(ROOT, "client", "desktop", "out")],
+    env: Object.fromEntries(
+      Object.entries({ ...process.env, ...env }).flatMap(([name, value]) =>
+        value === undefined ? [] : [[name, value]]
+      )
+    ),
+  });
+
+  const [width = 0, height = 0] = (process.env.IMP_WALK_SCREEN ?? "")
+    .split("x")
+    .map(Number);
+
+  const area =
+    width > 0
+      ? { width, height }
+      : await app.evaluate(
+          ({ screen }) => screen.getPrimaryDisplay().workAreaSize
+        );
+
+  const scale = Math.min(
+    1,
+    Math.floor(
+      Math.min(area.width / WINDOW.width, area.height / WINDOW.height) * 20
+    ) / 20
+  );
+
+  return { app, scale };
+}
+
 /** Shoots the whole window as macOS draws it, its title bar and traffic lights included, with screencapture. */
 const shot = async (app: ElectronApplication, page: Page, name: string) => {
   await settle(page);
 
-  const bounds = await app.evaluate(({ BrowserWindow }) => {
+  // The window's own ID on macOS (\`window:<id>:0\`): screencapture shoots that window whole, whatever its scale.
+  const source = await app.evaluate(({ BrowserWindow }) => {
     const [window] = BrowserWindow.getAllWindows();
 
     window?.focus();
 
-    return window?.getBounds();
+    return window?.getMediaSourceId() ?? "";
   });
 
-  if (!bounds) {
+  const [, windowId = ""] = source.split(":");
+
+  if (!/^\d+$/.test(windowId)) {
     throw new Error("The app has no window.");
   }
 
   execFileSync("screencapture", [
     "-x",
     "-o",
-    `-R${bounds.x},${bounds.y},${bounds.width},${bounds.height}`,
+    `-l${windowId}`,
     path.join(SHOTS, `mac-${name}.png`),
   ]);
 };
@@ -111,17 +154,27 @@ async function walkMenuBar(app: ElectronApplication, page: Page) {
   await expect(page).toHaveURL(/\/settings$/);
 }
 
-/** Resizes the app's window, as a person drags it. */
+/**
+ * Resizes the app's window to a size in the page's pixels, as a person drags it. At a scale below 1 the window is that
+ * much smaller and the page zoomed out to match, so the page still has the pixels asked for.
+ */
 const resize = async (
   app: ElectronApplication,
-  width: number,
-  height: number
+  scale: number,
+  { width, height }: Readonly<{ width: number; height: number }>
 ) => {
   await app.evaluate(
     ({ BrowserWindow }, size) => {
-      BrowserWindow.getAllWindows()[0]?.setSize(size.width, size.height);
+      const [window] = BrowserWindow.getAllWindows();
+
+      window?.webContents.setZoomFactor(size.scale);
+      window?.setSize(size.width, size.height);
     },
-    { width, height }
+    {
+      width: Math.round(width * scale),
+      height: Math.round(height * scale),
+      scale,
+    }
   );
 };
 
@@ -129,16 +182,17 @@ test("the Mac app: onboarding, its places, a meeting, and an app the imp changes
   const { host, stop } = await startHost();
   const data = mkdtempSync(path.join(tmpdir(), "imp-mac-"));
 
-  const app = await electron.launch({
-    args: [path.join(ROOT, "client", "desktop", "out")],
-    env: { ...process.env, IMP_HOST: host.url, IMP_AGENT: "1", IMP_DATA: data },
+  const { app, scale } = await launch({
+    IMP_HOST: host.url,
+    IMP_AGENT: "1",
+    IMP_DATA: data,
   });
 
   try {
     const page = await app.firstWindow();
     const seen = faultsOf(page);
 
-    await resize(app, 1280, 800);
+    await resize(app, scale, WINDOW);
     await expect(id(page, "signin")).toBeVisible({ timeout: 20_000 });
     await shot(app, page, "onboarding-signin");
     await id(page, "signin").click();
@@ -168,9 +222,9 @@ test("the Mac app: onboarding, its places, a meeting, and an app the imp changes
     await id(page, "meeting-start").click();
     await expect(id(page, "meeting-bar")).toBeVisible();
     await shot(app, page, "meeting-recording");
-    await resize(app, 900, 700);
+    await resize(app, scale, { width: 900, height: 700 });
     await shot(app, page, "meeting-recording-small");
-    await resize(app, 1280, 800);
+    await resize(app, scale, WINDOW);
     await id(page, "meeting-stop").click();
     await expect(id(page, "meeting-bar")).toHaveCount(0, { timeout: 15_000 });
     await expect(id(page, "transcript")).toContainText("release notes", {
