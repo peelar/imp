@@ -50,10 +50,15 @@ export type Space =
   | "xl"
   | "xxl";
 
-/** The app's page: one column of reading, as wide as Imp's, centered, with its edge. Wrap the whole screen in it. */
+/**
+ * The app's page: one column, centered, with its edge. Wrap the whole screen in it. `reading` (the default) is as wide
+ * as Imp's own pages, for lists and forms; `wide` gives a dashboard's stats, charts and grids room on a desktop, and is
+ * the same on a phone.
+ */
 export declare function Page(props: {
   readonly children?: ReactNode;
   readonly gap?: Space;
+  readonly width?: "reading" | "wide";
 }): ReactNode;
 
 /** Things in a column (the default) or a row, `gap` apart. */

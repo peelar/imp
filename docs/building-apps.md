@@ -6,6 +6,7 @@ The imp builds apps for you when you ask. You can also write one yourself, or ch
   - `app.json`: the app's name, description and icon
   - `server.ts`: its data and operations, run in a worker on the agent's computer
   - `app.tsx`: its screen, a React component built from Imp's kit
+  - `app.css` (optional): its own layout, in the design system's tokens
 
 `host/src/studio/guide/GUIDE.md` is the guide the imp itself reads, and the most complete reference. This page walks through the same ideas with the Todos app.
 
@@ -120,7 +121,7 @@ export default {
 
 ## app.tsx
 
-The screen is a React component, the file's default export. The shell shows it in the app's tab, below its own bar, in a sandboxed frame with no origin of its own: it reaches nothing but the app's own operations, over a bridge to the shell (`client/src/frame/`). It imports only from `react` and `@imp/app`, Imp's kit (`sdk/kit.ts` lists all of it). The host builds each app's screen on its own, with esbuild, when the imp previews it or the shell asks for it (`host/src/studio/screens.ts`), so changing an app never rebuilds the shell.
+The screen is a React component, the file's default export. The shell shows it in the app's tab, below its own bar, in a sandboxed frame with no origin of its own: it reaches nothing but the app's own operations, over a bridge to the shell (`client/src/frame/`). It imports from `react`, `@imp/app`, Imp's kit (`sdk/kit.ts` lists all of it), and the libraries the frame carries for dates and numbers: `date-fns`, `d3-array`, `d3-scale` and `d3-shape` (`sdk/libraries.ts`, pinned in `client/package.json`). Nothing comes from the network, and the cloud installs nothing. The host builds each app's screen on its own, with esbuild, when the imp previews it or the shell asks for it (`host/src/studio/screens.ts`), so changing an app never rebuilds the shell.
 
 - `useRead<T>("list")` is that read's answer, live: undefined until it arrives, then again after every write, yours or the imp's. Arguments follow the name, in the order of `params`. A screen has room for **two** live reads at most, since each is a live stream and browsers allow six connections per server; put everything the screen shows in one read's answer, as an object, and filter and sort in the screen.
 - `useWrite("setDone")` is that write: call it with the write's params in order, `setDone(todo.id, !todo.done)`. It answers `{ ok, error }` and never throws.
@@ -192,10 +193,16 @@ export default function Todos() {
 }
 ```
 
-Build the screen from the kit's parts (`Page`, `Stack`, `Row`, `Section`, `ListRow`, `Text` with its roles, `Button` with its variants, `TextField`, `Checkbox`, `Tabs`, `Empty`, `Callout` and the rest) and it looks like the rest of Imp, in light and dark ([The design system](design.md)): the kit has no colour, font or size props on purpose. The full Todos screen, in `client/apps/todos/app.tsx`, is a complete example.
+Build the screen from the kit's parts and it looks like the rest of Imp, in light and dark ([The design system](design.md)): the kit has no colour, font or size props on purpose. Besides the controls and lists (`Page`, `Stack`, `Row`, `Section`, `ListRow`, `Text`, `Button`, `TextField`, `Tabs`, `Empty`, …) it has the parts a finished screen is made of: `Header` (the title, a line about now, the main action), `Stats` of `Stat`s, `Grid` of `Card`s, `Table`, `Timeline`, `Badge`, `Field`, `Sheet` (a panel at the window's edge for a form or an item's detail), `Menu` (quieter choices behind one button), and charts: `BarChart`, `LineChart`, `Sparkline` and a calendar `Heatmap`. `useToday()` gives today's date. `Page width="wide"` gives a dashboard room on a desktop.
+
+An `app.css` beside the screen may lay it out where `Stack`, `Row` and `Grid` can't, such as a week of seven columns. Like the shell's own stylesheets, it takes its colours, type and spacing from the tokens: a preview refuses a colour, a font or pixel spacing of its own, there or in the screen's `style` props, and `@import`, `url()` and `@font-face` (`host/src/studio/look.ts`).
+
+`client/recipes/` holds eight finished apps, each a kind people ask for: `runs`, `reading`, `budget`, `habits`, `people`, `journal`, `planner` and `collection`. `app_code` writes them beside a new app in the imp's workspace (`apps/recipes/`), and the imp copies the closest one and changes it, so a new app starts finished. They are also the best examples to read. `host/test/studio.test.ts` previews each one.
 
 ## Try it
 
 After you add or change an app in `client/apps/` by hand, restart the host (`pnpm start`), which reads the apps Imp ships when it starts, and run `node cloud/scripts/shipped.ts`, which writes the cloud's copy of them.
 
 When the imp changes an app, it builds the screen through `preview_app`, and you see a preview with Save and Discard. See [Apps](apps.md) for how that works.
+
+After you change a recipe, run `node cloud/scripts/shipped.ts` too: the cloud keeps them in its copy of the guide.

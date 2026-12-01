@@ -1,0 +1,25 @@
+/* Today's page and the past side by side on a wide window, one over the other on a phone. Layout only: the colours,
+   type and spacing are the tokens'. */
+.journal {
+  display: grid;
+  align-items: start;
+  gap: var(--space-xl);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.journal-past {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xl);
+}
+
+@media (min-width: 60rem) {
+  .journal {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+
+  .journal-today {
+    position: sticky;
+    top: var(--space-md);
+  }
+}

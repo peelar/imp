@@ -31,7 +31,7 @@ import {
   readAppFiles,
   readApps,
 } from "../apps/apps.ts";
-import type { CodeStore, Kept, StudioGuide } from "./kept.ts";
+import type { CodeStore, Kept, Recipe, StudioGuide } from "./kept.ts";
 
 /** The server.ts and app.json Imp keeps for an app it ships, by id. */
 export type ImpServers = ReadonlyMap<string, AppFiles>;
@@ -49,8 +49,39 @@ export const guideOnDisk = (): StudioGuide => {
     sdk: readFileSync(path.join(sdk, "app.ts"), "utf-8"),
     kit: readFileSync(path.join(sdk, "kit.ts"), "utf-8"),
     starter: readAppFiles(path.join(guide, "starter")),
+    recipes: recipesIn(
+      path.join(import.meta.dirname, "..", "..", "..", "client", "recipes")
+    ),
   };
 };
+
+/**
+ * The recipes in `dir`, by id. Their server.ts imports the SDK as an app in the agent's workspace does, from apps/sdk.ts:
+ * where the imp copies a recipe to.
+ */
+const recipesIn = (dir: string): Recipe[] =>
+  readdirSync(dir, { withFileTypes: true })
+    .flatMap((entry) => {
+      if (!entry.isDirectory()) {
+        return [];
+      }
+
+      const files = readAppFiles(path.join(dir, entry.name));
+
+      return [
+        {
+          id: entry.name,
+          files: {
+            ...files,
+            "server.ts": files["server.ts"].replace(
+              '"../../../sdk/app.ts"',
+              '"../sdk.ts"'
+            ),
+          },
+        },
+      ];
+    })
+    .toSorted((a, b) => a.id.localeCompare(b.id));
 
 /** The files that say an app of Imp's runs as the repository has it, and that the person uninstalled an app. */
 const INSTALLED = "installed";

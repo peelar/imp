@@ -46,6 +46,9 @@ export default {
         "src/kit/kit.ts",
         "apps/*/app.tsx",
         "apps/*/server.ts",
+        // The recipes: whole apps the imp starts from (host/src/studio/guide), shipped in its guide.
+        "recipes/*/app.tsx",
+        "recipes/*/server.ts",
         "desktop/main/main.ts",
         "desktop/preload/preload.ts",
         "walkthrough/*.spec.ts",
@@ -53,6 +56,7 @@ export default {
       project: [
         "src/**/*.{ts,tsx}",
         "apps/*/*.{ts,tsx}",
+        "recipes/*/*.{ts,tsx}",
         "scripts/*.ts",
         "desktop/*.ts",
         "walkthrough/*.ts",

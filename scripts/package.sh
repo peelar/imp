@@ -26,7 +26,7 @@ host)
 	trap 'rm -rf "$stage"' EXIT
 	# The repository's files the host reads, as git lists them (tracked, and new ones not ignored): the host, the SDK
 	# the imp builds apps against, the apps Imp ships, and the Mac installer it serves. Then the built shell.
-	(cd "$root" && git ls-files --cached --others --exclude-standard -- LICENSE host sdk client/apps scripts/install-mac.sh |
+	(cd "$root" && git ls-files --cached --others --exclude-standard -- LICENSE host sdk client/apps client/recipes scripts/install-mac.sh |
 		tar -cf - -T -) | tar -xf - -C "$stage"
 	cp -R "$root/client/dist" "$stage/client/dist"
 	# The host's production dependencies, as the workspace lockfile pins them (pnpm deploy). They go in

@@ -1,0 +1,54 @@
+/* The week: a column a day on a wide window, a day under another on a phone. Layout only: the colours, type and
+   spacing are the tokens'. */
+.planner-week {
+  display: grid;
+  border-top: 1px solid var(--ink-strong);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.planner-day {
+  display: flex;
+  min-height: 4rem;
+  flex-direction: column;
+  padding: var(--space-sm);
+  border-bottom: 1px solid var(--line-subtle);
+  gap: var(--space-sm);
+}
+
+.planner-today {
+  background: var(--surface-soft);
+}
+
+.planner-event {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: var(--space-xs) var(--space-sm);
+  border: 0;
+  border-left: 2px solid var(--accent);
+  background: var(--surface-page);
+  color: inherit;
+  cursor: pointer;
+  gap: var(--space-xxs);
+  text-align: start;
+}
+
+.planner-event:hover {
+  background: var(--surface-soft);
+}
+
+@media (min-width: 52rem) {
+  .planner-week {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+
+  .planner-day {
+    min-height: 18rem;
+    border-right: 1px solid var(--line-subtle);
+    border-bottom: 0;
+  }
+
+  .planner-day:last-child {
+    border-right: 0;
+  }
+}

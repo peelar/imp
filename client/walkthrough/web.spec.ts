@@ -280,6 +280,41 @@ test("the imp builds an app, previews it and the person saves it", async ({
   await shots("build-5-undo", ["wide"]);
 });
 
+test("the imp builds an app from a recipe, and the person logs into it through its sheet", async ({
+  page,
+  host,
+  shots,
+}) => {
+  await ready(host, "github", "todos");
+  await page.goto(host.url);
+  await expect(id(page, "home")).toBeVisible({ timeout: 15_000 });
+  // As the guide asks of a new app: its code, the closest recipe copied over it, then a preview.
+  await say(page, "app code: runs");
+  await say(page, "run: cp apps/recipes/runs/* apps/runs/");
+  await say(page, "preview app: runs");
+  // The person opens the new app from the sidebar, as an app built after the first one.
+  await page.goto(`${host.url}/runs`);
+  await expect(id(page, "preview-save")).toBeVisible({ timeout: 30_000 });
+
+  const frame = page.frameLocator("[data-testid=app-frame]");
+
+  await expect(frame.getByTestId("runs-empty")).toBeVisible();
+  await shots("recipe-1-empty");
+  await frame.getByTestId("runs-add").click();
+  await expect(frame.getByTestId("runs-sheet")).toBeVisible();
+  await frame.getByLabel("Distance in km").fill("8.4");
+  await frame.getByLabel("Time in minutes").fill("46");
+  await shots("recipe-2-sheet");
+  await frame.getByTestId("runs-save").click();
+  await expect(frame.getByTestId("runs-week")).toContainText("8.4");
+  await expect(frame.getByTestId("runs-table")).toContainText("8.4");
+  await shots("recipe-3-logged");
+  await frame.getByRole("button", { name: "Units and goal" }).click();
+  await frame.getByText("Goal: 30 km a week").click();
+  await expect(frame.getByTestId("runs-week")).toContainText("goal 30");
+  await shots("recipe-4-goal", ["wide"]);
+});
+
 test("the keyboard: ⌘ held shows each control's keys, and the chords press them", async ({
   page,
   host,

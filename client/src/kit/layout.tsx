@@ -18,16 +18,21 @@ export type Space =
 
 const gapOf = (gap: Space) => (gap === "none" ? "0" : `var(--space-${gap})`);
 
-/** The app's page: one column of reading, as wide as Imp's, centered, with its edge. */
+/** The app's page: one column of reading, as wide as Imp's, centered, with its edge; `wide` for a dashboard. */
 export function Page({
   children,
   gap = "lg",
+  width = "reading",
 }: {
   readonly children?: ReactNode;
   readonly gap?: Space;
+  readonly width?: "reading" | "wide";
 }) {
   return (
-    <div className="k-page" style={{ gap: gapOf(gap) }}>
+    <div
+      className={`k-page${width === "wide" ? " k-page-wide" : ""}`}
+      style={{ gap: gapOf(gap) }}
+    >
       {children}
     </div>
   );
@@ -72,6 +77,7 @@ export function Stack({
   return (
     <div
       className={`k-stack${grow ? " k-grow" : ""}`}
+      data-direction={direction}
       data-testid={testId}
       style={{
         flexDirection: direction,

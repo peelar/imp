@@ -127,12 +127,17 @@ export default defineConfig({
         "sdk/app.ts",
         "client/desktop/**",
         "client/apps/*/server.ts",
+        "client/recipes/*/server.ts",
       ],
       rules: { "react-hooks/rules-of-hooks": "off" },
     },
     {
       // The shell, its kit, the frame and the apps' screens run in a page: a browser's, or the Mac app's sandboxed one.
-      files: ["client/src/**", "client/apps/*/app.tsx"],
+      files: [
+        "client/src/**",
+        "client/apps/*/app.tsx",
+        "client/recipes/*/app.tsx",
+      ],
       env: { browser: true, node: false },
       rules: { "no-restricted-imports": inPage() },
     },
@@ -185,7 +190,9 @@ export default defineConfig({
       files: [
         "*.config.ts",
         "client/apps/*/server.ts",
+        "client/recipes/*/server.ts",
         "client/apps/*/app.tsx",
+        "client/recipes/*/app.tsx",
         "cloud/src/worker.ts",
         "cloud/alchemy.run.ts",
       ],

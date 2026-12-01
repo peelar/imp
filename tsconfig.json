@@ -22,6 +22,7 @@
     "host/test",
     "sdk/app.ts",
     "client/apps/*/server.ts",
+    "client/recipes/*/server.ts",
     "client/scripts",
     "scripts/*.ts",
     "*.config.ts"

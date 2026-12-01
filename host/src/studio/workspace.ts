@@ -7,6 +7,7 @@ import {
   APP_CSS,
   APP_FILES,
   APP_ID,
+  appFileEntries,
   type AppFiles,
   withCss,
 } from "../apps/apps.ts";
@@ -63,6 +64,12 @@ export function agentWorkspace(options: AgentWorkspaceOptions) {
    * and the app kit its app.tsx is (`@imp/app`, whose every export kit.ts describes).
    */
   const reading = (base: string): WorkspaceFile[] => [
+    ...guide.recipes.flatMap(({ id, files }) =>
+      appFileEntries(files).map(([name, content]) => ({
+        file: `${base}/recipes/${id}/${name}`,
+        content,
+      }))
+    ),
     { file: `${base}/GUIDE.md`, content: guide.guide },
     { file: `${base}/sdk.ts`, content: guide.sdk },
     {
@@ -136,8 +143,14 @@ export function agentWorkspace(options: AgentWorkspaceOptions) {
       const base = `${options.workspace()}/apps`;
       const beside = reading(base);
 
-      // The app's folder, which makes the apps folder too.
-      await makeDir(`${base}/${id}`);
+      // The app's folder, which makes the apps folder too, and the recipes' folders.
+      await Promise.all(
+        [id, ...guide.recipes.map((recipe) => `recipes/${recipe.id}`)].map(
+          async (dir) => {
+            await makeDir(`${base}/${dir}`);
+          }
+        )
+      );
 
       const failures = await Promise.all(
         [

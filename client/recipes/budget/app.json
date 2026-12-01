@@ -1,0 +1,6 @@
+{
+  "id": "budget",
+  "name": "Budget",
+  "symbol": "symbol:icon.wallet",
+  "description": "What you spend and earn, each category against its limit, month by month."
+}

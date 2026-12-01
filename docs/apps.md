@@ -56,11 +56,13 @@ The bar says how the last sync went ("Synced 3 min ago", or "Sync failing for 20
 
 1. **The imp writes the folder**
 
-   `app_code(app)` writes the app's current code into `apps/<id>/` in the imp's workspace (a working starter for a new app), with the build guide, the SDK and the kit its screen is built from (`kit.ts`). The imp edits the three files. An app you install from the **App directory** or a GitHub link starts the same way: the imp clones the repository and copies its app folder into `apps/<id>/`.
+   `app_code(app)` writes the app's current code into `apps/<id>/` in the imp's workspace (a working starter for a new app), with the build guide, the SDK, the kit its screen is built from (`kit.ts`) and the recipes (`apps/recipes/`, from `client/recipes/`): finished apps the imp copies the closest of for a new one. The imp edits the three files. An app you install from the **App directory** or a GitHub link starts the same way: the imp clones the repository and copies its app folder into `apps/<id>/`.
 
 2. **It asks for a preview**
 
-   `preview_app(app)` makes the host take only that folder from the computer. The host loads the server code, applies its migrations to a copy of your data, and builds the screen on its own with esbuild (`host/src/studio/screens.ts`), in well under a second; the shell itself never rebuilds. If anything fails, the imp gets the error and where it is.
+   `preview_app(app)` makes the host take only that folder from the computer. The host loads the server code, applies its migrations to a copy of your data, and builds the screen on its own with esbuild (`host/src/studio/screens.ts`), in well under a second; the shell itself never rebuilds. If anything fails, the imp gets the error and where it is. It also checks the screen keeps to the design system (`host/src/studio/look.ts`).
+
+   Once the preview is up, the host takes pictures of it for the imp: it writes the app frame's files to the imp's computer, loads the screen there in a headless Chrome of its own (agent-browser's `imp-look` session, apart from the browser you watch), answers its reads from the preview's data, and shoots it on a desktop in light and a phone in dark (`host/src/studio/pictures.ts`). The imp gets them with what to check, and `look_at_app` takes them again, such as after it added sample entries to the preview with `run_action(draft: true)`. The chat shows only the tool's first line. Without a computer, or when the pictures fail, the preview still shows and the imp is told why.
 
 3. **You try it**
 

@@ -63,7 +63,15 @@ export type StudioGuide = {
   readonly kit: string;
   /** A new app's files, with `{{id}}` and `{{name}}` in app.json. */
   readonly starter: AppFiles;
+  /**
+   * Whole apps to start from (client/recipes), each a kind of app people ask for, built the way the guide says: the
+   * imp copies the closest one and changes it, so a new app starts finished rather than from a list of notes.
+   */
+  readonly recipes: readonly Recipe[];
 };
+
+/** A recipe: its id, which is its folder's name, and its files. */
+export type Recipe = { readonly id: string; readonly files: AppFiles };
 
 /** The apps' code as the studio reads it: what it keeps, and what Imp ships. */
 export type StudioCode = {

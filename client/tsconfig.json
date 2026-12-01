@@ -20,5 +20,5 @@
       "react/*": ["./node_modules/@types/react/*"]
     }
   },
-  "include": ["src", "apps/*/app.tsx", "../sdk/kit.ts"]
+  "include": ["src", "apps/*/app.tsx", "recipes/*/app.tsx", "../sdk/kit.ts"]
 }

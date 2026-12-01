@@ -7,10 +7,11 @@ Imp's shell, the app you open, looks like a catalogue: white paper, black ink, o
 | `design/tokens.css` | The tokens, as CSS custom properties: colours, the type scale, spacing, the widths a column of reading runs to, and motion |
 | `design/look.css` | The text styles, one class per role of type (`t-body`, `t-label`…) |
 | `kit/kit.css` | The controls' and parts' looks, for the components in `kit/`: `Button`, `IconButton`, `TextField`, `Switch`, `Segmented`, `Tabs`, `Section`, `ListRow`, `Callout`, `ErrorNote`, `Dialog`, `Confirm` and the rest |
+| `kit/blocks.css` | The building blocks' and charts' looks (`kit/blocks.tsx`, `kit/charts.tsx`): `Header`, `Stat`, `Card`, `Badge`, `Table`, `Timeline`, `Sheet`, `Menu`, `BarChart`, `LineChart`, `Sparkline`, `Heatmap`. The heatmap's steps mix the accent into the soft surface, so they follow both schemes |
 
 The kit (`client/src/kit/kit.ts`) is what a screen is built from, the shell's and every app's alike: an app's screen imports it as `@imp/app` (`sdk/kit.ts`, [Building apps](building-apps.md)).
 
-`pnpm check` runs `scripts/design.ts`, which refuses a font, size, line height or weight, a colour of its own, or spacing in pixels in any other stylesheet or component under `client/src/`, in its CSS and in a component's `style`. A 1px hairline and a negative margin that lines a control up with the text beside it are allowed. Stylelint (`pnpm lint:css`) keeps the stylesheets themselves in order. The apps under `client/apps/` are built from the kit too, and are not checked.
+`pnpm check` runs `scripts/design.ts`, which refuses a font, size, line height or weight, a colour of its own, or spacing in pixels in any other stylesheet or component under `client/src/`, in its CSS and in a component's `style`. A 1px hairline and a negative margin that lines a control up with the text beside it are allowed. Stylelint (`pnpm lint:css`) keeps the stylesheets themselves in order. The apps under `client/apps/` and `client/recipes/` are built from the kit too, and are not checked here; every app's screen and `app.css` are checked by the same rules when the imp previews it (`host/src/studio/look.ts`, which `scripts/design.ts` takes its rules from).
 
 ## Tokens
 
@@ -28,7 +29,7 @@ The type scale has one token per role, `--type-display-xl` through `--type-code`
 
 Spacing sits on a 4px grid: `--space-xxs` (2px), `xs` (4), `sm` (8), `ms` (12), `md` (16), `lg` (24), `xl` (32) and `xxl` (48), and `--space-page` (20), an app's page edge. Use the tokens for `gap`, `padding` and `margin`, such as `padding: var(--space-sm) var(--space-md)`, and the kit's `Stack` and `Row` take them by name (`gap="sm"`).
 
-Widths: `--measure-form` for a form, `--measure-note` for a note or card, and `--measure-page` for a page of reading. An app's column is `--measure-page` wide inside `--space-page`, centered, and what the shell puts above an app's screen sits in the same column. A wide window's columns have widths of their own: `--measure-sidebar` and `--measure-chat` for the chat beside a page. `--measure-bar` is how tall the bar across the top of each is.
+Widths: `--measure-form` for a form, `--measure-note` for a note or card, `--measure-page` for a page of reading, and `--measure-wide` for an app's dashboard (`Page width="wide"`). An app's column is `--measure-page` wide inside `--space-page`, centered, and what the shell puts above an app's screen sits in the same column. A wide window's columns have widths of their own: `--measure-sidebar` and `--measure-chat` for the chat beside a page. `--measure-bar` is how tall the bar across the top of each is.
 
 ## Layout
 

@@ -174,6 +174,38 @@ test("preview_app refuses a screen that imports what the frame has not, or uses 
   writeFileSync(path.join(notesDir, "app.tsx"), screen);
 });
 
+test("app_code writes the recipes beside a new app, and each previews as the imp copies it", async () => {
+  const recipes = path.join(notesDir, "..", "recipes");
+  const ids = readdirSync(recipes);
+
+  assert.ok(ids.length >= 8, `the recipes: ${ids.join(", ")}`);
+
+  for (const id of ids) {
+    // As the guide asks: app_code for the new app, then the recipe copied over its starter.
+    // oxlint-disable-next-line no-await-in-loop -- the agent works through one tool call at a time.
+    assert.equal((await toolRow(`Please write app code: ${id}`)).failed, false);
+
+    const folder = path.join(notesDir, "..", id);
+
+    for (const name of ["app.json", "app.tsx", "server.ts", "app.css"]) {
+      const from = path.join(recipes, id, name);
+
+      writeFileSync(
+        path.join(folder, name),
+        existsSync(from) ? readFileSync(from, "utf-8") : ""
+      );
+    }
+
+    // oxlint-disable-next-line no-await-in-loop -- as above.
+    const shown = await toolRow(`Please preview app: ${id}`);
+
+    assert.equal(shown.failed, false, `${id}: ${JSON.stringify(shown.text)}`);
+    assert.match(JSON.stringify(shown.text), /The preview is ready/);
+    // oxlint-disable-next-line no-await-in-loop -- as above.
+    assert.deepEqual(await call("appsDiscard", [id]), done);
+  }
+});
+
 test("only a draft is saved or discarded and only a save undone; Save makes the draft the app, on the person's data", async () => {
   const refusals = await Promise.all(
     [

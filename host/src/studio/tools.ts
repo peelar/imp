@@ -84,7 +84,14 @@ async function appCode(options: StudioToolsOptions, id: string) {
     what = "the app as Imp ships it, which the user does not have installed";
   }
 
-  return `Wrote ${base}/${id}/ (${what}). Read ${base}/GUIDE.md before you change it; call preview_app("${id}") when it is ready.`;
+  const recipes = options.guide.recipes.map((recipe) => recipe.id).join(", ");
+
+  const start =
+    draft || live || shipped
+      ? ""
+      : ` For a new app, first copy the closest recipe in ${base}/recipes/ (${recipes}) over it, keeping app.json's id "${id}" and name, then change it into what the user asked for.`;
+
+  return `Wrote ${base}/${id}/ (${what}). Read ${base}/GUIDE.md before you change it.${start} Call preview_app("${id}") when it is ready.`;
 }
 
 export function studioTools(options: StudioToolsOptions) {
@@ -94,7 +101,7 @@ export function studioTools(options: StudioToolsOptions) {
       section(
         "studio",
         () =>
-          `You build apps for the user, and change them, when they ask. An app is a folder of three files you write in ${options.workspaceDir()}/apps/<id>/: call app_code first (it writes the app's current code, or a starter, and apps/GUIDE.md, which explains the rest), edit, then call preview_app. The user tries the preview in the app's tab and saves it; you never can. Keep improving it with them until they do. When the user asks you to build them an app, build a new one from app_code's starter, under an id no app has, even where Imp ships one like it (such as GitHub); start from an app they have, or one Imp ships, only when they ask to change or install that one. To install an app from a GitHub repository, clone it on your computer, copy its app folder (app.json, app.tsx and server.ts) to apps/<its id>/ in your workspace, and preview it. An app that reads a service needs the user's key for it, such as the GitHub app's key named github: never wait for one. Build and preview the app anyway, and if your secrets list no such key, ask for it with request_secret and tell the user the app fills in once they add it.`
+          `You build apps for the user, and change them, when they ask. An app is a folder of three files you write in ${options.workspaceDir()}/apps/<id>/: call app_code first (it writes the app's current code, or a starter, and apps/GUIDE.md, which explains the rest), edit, then call preview_app. The user tries the preview in the app's tab and saves it; you never can. Keep improving it with them until they do. When the user asks you to build them an app, build a new one under an id no app has, starting from the closest of the finished recipes app_code writes to apps/recipes/ (a tracker of runs, a reading list, a budget, habits, people, a journal, …) rather than from its starter, even where Imp ships one like it (such as GitHub); start from an app they have, or one Imp ships, only when they ask to change or install that one. To install an app from a GitHub repository, clone it on your computer, copy its app folder (app.json, app.tsx and server.ts) to apps/<its id>/ in your workspace, and preview it. An app that reads a service needs the user's key for it, such as the GitHub app's key named github: never wait for one. Build and preview the app anyway, and if your secrets list no such key, ask for it with request_secret and tell the user the app fills in once they add it.`
       ),
     ],
     tools: [

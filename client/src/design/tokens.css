@@ -118,6 +118,9 @@
   --measure-note: 34rem;
   --measure-page: 46rem;
 
+  /* A page of an app that is more to look over than to read, such as a dashboard: its stats and charts side by side. */
+  --measure-wide: 72rem;
+
   /* A wide window's columns: the sidebar beside every page, and the chat beside an app. */
   --measure-sidebar: 17rem;
   --measure-chat: 23rem;

@@ -117,73 +117,45 @@ export default {
 - Say why it failed by the status: 401 is the key; 403 is the key's access, or an organization's SSO (GitHub names it in the `X-GitHub-SSO` header); 5xx is the service failing or timing out, usually a request that is too big. Never blame the key for a 5xx.
 - Operations answer from `app.db`, not from `app.fetch`: a read runs again after every write.
 
+## Start from a recipe
+
+`apps/recipes/` holds finished apps, each built the way this guide asks: `runs` (a tracker with weekly bars and a calendar), `reading` (shelves of cards with progress), `budget` (money by month and category, against limits), `habits` (today's checks and streaks), `people` (who to get back to, with a timeline), `journal` (a page a day, mood over time, a two-column layout in app.css), `planner` (a week, a column a day) and `collection` (a searchable gallery with a wish list). For a new app, copy the closest one into `apps/<id>/`, keep `app.json`'s id and give it the app's name, then change the data, the operations and the screen into what the user asked for. Read one even when none is close: it shows how the parts fit.
+
 ## app.tsx
 
-The screen is a React component, the file's default export. The shell shows it in the app's tab, below its own bar and inside a scroll, in a sandboxed frame: it reaches nothing but the app's own operations. It imports only from `react` and `@imp/app`, the kit; `apps/kit.ts` lists everything the kit has.
+The screen is a React component, the file's default export. The shell shows it in the app's tab, below its own bar and inside a scroll, in a sandboxed frame: it reaches nothing but the app's own operations, and loads nothing from the network. It imports from `react`, `@imp/app` (the kit; `apps/kit.ts` lists every part with its props) and these libraries, which the frame carries:
 
-- `useRead<T>("events")` is that read's answer, live: undefined until it arrives, then again after every write, by the user or by you. Arguments follow the name, in the order of `params`. **Use one read**: each is a live stream, and the shell has room for two at most. Put everything the screen shows in one read's answer, as an object, and filter and sort in the screen.
-- `useWrite("addEvent")` is that write: call it with the write's params in order, `addEvent(title, day)`. It answers `{ ok, error }` and never throws.
+- `date-fns`: dates. `format`, `parseISO`, `startOfWeek`, `addDays`, `differenceInCalendarDays`, …
+- `d3-array`: numbers. `sum`, `mean`, `rollup`, `group`, `bin`, …
+- `d3-scale` and `d3-shape`: scales and SVG paths, for a chart the kit lacks.
+
+Nothing else: `preview_app` refuses any other import.
+
+- `useRead<T>("overview")` is that read's answer, live: undefined until it arrives, then again after every write, by the user or by you. Arguments follow the name, in the order of `params`. **Use one read**: each is a live stream, and the shell has room for two at most. Put everything the screen shows in one read's answer, as an object, and filter, group and add up in the screen.
+- `useWrite("add")` is that write: call it with the write's params in order, `add(date, km)`. It answers `{ ok, error }` and never throws; show `error` beside the field it's about. Run a write from a press with `startTransition(async () => { await add(…); })`.
+- `useToday()` is today as YYYY-MM-DD. Work out weeks and streaks from it; never call `new Date()` while rendering.
 - `preview_app` refuses a screen that reads or writes an operation server.ts does not have, or reads a write.
-- Keep the screen's own state with `useState`; it starts over each time the tab opens.
+- Keep the screen's own state with `useState`; it starts over each time the tab opens. A setting the screen must remember (a unit, a goal) goes through a write.
 
-```tsx
-import { useState } from "react";
-import {
-  Button,
-  FieldRow,
-  ListRow,
-  Page,
-  Text,
-  TextField,
-  useRead,
-  useWrite,
-} from "@imp/app";
+## Design
 
-type Event = { id: string; title: string; day: string };
+Imp's look is the "Catalogue": white paper, black ink, square corners, one cobalt accent, a display serif for titles and numbers, small mono capitals for labels. The kit's parts carry it in light and dark, so build every screen from them and it looks like Imp. An app that is a form and a list looks unfinished: give the person the answer they open the app for.
 
-export default function Calendar() {
-  const events = useRead<Event[]>("events") ?? [];
-  const addEvent = useWrite("addEvent");
-  const [title, setTitle] = useState("");
-  const add = () => {
-    if (title.trim()) {
-      void addEvent(title.trim(), "2026-11-13");
-      setTitle("");
-    }
-  };
+- **Lead with the answer.** Start with `Header` (the title, a line that says something true now, such as "Last run Tuesday" or "3 people to get back to", and the actions). Then what matters most, large: `Stats` of two to four `Stat`s (this week against last, with a `detail` in a `tone`), today's list, what's next. Charts and history come after.
+- **One main action.** The `Header`'s one `primary` Button ("Log a run", "Add a book") opens a `Sheet` with the form. Never put a form at the top of the screen. Quieter choices (units, sorting, a goal) go in a `Menu`; a row's own actions in its `Menu` or an `IconButton`.
+- **Show the shape of the data.** Over time: `BarChart` per week or month, the current one `highlight`ed, or `LineChart` for a trend. Days: `Heatmap`. Against a target: `Progress` with words beside it ("214 of 502 pages"). Many things: `Grid` of `Card`s to look over, `Table` to compare columns, `ListRow`s in `Section`s to work through, `Timeline` for a history.
+- **Width.** `Page width="wide"` for a dashboard of stats, charts and grids; the default reading width for lists and forms. Both are one column on a phone.
+- **Words.** Plain and specific: "Get back to", "Read in 2026", "Nothing planned today". `plural(n, "run")`, `when(date)`. Badges for states ("Overdue", "Race").
+- **Empty and early.** `Empty` with what to do first ("Log your first run, or ask your imp to add the ones you remember"). When this month or week has nothing yet, show the last one rather than a wall of zeros.
 
-  return (
-    <Page>
-      <FieldRow>
-        <TextField
-          value={title}
-          onChange={setTitle}
-          onSubmit={add}
-          label="New event"
-          placeholder="New event"
-        />
-        <Button
-          variant="primary"
-          onPress={add}
-          disabled={!title.trim()}
-          testId="event-add"
-        >
-          Add
-        </Button>
-      </FieldRow>
-      {events.map((e) => (
-        <ListRow key={e.id}>
-          <Text role="mono" tone="muted">
-            {e.day}
-          </Text>
-          <Text role="lead">{e.title}</Text>
-        </ListRow>
-      ))}
-    </Page>
-  );
-}
-```
+Icons are the kit's `Icon` and `IconButton`, by name, and app.json's `symbol` is one too, as `symbol:icon.<name>`: activity add arrow-left arrow-right barbell bell bicycle book bookmark calendar camera chart chat check clock coffee compose delete document drop ellipsis eye filter fire flag folder gift globe heart home key leaf lightbulb link list lock mail map microphone money moon music note notebook package pencil people person phone pin play receipt refresh repeat rocket search send settings share sparkles star sun tag target timer todos trophy wallet warning.
 
-Look: Imp's "Catalogue" style. White paper, black ink, square corners, one cobalt accent. Build the screen from the kit's parts (`Page`, `Stack`, `Row`, `Section`, `ListRow`, `Text` with its roles, `Button` with its variants, `TextField`, `Checkbox`, `Tabs`, `Empty`, `Callout`, …) and it looks like the rest of Imp, in light and dark: the kit has no colour, font or size props on purpose. Use plain elements (`div`, `span`) only to group kit parts; style them with no colours or fonts of their own. Icons are the kit's `Icon` and `IconButton`, by name, and app.json's `symbol` is one too, as `symbol:<name>`: back close compose add microphone send search copy more delete forward home person messages notifications settings repeat activity bookmark document list cart sort filter heart reply share ellipsis photo play pause moon pin link check checkmark at hashtag calendar book layers lock people stop circle alert pencil waveform info camera star chart sparkles refresh menu download package mail emoji translate bag phone article radio clock flag folder gift globe key leaf lightbulb money music note notebook rocket tag target timer trophy wallet.
+### app.css
 
-The build explains what it refuses, with the file, the line and the code there: read the message and fix that line. The Todos app (`app_code("todos")`) is a complete example.
+An optional `app.css` beside app.tsx lays the screen out where the kit's `Stack`, `Row` and `Grid` can't, such as the planner's seven columns or the journal's two. Give plain `div`s and `section`s a class and style them there. It takes every colour, font and space from the design tokens: `var(--ink-strong)`, `var(--ink-muted)`, `var(--accent)`, `var(--surface-page)`, `var(--surface-soft)`, `var(--line-subtle)`, `var(--space-xs)` … `var(--space-xxl)`. `preview_app` refuses a colour, a font or a spacing in pixels of its own there and in app.tsx's style props, and `@import`, `url()` and `@font-face`. Use `@media (min-width: …rem)` for the desktop's layout, phone first.
+
+## Look at it
+
+`preview_app` answers with pictures of the screen, on a desktop in light and a phone in dark, read from the preview's data. Look at them as the user will and fix what's off before you tell them it's ready. A new app's preview is empty: add a few realistic entries with `run_action(…, draft: true)` (they stay in the preview, never reach the saved app) and call `look_at_app` to see it in use.
+
+The build explains what it refuses, with the file, the line and the code there: read the message and fix that line.
