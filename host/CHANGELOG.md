@@ -1,5 +1,12 @@
 # @imp/host
 
+## 0.31.4
+
+### Patch Changes
+
+- cd372cb: When you ask your imp for a new app, it now starts from one of eight finished ones (runs, reading, budget, habits, people, journal, planner, collection) and shapes it into what you asked for, following a design guide: the answer first, one main button, forms in a side panel, charts for what changes over time. Apps can also use a wider page for dashboards.
+- 6a3a7df: Apps your imp builds can look much better: the kit gains headers, stats, cards, tables, timelines, sheets, menus and charts (bars, lines, sparklines and a calendar heatmap), screens can use date-fns and d3 for dates and numbers, and an app may lay itself out with its own stylesheet in Imp's colours and type. Your imp now also takes pictures of each preview, on a desktop and a phone, and checks how it looks before it shows you.
+
 ## 0.31.3
 
 ### Patch Changes
