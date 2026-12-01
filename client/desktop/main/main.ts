@@ -1,6 +1,6 @@
 // The Mac app's main process: one window that shows the shell from `app://imp` (serve.ts), the host it was given, the
 // Swift helper for meetings and dictation, shared folders, the ChatGPT sign-in window, the updater's files, the Dock's
-// badge, and the menu a Mac app has. The page reaches all of it through `window.imp` (preload.ts), on one IPC channel
+// badge, and the menu bar with the shell's commands (menu.ts). The page reaches all of it through `window.imp` (preload.ts), on one IPC channel
 // that answers only the app's own page, by the calls calls.ts lists.
 //
 // The host is given, not assumed (`host()`): IMP_HOST when set (the walkthrough, and later a host this app starts in
@@ -12,13 +12,13 @@ import {
   app,
   BrowserWindow,
   ipcMain,
-  Menu,
   nativeTheme,
   type IpcMainInvokeEvent,
 } from "electron";
 import { shellCalls } from "./calls.ts";
 import { Helper } from "./helper.ts";
 import { openLink, report } from "./links.ts";
+import { setMenu } from "./menu.ts";
 import {
   closeStorage,
   rendererDir,
@@ -48,6 +48,9 @@ const CALLS = shellCalls({
   },
   helper,
   window: () => window,
+  showCommands: (commands) => {
+    setMenu(commands, press);
+  },
 });
 
 const isCall = (name: string): name is keyof typeof CALLS =>
@@ -74,28 +77,10 @@ const send = (event: string, value: Json) => {
   window?.webContents.send(`imp:${event}`, value);
 };
 
-function menu() {
-  const template: Electron.MenuItemConstructorOptions[] = [
-    { role: "appMenu" },
-    { role: "editMenu" },
-    {
-      label: "View",
-      submenu: [
-        { role: "reload" },
-        ...(app.isPackaged ? [] : [{ role: "toggleDevTools" as const }]),
-        { type: "separator" },
-        { role: "resetZoom" },
-        { role: "zoomIn" },
-        { role: "zoomOut" },
-        { type: "separator" },
-        { role: "togglefullscreen" },
-      ],
-    },
-    { role: "windowMenu" },
-  ];
-
-  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
-}
+/** Presses the control that answers to `chord` on the shell's page, for a command chosen from the menu bar. */
+const press = (chord: string) => {
+  send("command", chord);
+};
 
 function open() {
   const made = new BrowserWindow({
@@ -166,7 +151,7 @@ async function start() {
   helper.on("heard", (value) => {
     send("heard", value);
   });
-  menu();
+  setMenu([], press);
   open();
   // Neither holds the window back: the helper and the updater's folder come up beside it.
   await Promise.all([

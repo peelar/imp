@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useState } from "react";
 import type { Composer } from "../features/chat/composer-state.ts";
 import { useFocused, useKeyboard, useStill, useTouch, useWide } from "./env.ts";
-import { useKeys } from "./keys.ts";
+import { useKeys, useMenuCommands } from "./keys.ts";
 import { go, type Place } from "./nav.ts";
 import { NO_GITHUB, type Shell } from "./shell.ts";
 import type { Account, AppTile, ChatState } from "./types.ts";
@@ -118,6 +118,8 @@ export function useShellValue({
   }, [docked]);
 
   const held = useKeys(focusComposer);
+
+  useMenuCommands();
   const { clear, setDraft } = composer;
 
   return useMemo<Shell>(

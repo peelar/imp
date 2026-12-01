@@ -1,6 +1,7 @@
 // What the shell's page may ask the Mac app for, by name, over the one IPC channel main.ts answers. Each call checks
 // its arguments against a pi-schema schema first: they come from a page, which is outside the main process.
 import {
+  arr,
   bool,
   compile,
   num,
@@ -13,6 +14,7 @@ import { app, type BrowserWindow } from "electron";
 import { chatgptSignIn } from "./chatgpt.ts";
 import { cloudPoll, cloudSignIn, forgetSession } from "./cloud.ts";
 import type { Helper } from "./helper.ts";
+import type { Command } from "./menu.ts";
 import { openLink, said } from "./links.ts";
 import { chooseFolder, folders, macDo, removeFolder } from "./mac-folders.ts";
 import { saveHost, savedHost } from "./places.ts";
@@ -24,6 +26,8 @@ export type CallsContext = {
   readonly rememberHost: (address: string) => void;
   readonly helper: Helper;
   readonly window: () => BrowserWindow | undefined;
+  /** Puts the commands on the shell's screen in the menu bar. */
+  readonly showCommands: (commands: readonly Command[]) => void;
 };
 
 const NO_MEETING = {
@@ -55,6 +59,22 @@ function define<A, R>(args: Validator<A>, run: (given: A) => R | Promise<R>) {
   };
 }
 
+/** The commands on the shell's screen: each a chord with ⌘ or ⌃ in it, and the control's name. */
+const commands = compile(
+  tuple([
+    arr(
+      obj({
+        chord: str({
+          pattern:
+            "^(Control\\+)?(Alt\\+)?(Shift\\+)?Meta\\+[^+]{1,6}$|^Control\\+[^+]{1,6}$",
+        }),
+        label: str({ minLength: 1, maxLength: 80 }),
+      }),
+      { maxItems: 40 }
+    ),
+  ])
+);
+
 const request = compile(
   tuple([
     obj({ op: str(), path: str(), to: str(), text: str() }, { open: true }),
@@ -66,6 +86,7 @@ export function shellCalls({
   rememberHost,
   helper,
   window,
+  showCommands,
 }: CallsContext) {
   const meeting = async (
     op: string,
@@ -125,6 +146,9 @@ export function shellCalls({
     }),
     quit: define(NONE, () => {
       app.quit();
+    }),
+    setCommands: define(commands, ([list]) => {
+      showCommands(list);
     }),
   };
 }

@@ -52,6 +52,10 @@ contextBridge.exposeInMainWorld("imp", {
   chooseMacFolder: async () => await ask("chooseMacFolder"),
   removeMacFolder: async (at: string) => await ask("removeMacFolder", at),
   macDo: async (request: Json) => await ask("macDo", request),
+  setCommands: (commands: readonly { chord: string; label: string }[]) => {
+    tell("setCommands", [...commands]);
+  },
+  onCommand: follow("command"),
   badge: (count: number) => {
     tell("badge", count);
   },

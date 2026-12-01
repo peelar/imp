@@ -52,6 +52,65 @@ const shot = async (app: ElectronApplication, page: Page, name: string) => {
   ]);
 };
 
+/** The menu bar as macOS shows it: each menu by its title, with each command's name and keys. */
+const menuBar = async (app: ElectronApplication) =>
+  await app.evaluate(({ Menu }) =>
+    (Menu.getApplicationMenu()?.items ?? []).map((menu) => ({
+      title: menu.label,
+      commands: (menu.submenu?.items ?? []).flatMap((item) =>
+        item.type === "normal" && item.label !== ""
+          ? [`${item.label} ${item.accelerator ?? ""}`.trim()]
+          : []
+      ),
+    }))
+  );
+
+/** Chooses a command from the menu bar, as a person clicks it. */
+const choose = async (
+  app: ElectronApplication,
+  title: string,
+  name: string
+) => {
+  const found = await app.evaluate(
+    ({ Menu }, asked) => {
+      const command = Menu.getApplicationMenu()
+        ?.items.find((menu) => menu.label === asked.title)
+        ?.submenu?.items.find((item) => item.label === asked.name);
+
+      command?.click();
+
+      return command !== undefined;
+    },
+    { title, name }
+  );
+
+  expect(found, `${title} → ${name} in the menu bar`).toBe(true);
+};
+
+/** The menu bar has the commands on the screen, with their keys, and one chosen there presses its control. */
+async function walkMenuBar(app: ElectronApplication, page: Page) {
+  await expect
+    .poll(async () => await menuBar(app))
+    .toEqual(
+      expect.arrayContaining([
+        {
+          title: "Imp",
+          commands: expect.arrayContaining(["Settings Command+,"]),
+        },
+        {
+          title: "File",
+          commands: expect.arrayContaining(["New chat Command+N"]),
+        },
+        {
+          title: "Go",
+          commands: expect.arrayContaining(["GitHub Command+1"]),
+        },
+      ])
+    );
+  await choose(app, "Imp", "Settings");
+  await expect(page).toHaveURL(/\/settings$/);
+}
+
 /** Resizes the app's window, as a person drags it. */
 const resize = async (
   app: ElectronApplication,
@@ -94,6 +153,8 @@ test("the Mac app: onboarding, its places, a meeting, and an app the imp changes
     await expect(id(page, "keys-Meta+,")).toBeVisible();
     await shot(app, page, "github-keys");
     await page.keyboard.up("Meta");
+
+    await walkMenuBar(app, page);
 
     await id(page, "home-entry").click();
     await expect(id(page, "home")).toBeVisible();

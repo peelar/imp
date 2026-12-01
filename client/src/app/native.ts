@@ -68,6 +68,11 @@ export type Native = {
   readonly macDo: (
     request: Json
   ) => Promise<{ ok: boolean; error: string; value: Json }>;
+  /** Puts the commands on the screen in the menu bar (desktop/main/menu.ts); one chosen there comes back by its chord. */
+  readonly setCommands: (
+    commands: readonly { chord: string; label: string }[]
+  ) => void;
+  readonly onCommand: (listener: (chord: string) => void) => () => void;
   /** Shows a count on the Dock icon; 0 clears it. */
   readonly badge: (count: number) => void;
   /** Quits the app. */
