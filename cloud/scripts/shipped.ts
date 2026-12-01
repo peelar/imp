@@ -7,7 +7,8 @@
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { readApps } from "../../host/src/apps/apps.ts";
-import { buildScreen } from "../../host/src/studio/screens.ts";
+import { build } from "esbuild-wasm";
+import { buildScreen } from "../../host/src/studio/studio.ts";
 
 const root = path.join(import.meta.dirname, "..", "..");
 
@@ -16,7 +17,7 @@ export const shippedApps = async () =>
   await Promise.all(
     readApps(path.join(root, "client", "apps")).map(async (app) => ({
       ...app,
-      screen: await buildScreen(app.id, app.files["app.tsx"] ?? ""),
+      screen: await buildScreen(build, app.id, app.files["app.tsx"] ?? ""),
     }))
   );
 

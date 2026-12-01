@@ -1,17 +1,13 @@
 // The person's Install and Uninstall, apart from the decisions on a draft (decisions.ts). Install puts in an app Imp
 // ships, as the onboarding does with GitHub and the app directory with Todos; Uninstall removes any app with its data.
 import { setTimeout } from "node:timers/promises";
-import {
-  APP_ID,
-  type AppFiles,
-  appInfo,
-  type AppGateway,
-} from "../apps/apps.ts";
-import type { CodeFolders } from "./code.ts";
+import { APP_ID, type AppFiles } from "../apps/apps.ts";
+import type { CodeStore, ReadApp, StudioGateway } from "./kept.ts";
 
 export type InstallsOptions = {
-  readonly gateway: AppGateway;
-  readonly folders: CodeFolders;
+  readonly gateway: StudioGateway;
+  readonly folders: CodeStore;
+  readonly readApp: ReadApp;
   /** The repository's apps, which the person can install as Imp ships them. */
   readonly shipped: ReadonlyMap<string, AppFiles>;
   /** Tells the open shells that the apps changed. */
@@ -43,7 +39,7 @@ export function appInstalls(options: InstallsOptions) {
         throw new Error(`The ${id} app is already installed.`);
       }
 
-      const app = appInfo(files, id);
+      const app = await options.readApp(files, id);
 
       const loading = gateway
         .restore(id, { app })

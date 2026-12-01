@@ -1,13 +1,18 @@
 // The person's side of making an app: only they save. Save makes the draft live and keeps the version before it,
 // Discard drops the draft, and Undo restores the version the last save replaced.
-import { appInfo, readAppFiles, type AppGateway } from "../apps/apps.ts";
-import { type CodeFolders, type ImpServers, withImpServer } from "./code.ts";
-import type { VersionHistory } from "./history.ts";
+import { type ImpServers, withImpServer } from "./code.ts";
+import type {
+  CodeStore,
+  ReadApp,
+  StudioGateway,
+  VersionHistory,
+} from "./kept.ts";
 
 export type DecisionsOptions = {
-  readonly gateway: AppGateway;
-  readonly folders: CodeFolders;
+  readonly gateway: StudioGateway;
+  readonly folders: CodeStore;
   readonly history: VersionHistory;
+  readonly readApp: ReadApp;
   /** The apps whose server code is Imp's (code.ts): Undo brings back their screen, with Imp's server code. */
   readonly imp: ImpServers;
   /** Tells the open shells that the apps changed. */
@@ -68,15 +73,15 @@ export function appDecisions(options: DecisionsOptions) {
 
     // The data goes back too, unless it has had no migration since: then what the person entered since stays.
     const restoreData =
-      entry.code === undefined || entry.schema !== gateway.schemaVersion(id);
+      entry.files === undefined || entry.schema !== gateway.schemaVersion(id);
 
-    if (entry.code === undefined) {
+    if (entry.files === undefined) {
       // The save made the app: undoing it removes the app, with the rest of its folder.
       await gateway.restore(id, undefined);
       folders.remove(id);
     } else {
-      const previous = appInfo(
-        withImpServer(readAppFiles(entry.code), options.imp.get(id)),
+      const previous = await options.readApp(
+        withImpServer(entry.files, options.imp.get(id)),
         id
       );
 
@@ -114,7 +119,7 @@ export function appDecisions(options: DecisionsOptions) {
         return "";
       }
 
-      if (entry.code === undefined) {
+      if (entry.files === undefined) {
         return "remove";
       }
 

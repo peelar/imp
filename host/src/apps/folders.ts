@@ -90,34 +90,73 @@ export const OPERATIONS_TOPIC = "apps:operations";
 const why = (cause: unknown) =>
   cause instanceof Error ? cause.message : String(cause);
 
-/** An app from its files; throws with what to fix when app.json or server.ts is wrong. */
-export function appInfo(files: AppFiles, id: string): AppInfo {
+/** server.ts without its types: Node's own stripping on a self-hosted host, esbuild-wasm's in Imp's cloud. */
+export type StripTypes = (source: string) => string | Promise<string>;
+
+const nodeStrip = (source: string) =>
+  stripTypeScriptTypes(source, { mode: "strip" });
+
+/** An app from its files, with server.ts stripped by `strip`; throws with what to fix when app.json or server.ts is wrong. */
+export async function appInfoWith(
+  strip: StripTypes,
+  files: AppFiles,
+  id: string
+): Promise<AppInfo> {
   const meta = readAppJson(files["app.json"], id);
+
   let code: string;
 
   try {
-    code = stripTypeScriptTypes(files["server.ts"], { mode: "strip" });
+    code = await strip(files["server.ts"]);
   } catch (error) {
     throw new Error(`apps/${id}/server.ts does not parse: ${why(error)}`, {
       cause: error,
     });
   }
 
-  return {
-    id,
-    name: meta.name === undefined || meta.name === "" ? id : meta.name,
-    description: meta.description ?? "",
-    symbol: meta.symbol?.startsWith("symbol:")
-      ? meta.symbol
-      : "symbol:icon.layers",
-    cover:
-      meta.cover && /^assets\/[\w/.-]+$/.test(meta.cover) ? meta.cover : "",
-    impServer: meta.server === "imp",
-    files,
-    code,
-    hash: createHash("sha256").update(code).digest("hex").slice(0, 16),
-  };
+  return described({ files, id, meta, code });
 }
+
+/** An app from its files; throws with what to fix when app.json or server.ts is wrong. */
+export function appInfo(files: AppFiles, id: string): AppInfo {
+  const meta = readAppJson(files["app.json"], id);
+  let code: string;
+
+  try {
+    code = nodeStrip(files["server.ts"]);
+  } catch (error) {
+    throw new Error(`apps/${id}/server.ts does not parse: ${why(error)}`, {
+      cause: error,
+    });
+  }
+
+  return described({ files, id, meta, code });
+}
+
+/** The app its checked app.json and its server code describe. */
+const described = ({
+  files,
+  id,
+  meta,
+  code,
+}: {
+  readonly files: AppFiles;
+  readonly id: string;
+  readonly meta: ReturnType<typeof readAppJson>;
+  readonly code: string;
+}): AppInfo => ({
+  id,
+  name: meta.name === undefined || meta.name === "" ? id : meta.name,
+  description: meta.description ?? "",
+  symbol: meta.symbol?.startsWith("symbol:")
+    ? meta.symbol
+    : "symbol:icon.layers",
+  cover: meta.cover && /^assets\/[\w/.-]+$/.test(meta.cover) ? meta.cover : "",
+  impServer: meta.server === "imp",
+  files,
+  code,
+  hash: createHash("sha256").update(code).digest("hex").slice(0, 16),
+});
 
 function readAppJson(text: string, id: string) {
   let meta: unknown;

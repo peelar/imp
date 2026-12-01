@@ -13,7 +13,7 @@
 import path from "node:path";
 import { bool, compile, obj, str } from "@earendil-works/pi-schema";
 import type { Caller, FetchAnswer, Json } from "../../../sdk/app.ts";
-import { checkFetch } from "./connections.ts";
+import { checkFetch, readsLine } from "./connections.ts";
 import { openAppData } from "./data.ts";
 import {
   type AppInfo,
@@ -23,14 +23,13 @@ import {
 } from "./folders.ts";
 import { type AppMachine, appMachine } from "./socket.ts";
 import { appSync, SYNC_TOPIC } from "./sync.ts";
-import { appVersions } from "./versions.ts";
+import { appVersions, fileSlotData, type SlotData } from "./versions.ts";
 import { appWatch } from "./watch.ts";
 import type { Topics } from "../live/live.ts";
 import type { Machine } from "../machine/machine.ts";
 import {
   type Args,
   type FetchRequest,
-  type Manifest,
   type Operation,
   SYNC,
 } from "./protocol.ts";
@@ -40,11 +39,12 @@ export {
   APP_FILES,
   APP_ID,
   appInfo,
+  appInfoWith,
   readAppFiles,
   readApps,
 } from "./folders.ts";
 
-export type { AppFiles, AppInfo } from "./folders.ts";
+export type { AppFiles, AppInfo, StripTypes } from "./folders.ts";
 
 export { appTopic, OPERATIONS_TOPIC } from "./folders.ts";
 
@@ -155,7 +155,56 @@ export const appsOn = (runtime: AppRuntime) => ({
   fromShell: async (call: ShellCall) => await fromShell(runtime, call),
 });
 
-export type { Which } from "./versions.ts";
+export type { SlotData, Which } from "./versions.ts";
+
+/** A runtime that also starts and stops versions, which the studio moves: a facet per slot in Imp's cloud. */
+export type VersionsRuntime = AppRuntime &
+  Pick<AppMachine, "install" | "uninstall">;
+
+/** The key the live version of app `id` reads with that the owner has not added, such as "github"; "" for none. */
+const needsKey =
+  (runtime: Pick<AppRuntime, "known">, keyHosts: GatewayOptions["keyHosts"]) =>
+  (id: string) =>
+    runtime
+      .known(id)
+      ?.manifest.connections.find(
+        ({ secret }) => secret !== undefined && keyHosts(secret) === undefined
+      )?.secret ?? "";
+
+/** What the version the shell shows reads, in words: "Reads api.github.com with your github key, every 15 min." */
+const readsOf =
+  (runtime: Pick<AppRuntime, "slots" | "known">) => (id: string) => {
+    const slot = runtime.slots().has(draftSlot(id)) ? draftSlot(id) : id;
+    const manifest = runtime.known(slot)?.manifest;
+
+    return manifest ? readsLine(manifest) : "";
+  };
+
+/**
+ * The apps' versions on a runtime of their own, as the studio moves them and the shell lists them, by the same rules as
+ * the gateway's. Imp's cloud uses it, with its slots' data in facets; a self-hosted host has the whole gateway.
+ */
+export const versionsOn = (
+  runtime: VersionsRuntime,
+  {
+    data,
+    keyHosts,
+  }: { readonly data: SlotData; readonly keyHosts: GatewayOptions["keyHosts"] }
+) => ({
+  apps: () => shown(runtime.slots()),
+  ...appVersions({
+    machine: runtime,
+    data,
+    install: async (slot, app) => (await runtime.install(slot, app)).manifest,
+    uninstall: (slot) => {
+      runtime.uninstall(slot);
+    },
+  }),
+  reads: readsOf(runtime),
+  needs: needsKey(runtime, keyHosts),
+  /** Imp's cloud runs no syncs yet. */
+  syncLine: (_id: string) => "",
+});
 
 const reply = compile(obj({ ok: bool() }, { open: true }));
 const explained = compile(obj({ error: str() }, { open: true }));
@@ -182,14 +231,7 @@ export function appGateway(options: GatewayOptions) {
 
   const slots = machine.slots();
 
-  /** The key the live version of app `id` reads with that the owner has not added, such as "github"; "" for none. */
-  const needs = (id: string) =>
-    machine
-      .known(id)
-      ?.manifest.connections.find(
-        ({ secret }) =>
-          secret !== undefined && options.keyHosts(secret) === undefined
-      )?.secret ?? "";
+  const needs = needsKey(machine, options.keyHosts);
 
   const sync = appSync({
     dataDir: path.join(options.dataDir, "apps"),
@@ -231,8 +273,7 @@ export function appGateway(options: GatewayOptions) {
 
   const versions = appVersions({
     machine,
-    data,
-    scratchDir: path.join(options.dataDir, "apps"),
+    data: fileSlotData(data, path.join(options.dataDir, "apps")),
     install: async (slot, app) => (await machine.install(slot, app)).manifest,
     uninstall,
   });
@@ -265,12 +306,7 @@ export function appGateway(options: GatewayOptions) {
     /** The owner added or removed a key: what waited for one syncs now. */
     keysChanged: sync.resume,
     /** What the version the shell shows reads, in words: "Reads api.github.com with your github key, every 15 min." */
-    reads: (id: string) => {
-      const slot = slots.has(draftSlot(id)) ? draftSlot(id) : id;
-      const manifest = machine.known(slot)?.manifest;
-
-      return manifest ? readsLine(manifest) : "";
-    },
+    reads: readsOf(machine),
     /** Loads every app, so a failure shows in the log at start rather than at the first call. */
     async start() {
       await Promise.all(
@@ -332,33 +368,6 @@ async function checkedFetch(
     secret,
     address,
   });
-}
-
-const EVERY_WORDS = {
-  "15m": "every 15 min",
-  "1h": "every hour",
-  "6h": "every 6 hours",
-  "1d": "once a day",
-} as const;
-
-/** What a version reads, in words; "" when it reads nothing. */
-function readsLine({ connections, every, watch }: Manifest) {
-  if (connections.length === 0) {
-    return "";
-  }
-
-  const hosts = connections.map(({ host, secret }) =>
-    secret ? `${host} with your ${secret} key` : host
-  );
-
-  const watched = watch.map((url) => url.replace(/^https:\/\//, ""));
-
-  const often = every ? `, ${EVERY_WORDS[every]}` : "";
-
-  const changes =
-    watched.length > 0 ? `, and when ${watched.join(" or ")} changes` : "";
-
-  return `Reads ${hosts.join(", ")}${often}${changes}.`;
 }
 
 /** The saved apps: the ones in the slot named by their id. */

@@ -15,10 +15,9 @@ import {
 } from "node:fs";
 import path from "node:path";
 import { compile, int, obj } from "@earendil-works/pi-schema";
-import type { AppFiles } from "../apps/apps.ts";
+import { readAppFiles } from "../apps/apps.ts";
 import { type CodeFolders, writeApp } from "./code.ts";
-
-const HISTORY_MS = 48 * 3_600_000;
+import { HISTORY_MS, type SavedOver, type VersionHistory } from "./kept.ts";
 
 const metaJson = compile(obj({ schema: int() }));
 
@@ -30,19 +29,6 @@ export type VersionHistoryOptions = {
     readonly schemaVersion: (id: string) => number;
   };
 };
-
-/** A saved-over version. */
-export type SavedOver = {
-  readonly dir: string;
-  /** How many migrations the app's data had. */
-  readonly schema: number;
-  /** The version's files, as a folder; undefined when the save made the app. */
-  readonly code: string | undefined;
-  /** The copy of the app's data. */
-  readonly data: string;
-};
-
-export type VersionHistory = ReturnType<typeof versionHistory>;
 
 /** What meta.json says, which the host wrote; throws when the file is missing, is not JSON or says something else. */
 function readMeta(file: string) {
@@ -57,7 +43,7 @@ function readMeta(file: string) {
   return meta;
 }
 
-export function versionHistory(options: VersionHistoryOptions) {
+export function versionHistory(options: VersionHistoryOptions): VersionHistory {
   const { folders, data } = options;
 
   /** The app's saved-over versions, oldest first. */
@@ -66,36 +52,36 @@ export function versionHistory(options: VersionHistoryOptions) {
 
     return existsSync(dir)
       ? readdirSync(dir)
-          .filter((name) => /^\d+$/.test(name))
-          .sort((a, b) => Number(a) - Number(b))
+          .flatMap((name) => (/^\d+$/.test(name) ? [Number(name)] : []))
+          .sort((a, b) => a - b)
       : [];
   };
 
+  const dirOf = (id: string, at: number) =>
+    path.join(folders.history(id), String(at));
+
+  const savedOver = (id: string, at: number): SavedOver => {
+    const dir = dirOf(id, at);
+    const code = path.join(dir, "code");
+
+    return {
+      id,
+      at,
+      schema: readMeta(path.join(dir, "meta.json")).schema,
+      files: existsSync(code) ? readAppFiles(code) : undefined,
+      data: path.join(dir, "data.sqlite"),
+    };
+  };
+
   return {
-    /** The version the app's last save replaced, if any. */
-    latest(id: string): SavedOver | undefined {
-      const entry = entries(id).at(-1);
+    latest(id) {
+      const at = entries(id).at(-1);
 
-      if (entry === undefined) {
-        return undefined;
-      }
-
-      const dir = path.join(folders.history(id), entry);
-      const code = path.join(dir, "code");
-
-      return {
-        dir,
-        schema: readMeta(path.join(dir, "meta.json")).schema,
-        code: existsSync(code) ? code : undefined,
-        data: path.join(dir, "data.sqlite"),
-      };
+      return at === undefined ? undefined : savedOver(id, at);
     },
-    /**
-     * Keeps the app's live version, files and data, before a save replaces it. `live` is undefined when the save makes
-     * the app: the entry then says only that there was nothing. Answers where the entry and its copy of the data are.
-     */
-    keep(id: string, live: AppFiles | undefined) {
-      const dir = path.join(folders.history(id), String(Date.now()));
+    keep(id, live) {
+      const at = Date.now();
+      const dir = dirOf(id, at);
       const copy = path.join(dir, "data.sqlite");
 
       mkdirSync(dir, { recursive: true });
@@ -110,20 +96,15 @@ export function versionHistory(options: VersionHistoryOptions) {
         JSON.stringify({ schema: data.schemaVersion(id) })
       );
 
-      return { dir, data: copy };
+      return { id, at, data: copy };
     },
-    /** Forgets one saved-over version: the save failed, or Undo restored it. */
-    forget(entry: { readonly dir: string }) {
-      rmSync(entry.dir, { recursive: true, force: true });
+    forget({ id, at }) {
+      rmSync(dirOf(id, at), { recursive: true, force: true });
     },
-    /** Keeps every saved-over version for 48 hours, and the newest one longer. */
-    prune(id: string) {
-      for (const entry of entries(id).slice(0, -1)) {
-        if (Date.now() - Number(entry) > HISTORY_MS) {
-          rmSync(path.join(folders.history(id), entry), {
-            recursive: true,
-            force: true,
-          });
+    prune(id) {
+      for (const at of entries(id).slice(0, -1)) {
+        if (Date.now() - at > HISTORY_MS) {
+          rmSync(dirOf(id, at), { recursive: true, force: true });
         }
       }
     },

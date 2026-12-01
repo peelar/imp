@@ -18,6 +18,7 @@ import {
   existsSync,
   mkdirSync,
   readdirSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -30,9 +31,26 @@ import {
   readAppFiles,
   readApps,
 } from "../apps/apps.ts";
+import type { CodeStore, Kept, StudioGuide } from "./kept.ts";
 
 /** The server.ts and app.json Imp keeps for an app it ships, by id. */
 export type ImpServers = ReadonlyMap<string, AppFiles>;
+
+/**
+ * The guide, the SDK and the app kit, and the starter, as this checkout or release has them. Found from this file, when
+ * asked: Imp's cloud imports this module too, where it has no files (cloud/src/guide.json).
+ */
+export const guideOnDisk = (): StudioGuide => {
+  const guide = path.join(import.meta.dirname, "guide");
+  const sdk = path.join(import.meta.dirname, "..", "..", "..", "sdk");
+
+  return {
+    guide: readFileSync(path.join(guide, "GUIDE.md"), "utf-8"),
+    sdk: readFileSync(path.join(sdk, "app.ts"), "utf-8"),
+    kit: readFileSync(path.join(sdk, "kit.ts"), "utf-8"),
+    starter: readAppFiles(path.join(guide, "starter")),
+  };
+};
 
 /** The files that say an app of Imp's runs as the repository has it, and that the person uninstalled an app. */
 const INSTALLED = "installed";
@@ -61,9 +79,6 @@ export const withImpServer = (
     ? { ...files, "app.json": imp["app.json"], "server.ts": imp["server.ts"] }
     : files;
 
-/** The versions of an app the host keeps as a folder of their own. */
-type Kept = "live" | "draft";
-
 export type CodeFolders = ReturnType<typeof codeFolders>;
 
 /** Writes an app's files as the folder `dir`. */
@@ -75,7 +90,9 @@ export const writeApp = (dir: string, files: AppFiles) => {
   }
 };
 
-export function codeFolders(dataDir: string) {
+export function codeFolders(dataDir: string): CodeStore & {
+  readonly history: (id: string) => string;
+} {
   const root = path.join(dataDir, "code");
 
   const folder = (id: string, ...rest: string[]) =>

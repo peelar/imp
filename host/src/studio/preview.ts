@@ -1,21 +1,17 @@
 // The agent's side of making an app: a preview. The studio takes the app's folder from the agent's workspace, tries
 // its server code on a copy of the data, builds its screen (screens.ts), and only then makes it the app's draft, which
 // the shell shows in the app's tab with Save and Discard.
-import {
-  type AppFiles,
-  appInfo,
-  type AppGateway,
-  type Which,
-  type Manifest,
-} from "../apps/apps.ts";
-import type { CodeFolders, ImpServers } from "./code.ts";
+import type { AppFiles, AppInfo, Manifest, Which } from "../apps/apps.ts";
+import type { ImpServers } from "./code.ts";
+import type { CodeStore, ReadApp, StudioGateway } from "./kept.ts";
 import type { ScreenCache } from "./screens.ts";
 import { type AgentWorkspace, requireAppId } from "./workspace.ts";
 
 export type PreviewOptions = {
-  readonly gateway: AppGateway;
+  readonly gateway: StudioGateway;
   readonly workspace: AgentWorkspace;
-  readonly folders: CodeFolders;
+  readonly folders: CodeStore;
+  readonly readApp: ReadApp;
   /** The screens the host built, which a preview's must build into before it shows. */
   readonly screens: ScreenCache;
   /** The apps whose server code is Imp's (code.ts). */
@@ -121,7 +117,7 @@ export function appPreview(options: PreviewOptions) {
    * its migrations still lead to the new ones, so test entries survive a change that keeps the data's structure; else
    * the live data.
    */
-  const check = async (app: ReturnType<typeof appInfo>) => {
+  const check = async (app: AppInfo) => {
     const [previous, manifest] = await Promise.all([
       manifestOf(app.id, "draft"),
       gateway.trial(app, "live"),
@@ -142,7 +138,7 @@ export function appPreview(options: PreviewOptions) {
 
     requireImpServer(files, options.imp.get(id));
 
-    const app = appInfo(files, id);
+    const app = await options.readApp(files, id);
     const { manifest, keepDraftData } = await check(app);
 
     // The screen builds, and reads only what server.ts offers.

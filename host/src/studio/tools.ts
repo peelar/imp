@@ -6,11 +6,13 @@ import {
   section,
 } from "@earendil-works/pi-durable";
 import { obj, str } from "@earendil-works/pi-schema";
-import type { AppFiles, AppGateway } from "../apps/apps.ts";
+import type { AppFiles } from "../apps/apps.ts";
+import type { StudioGateway, StudioGuide } from "./kept.ts";
 import { type AgentWorkspace, requireAppId, starter } from "./workspace.ts";
 
 export type StudioToolsOptions = {
-  readonly gateway: AppGateway;
+  readonly gateway: StudioGateway;
+  readonly guide: StudioGuide;
   readonly workspace: AgentWorkspace;
   /** Where the agent works on its files. */
   readonly workspaceDir: () => string;
@@ -37,7 +39,7 @@ async function appCode(options: StudioToolsOptions, id: string) {
 
   const base = await options.workspace.write(
     id,
-    draft?.files ?? live?.files ?? shipped ?? starter(id)
+    draft?.files ?? live?.files ?? shipped ?? starter(options.guide, id)
   );
 
   let what =

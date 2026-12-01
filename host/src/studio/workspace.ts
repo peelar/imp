@@ -1,28 +1,26 @@
 // An app's folder on its way between the agent's workspace, on the agent's machine, and the host. The agent works on
 // `apps/<id>/` there; the host reads the three files when the agent asks for a preview, and writes an app's current
 // code there, with what the agent needs to read beside it, when the agent asks for it. Nothing else crosses over.
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import type { Context } from "@earendil-works/chord/context";
 import type { RemoteExecutionEnv } from "@earendil-works/pi-env";
-import {
-  APP_FILES,
-  APP_ID,
-  type AppFiles,
-  readAppFiles,
-} from "../apps/apps.ts";
-
-const STUDIO_FILES = path.join(import.meta.dirname, "guide");
-const SDK = path.join(import.meta.dirname, "..", "..", "..", "sdk");
+import { APP_FILES, APP_ID, type AppFiles } from "../apps/apps.ts";
+import type { StudioGuide } from "./kept.ts";
 
 export type AgentWorkspaceOptions = {
+  readonly guide: StudioGuide;
   /** The agent's files, and where it works on them: the current computer's, which the owner may switch. */
-  readonly files: () => RemoteExecutionEnv;
+  readonly files: () => AgentFiles;
   readonly workspace: () => string;
   readonly context: Context;
 };
 
 export type AgentWorkspace = ReturnType<typeof agentWorkspace>;
+
+/** What the studio does with the agent's files. */
+export type AgentFiles = Pick<
+  RemoteExecutionEnv,
+  "readTextFile" | "writeFile" | "createDir"
+>;
 
 type AppFile = (typeof APP_FILES)[number];
 
@@ -39,9 +37,9 @@ export function requireAppId(id: string) {
 }
 
 /** A new app's files: a list of notes named for the app, to change into what the user asked for. */
-export const starter = (id: string): AppFiles => {
+export const starter = (guide: StudioGuide, id: string): AppFiles => {
   const name = id.charAt(0).toUpperCase() + id.slice(1);
-  const files = readAppFiles(path.join(STUDIO_FILES, "starter"));
+  const files = guide.starter;
 
   return {
     ...files,
@@ -52,28 +50,19 @@ export const starter = (id: string): AppFiles => {
 };
 
 export function agentWorkspace(options: AgentWorkspaceOptions) {
-  const { context } = options;
+  const { context, guide } = options;
 
   /**
    * What the agent reads beside its apps, as files under `base`: the guide, the SDK its server.ts is written against,
    * and the app kit its app.tsx is (`@imp/app`, whose every export kit.ts describes).
    */
   const reading = (base: string): WorkspaceFile[] => [
-    {
-      file: `${base}/GUIDE.md`,
-      content: readFileSync(path.join(STUDIO_FILES, "GUIDE.md"), "utf-8"),
-    },
-    {
-      file: `${base}/sdk.ts`,
-      content: readFileSync(path.join(SDK, "app.ts"), "utf-8"),
-    },
+    { file: `${base}/GUIDE.md`, content: guide.guide },
+    { file: `${base}/sdk.ts`, content: guide.sdk },
     {
       file: `${base}/kit.ts`,
       // Beside the apps, the SDK is sdk.ts, not app.ts.
-      content: readFileSync(path.join(SDK, "kit.ts"), "utf-8").replaceAll(
-        '"./app.ts"',
-        '"./sdk.ts"'
-      ),
+      content: guide.kit.replaceAll('"./app.ts"', '"./sdk.ts"'),
     },
   ];
 

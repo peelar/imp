@@ -4,7 +4,9 @@
 // app's own code: it imports `react`, `react/jsx-runtime` and `@imp/app` from the runtime, and nothing else.
 //
 // esbuild-wasm builds it, in milliseconds and the same on every platform a release runs on, with no toolchain to
-// install. A version's script is kept by the hash of its app.tsx, so the shell asks for it again only when it changes.
+// install: Node's on a self-hosted host, and in Imp's cloud the Worker's own copy (cloud/src/esbuild.ts), so the
+// builder is handed in as `build`. A version's script is kept by the hash of its app.tsx, so the shell asks for it again
+// only when it changes.
 import { createHash } from "node:crypto";
 import {
   arr,
@@ -16,7 +18,10 @@ import {
   str,
   union,
 } from "@earendil-works/pi-schema";
-import { build, type Plugin } from "esbuild-wasm";
+import type { BuildOptions, BuildResult, Plugin } from "esbuild-wasm";
+
+/** esbuild's `build`, from whichever esbuild-wasm the runtime loads. */
+export type Esbuild = (options: BuildOptions) => Promise<BuildResult>;
 
 /** What a screen may import, and the runtime's global that answers each (client/src/frame/runtime.tsx). */
 const RUNTIME = new Map([
@@ -98,8 +103,9 @@ const said = (messages: Static<typeof failureSchema>["errors"]) =>
 const exportsDefault = (source: string) =>
   /\bexport\s+default\b|\bas\s+default\b/.test(source);
 
-/** Builds an app's screen; throws what is wrong with it, by file and line, for the agent to fix. */
+/** Builds an app's screen with `build`; throws what is wrong with it, by file and line, for the agent to fix. */
 export async function buildScreen(
+  build: Esbuild,
   id: string,
   source: string
 ): Promise<BuiltScreen> {
@@ -126,7 +132,7 @@ export async function buildScreen(
 
     return {
       hash: screenHash(source),
-      code: result.outputFiles.map((out) => out.text).join("\n"),
+      code: (result.outputFiles ?? []).map((out) => out.text).join("\n"),
     };
   } catch (error) {
     const why = failure.check(error) ? said(error.errors) : String(error);
@@ -135,9 +141,17 @@ export async function buildScreen(
   }
 }
 
-/** The screens the host has built, by their source's hash; each source is built once. */
-export function screenCache() {
-  const built = new Map<string, Promise<BuiltScreen>>();
+/**
+ * The screens built with `build`, by their source's hash; each source is built once. `ready` are screens built before,
+ * such as the cloud's copies of the apps Imp ships.
+ */
+export function screenCache(
+  build: Esbuild,
+  ready: readonly BuiltScreen[] = []
+) {
+  const built = new Map<string, Promise<BuiltScreen>>(
+    ready.map((screen) => [screen.hash, Promise.resolve(screen)] as const)
+  );
 
   return {
     /** The app's screen for this source, built now or kept from before; throws what is wrong with it. */
@@ -146,7 +160,7 @@ export function screenCache() {
       let screen = built.get(hash);
 
       if (!screen) {
-        screen = buildScreen(id, source);
+        screen = buildScreen(build, id, source);
         built.set(hash, screen);
         screen.catch(() => built.delete(hash));
       }

@@ -9,7 +9,13 @@ import type { Registry } from "@earendil-works/pi-durable";
 import { RemoteExecutionEnv } from "@earendil-works/pi-env";
 import { actionsExtension } from "./actions/actions.ts";
 import { agentRegistry, openHarness } from "./agent/agent.ts";
-import { type AppGateway, appGateway, hasAppData } from "./apps/apps.ts";
+import { build } from "esbuild-wasm";
+import {
+  type AppGateway,
+  appGateway,
+  appInfo,
+  hasAppData,
+} from "./apps/apps.ts";
 import { openAssistants } from "./assistants/assistants.ts";
 import { type AppBackup, appBackup, type GithubApi } from "./backup/backup.ts";
 import { openConnections } from "./connections/connections.ts";
@@ -52,7 +58,7 @@ import {
   type ModelRef,
   modelAccount,
 } from "./account/account.ts";
-import { storedApps, studio } from "./studio/studio.ts";
+import { codeOnDisk, storedApps, studio } from "./studio/studio.ts";
 
 const context = BACKGROUND_CONTEXT;
 
@@ -148,9 +154,14 @@ function openStudio(
   }: Pick<Parameters<typeof studio>[0], "drafts" | "liveChanged" | "previewed">
 ) {
   return studio({
-    dataDir: options.dataDir,
-    repoAppsDir: options.appsDir,
+    code: codeOnDisk({
+      dataDir: options.dataDir,
+      repoAppsDir: options.appsDir,
+      data: gateway,
+    }),
     gateway,
+    readApp: async (files, id) => appInfo(files, id),
+    build,
     topics,
     registry,
     // The agent's files only: nothing the studio runs needs the owner's secrets.

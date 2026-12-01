@@ -10,7 +10,7 @@ import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { arr, compile, obj, oneOf, opt, str } from "@earendil-works/pi-schema";
 import type { Connection, SyncEvery } from "../../../sdk/app.ts";
-import type { FetchRequest, ReportedManifest } from "./protocol.ts";
+import type { FetchRequest, Manifest, ReportedManifest } from "./protocol.ts";
 
 export const EVERY_MS: Readonly<Record<SyncEvery, number>> = {
   "15m": 15 * 60_000,
@@ -277,4 +277,31 @@ export async function checkFetch(
   }
 
   return { url, secret, address };
+}
+
+const EVERY_WORDS = {
+  "15m": "every 15 min",
+  "1h": "every hour",
+  "6h": "every 6 hours",
+  "1d": "once a day",
+} as const;
+
+/** What a version reads, in words; "" when it reads nothing. */
+export function readsLine({ connections, every, watch }: Manifest) {
+  if (connections.length === 0) {
+    return "";
+  }
+
+  const hosts = connections.map(({ host, secret }) =>
+    secret ? `${host} with your ${secret} key` : host
+  );
+
+  const watched = watch.map((url) => url.replace(/^https:\/\//, ""));
+
+  const often = every ? `, ${EVERY_WORDS[every]}` : "";
+
+  const changes =
+    watched.length > 0 ? `, and when ${watched.join(" or ")} changes` : "";
+
+  return `Reads ${hosts.join(", ")}${often}${changes}.`;
 }

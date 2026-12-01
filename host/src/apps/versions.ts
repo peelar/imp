@@ -1,7 +1,8 @@
 // An app's versions, as the studio moves them: the live one, a draft beside it on a copy of the live data, and a
 // version tried on a copy before it becomes the draft. The gateway owns the slots each version runs in and the data
 // each slot has, so the studio says what should happen to an app and this file does it, never replacing a slot's data
-// while the slot runs.
+// while the slot runs. Where the data is kept is the runtime's: SQLite files on a self-hosted host (`fileSlotData`
+// below), Durable Object facets in Imp's cloud (cloud/src/apps.ts).
 import { rmSync } from "node:fs";
 import path from "node:path";
 import type { AppData } from "./data.ts";
@@ -12,6 +13,44 @@ import type { Manifest } from "./protocol.ts";
 /** Which of an app's versions: the one the agent and the person use, or the preview beside it. */
 export type Which = "live" | "draft";
 
+/**
+ * Each slot's data, as the versions move it. A copy is named by the runtime (a file on a self-hosted host, a facet in
+ * Imp's cloud), and is taken or put back only while nothing runs in the slot it fills.
+ */
+export type SlotData = {
+  /** Fills slot `to` with a copy of slot `from`'s data. */
+  readonly copy: (from: string, to: string) => void;
+  /** Keeps a copy of a slot's data as `copy`, such as before a save replaces the version that wrote it. */
+  readonly snapshot: (slot: string, copy: string) => void;
+  /** Fills a slot with the data kept as `copy`. */
+  readonly restore: (slot: string, copy: string) => void;
+  /** Removes a slot's data. */
+  readonly remove: (slot: string) => void;
+  /** How many migrations a slot's data has had. */
+  readonly schemaVersion: (slot: string) => number;
+};
+
+/** The slots' data as SQLite files on a self-hosted host; a copy is made in `scratchDir` before it fills a slot. */
+export const fileSlotData = (data: AppData, scratchDir: string): SlotData => ({
+  copy(from, to) {
+    const scratch = path.join(scratchDir, `${to}.copy`);
+
+    data.copyTo(from, scratch);
+    data.replace(to, scratch);
+    rmSync(scratch, { force: true });
+  },
+  snapshot: (slot, copy) => {
+    data.copyTo(slot, copy);
+  },
+  restore: (slot, copy) => {
+    data.replace(slot, copy);
+  },
+  remove: (slot) => {
+    data.remove(slot);
+  },
+  schemaVersion: (slot) => data.schemaVersion(slot),
+});
+
 /** A version to go back to: its code, and a copy of its data (absent: the data stays as it is). */
 export type Previous = {
   readonly app: AppInfo;
@@ -19,10 +58,8 @@ export type Previous = {
 };
 
 export type VersionsOptions = {
-  readonly machine: AppMachine;
-  readonly data: AppData;
-  /** Where a copy of the data is made before it fills a slot. */
-  readonly scratchDir: string;
+  readonly machine: Pick<AppMachine, "slots" | "loaded">;
+  readonly data: SlotData;
   readonly install: (slot: string, app: AppInfo) => Promise<Manifest>;
   readonly uninstall: (slot: string) => void;
 };
@@ -33,15 +70,6 @@ export function appVersions(options: VersionsOptions) {
 
   const slotOf = (id: string, which: Which) =>
     which === "draft" ? draftSlot(id) : id;
-
-  /** Fills a slot nothing runs in with a copy of another slot's data. */
-  const copyData = (from: string, to: string) => {
-    const scratch = path.join(options.scratchDir, `${to}.copy`);
-
-    data.copyTo(from, scratch);
-    data.replace(to, scratch);
-    rmSync(scratch, { force: true });
-  };
 
   const dropDraft = (id: string) => {
     uninstall(draftSlot(id));
@@ -59,7 +87,7 @@ export function appVersions(options: VersionsOptions) {
       const check = checkSlot(app.id);
 
       uninstall(check);
-      copyData(slotOf(app.id, on), check);
+      data.copy(slotOf(app.id, on), check);
 
       try {
         return await install(check, app);
@@ -74,15 +102,15 @@ export function appVersions(options: VersionsOptions) {
 
       if (!keepData) {
         uninstall(draft);
-        copyData(app.id, draft);
+        data.copy(app.id, draft);
       }
 
       await install(draft, app);
     },
     dropDraft,
     /** Copies the live data to a file, such as before a save replaces the version that wrote it. */
-    snapshot: (id: string, file: string) => {
-      data.copyTo(id, file);
+    snapshot: (id: string, copy: string) => {
+      data.snapshot(id, copy);
     },
     /** How many migrations the live data has had. */
     schemaVersion: (id: string) => data.schemaVersion(id),
@@ -104,7 +132,7 @@ export function appVersions(options: VersionsOptions) {
         uninstall(id);
 
         if (live) {
-          data.replace(id, before);
+          data.restore(id, before);
 
           try {
             await install(id, live);
@@ -131,7 +159,7 @@ export function appVersions(options: VersionsOptions) {
       }
 
       if (previous.data !== undefined) {
-        data.replace(id, previous.data);
+        data.restore(id, previous.data);
       }
 
       await install(id, previous.app);

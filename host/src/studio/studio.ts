@@ -9,37 +9,62 @@
 //   decisions.ts   the person's Save, Discard and Undo
 //   installs.ts    the person's Install and Uninstall
 //   tools.ts       the agent's tools and its prompt section
-//   code.ts        the code the host keeps: code/<id>/live/ and code/<id>/draft/ under DATA_DIR
-//   history.ts     the versions a save replaced: code/<id>/history/<ms>/
+//   kept.ts        what the studio keeps and moves, whatever keeps and runs it: Imp's cloud keeps its own
+//   code.ts        the code a self-hosted host keeps: code/<id>/live/ and code/<id>/draft/ under DATA_DIR
+//   history.ts     the versions a save replaced there: code/<id>/history/<ms>/
 //   screens.ts     each app's screen (app.tsx), built on its own into the script the shell's frame runs
 import type { Context } from "@earendil-works/chord/context";
 import type { Registry } from "@earendil-works/pi-durable";
-import type { RemoteExecutionEnv } from "@earendil-works/pi-env";
-import type { AppFiles, AppInfo, AppGateway } from "../apps/apps.ts";
+import type { AppFiles, AppInfo } from "../apps/apps.ts";
 import type { Topics } from "../live/live.ts";
-import { codeFolders, impServers, shippedApps } from "./code.ts";
+import { codeFolders, guideOnDisk, impServers, shippedApps } from "./code.ts";
 import { appDecisions } from "./decisions.ts";
 import { appInstalls } from "./installs.ts";
-import { versionHistory } from "./history.ts";
+import { versionHistory, type VersionHistoryOptions } from "./history.ts";
+import type { ReadApp, StudioCode, StudioGateway } from "./kept.ts";
 import { appPreview } from "./preview.ts";
-import { brokenScreen, screenCache, screenHash } from "./screens.ts";
+import {
+  brokenScreen,
+  type BuiltScreen,
+  type Esbuild,
+  screenCache,
+  screenHash,
+} from "./screens.ts";
 import { APPS_TOPIC } from "./shell.ts";
 import { studioTools } from "./tools.ts";
-import { agentWorkspace } from "./workspace.ts";
+import { type AgentFiles, agentWorkspace } from "./workspace.ts";
 
-export { storedApps } from "./code.ts";
+export { guideOnDisk, storedApps, withImpServer } from "./code.ts";
 
 export { APPS_TOPIC, appsSource, studioCalls } from "./shell.ts";
 
+export { buildScreen } from "./screens.ts";
+
+export type { Esbuild } from "./screens.ts";
+
+export type {
+  CodeStore,
+  SavedOver,
+  StudioCode,
+  StudioGateway,
+  VersionHistory,
+} from "./kept.ts";
+
+export { HISTORY_MS } from "./kept.ts";
+
 export type StudioOptions = {
-  readonly dataDir: string;
-  /** The repository's apps (client/apps). */
-  readonly repoAppsDir: string;
-  readonly gateway: AppGateway;
+  readonly code: StudioCode;
+  readonly gateway: StudioGateway;
+  /** Reads an app from its files, stripping server.ts's types as the runtime can. */
+  readonly readApp: ReadApp;
+  /** Builds the apps' screens. */
+  readonly build: Esbuild;
+  /** Screens built before, such as the cloud's copies of the apps Imp ships. */
+  readonly screens?: readonly BuiltScreen[] | undefined;
   readonly topics: Topics;
   readonly registry: Registry;
   /** The agent's files, and where it works on them: the current computer's, which the owner may switch. */
-  readonly files: () => RemoteExecutionEnv;
+  readonly files: () => AgentFiles;
   readonly workspace: () => string;
   readonly context: Context;
   readonly drafts: readonly AppInfo[];
@@ -67,7 +92,7 @@ function oneAtATime() {
 export type Studio = ReturnType<typeof studio>;
 
 /** The files of the version of an app the shell shows: its draft, else its live one. */
-const shownFiles = (gateway: AppGateway, id: string): AppFiles | undefined =>
+const shownFiles = (gateway: StudioGateway, id: string): AppFiles | undefined =>
   (gateway.draft(id) ?? gateway.live(id))?.files;
 
 /**
@@ -79,10 +104,10 @@ const tile = (
     gateway,
     decisions,
   }: {
-    readonly gateway: AppGateway;
+    readonly gateway: StudioGateway;
     readonly decisions: ReturnType<typeof appDecisions>;
   },
-  app: ReturnType<AppGateway["apps"]>[number]
+  app: ReturnType<StudioGateway["apps"]>[number]
 ) => ({
   ...app,
   draft: gateway.draft(app.id) !== undefined,
@@ -106,21 +131,20 @@ export function studio(options: StudioOptions) {
     topics.changed(APPS_TOPIC);
   };
 
-  const folders = codeFolders(options.dataDir);
-  const imp = impServers(options.repoAppsDir);
-  const shipped = shippedApps(options.repoAppsDir);
-  const history = versionHistory({ folders, data: gateway });
+  const { store: folders, history, shipped, imp, guide } = options.code;
+  const { readApp } = options;
 
-  const screens = screenCache();
+  const screens = screenCache(options.build, options.screens);
 
   const workspace = agentWorkspace({
+    guide,
     files: options.files,
     workspace: options.workspace,
     context: options.context,
   });
 
   // What a preview and a decision both change: the code and the apps the shell lists.
-  const versions = { gateway, folders, imp, appsChanged };
+  const versions = { gateway, folders, imp, readApp, appsChanged };
   const preview = appPreview({ ...versions, screens, workspace, previewed });
   const serial = oneAtATime();
 
@@ -151,6 +175,7 @@ export function studio(options: StudioOptions) {
   options.registry.install(
     studioTools({
       gateway,
+      guide,
       workspace,
       workspaceDir: options.workspace,
       shipped,
@@ -200,5 +225,27 @@ export function studio(options: StudioOptions) {
         })
       );
     },
+  };
+}
+
+/** The apps' code a self-hosted host keeps, under DATA_DIR/code, and the repository's apps. */
+export function codeOnDisk({
+  dataDir,
+  repoAppsDir,
+  data,
+}: {
+  readonly dataDir: string;
+  /** The repository's apps (client/apps). */
+  readonly repoAppsDir: string;
+  readonly data: VersionHistoryOptions["data"];
+}): StudioCode {
+  const folders = codeFolders(dataDir);
+
+  return {
+    store: folders,
+    history: versionHistory({ folders, data }),
+    shipped: shippedApps(repoAppsDir),
+    imp: impServers(repoAppsDir),
+    guide: guideOnDisk(),
   };
 }
