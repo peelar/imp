@@ -1,12 +1,12 @@
 # Apps
 
-An app is a folder with three files: `app.json`, a screen (`app.contract`) and server code (`server.ts`). Its server code runs on the agent's computer, its data lives on the host, and both you and the imp use it through the same operations.
+An app is a folder with three files: `app.json`, a screen (`app.tsx`) and server code (`server.ts`). Its server code runs on the agent's computer, its data lives on the host, and both you and the imp use it through the same operations.
 
 ## Operations
 
 An app declares each thing it can do once, as an **operation** in `server.ts`: a read or a write, with a description and typed parameters. Then:
 
-- **The screen** calls an operation as `<appId><Name>`, with its arguments in order. The todos app's `setDone` is `todosSetDone(id, done)`. A read streams to the screen live and answers again after every write.
+- **The screen** calls an operation by its name, with its arguments in order: the todos app's `setDone` is `useWrite("setDone")`, called as `setDone(id, done)`, and its `list` is `useRead("list")`. A read streams to the screen live and answers again after every write. The screen runs in a sandboxed frame and reaches the operations through the shell, which passes them to the host (`client/src/frame/`).
 - **The agent** finds operations with `find_actions` and runs them with `run_action`, by name, with named arguments. The same two tools reach the tools of the [MCP servers](connections.md#mcp-servers) the owner connected, so its tool list stays the same whichever apps are installed and whichever servers are connected.
 
 - **Other assistants** on your tailnet, such as Claude Code or Cursor, use the apps you share with them in Settings → Assistants, over MCP. See [Other assistants](#other-assistants).
@@ -56,15 +56,15 @@ The bar says how the last sync went ("Synced 3 min ago", or "Sync failing for 20
 
 1. **The imp writes the folder**
 
-   `app_code(app)` writes the app's current code into `apps/<id>/` in the imp's workspace (a working starter for a new app), with the build guide, the SDK and Contract's docs. The imp edits the three files. An app you install from the **App directory** or a GitHub link starts the same way: the imp clones the repository and copies its app folder into `apps/<id>/`.
+   `app_code(app)` writes the app's current code into `apps/<id>/` in the imp's workspace (a working starter for a new app), with the build guide, the SDK and the kit its screen is built from (`kit.ts`). The imp edits the three files. An app you install from the **App directory** or a GitHub link starts the same way: the imp clones the repository and copies its app folder into `apps/<id>/`.
 
 2. **It asks for a preview**
 
-   `preview_app(app)` makes the host take only that folder from the computer. The host loads the server code, applies its migrations to a copy of your data, writes the shell's wiring for the screen, and rebuilds the web client, which takes a few seconds. If anything fails, the imp gets the error and where it is.
+   `preview_app(app)` makes the host take only that folder from the computer. The host loads the server code, applies its migrations to a copy of your data, and builds the screen on its own with esbuild (`host/src/studio/screens.ts`), in well under a second; the shell itself never rebuilds. If anything fails, the imp gets the error and where it is.
 
 3. **You try it**
 
-   The app's tab shows the new version as a preview, on a copy of your data. The page's bar says **Preview** beside the app's name and offers **Save**, and **Back** (←), which discards the preview and goes back to the saved version. Open pages reload into the new version as soon as the host serves it. The Mac app carries the screens Imp ships and draws them natively. For an app whose version is another one (a preview, a saved change, or an app the imp built), it shows the host's own page for that app in the app's page, framed under the Mac app's bar and beside its chat, so it has the same screen as the browser. That page is the app's alone (`/<id>?embed=1`): no sidebar, bars or chat of its own. The Mac app also passes the host's address (`&host=`), which the page uses only when it can't look up its own address from the host. An app the Mac app has no tab for at all opens at `/hosted/<id>`, listed in the sidebar with the others.
+   The app's tab shows the new version as a preview, on a copy of your data. The page's bar says **Preview** beside the app's name and offers **Save**, and **Back** (←), which discards the preview and goes back to the saved version. Open pages show the new version as soon as the host has it: the app's frame loads the new screen, in the browser and in the Mac app alike.
 
 4. **Only you save**
 

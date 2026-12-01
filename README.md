@@ -1,4 +1,4 @@
-<img src="client/assets/icons/app/icon-512.png" alt="The imp: a woodcut face with horns" width="112">
+<img src="client/public/assets/icons/app/icon-512.png" alt="The imp: a woodcut face with horns" width="112">
 
 # Imp
 
@@ -37,10 +37,11 @@ machine of yours.
 With Node 24+ and git:
 
 ```sh
-sh scripts/setup.sh  # pnpm, Bun, Rust, Exact and the dependencies, then a build of the web client
+sh scripts/setup.sh  # pnpm and the dependencies, then a build of the web app
 pnpm start           # http://localhost:8787
-pnpm check           # lint, unused code, formatting and types
-pnpm test            # the host's API tests
+pnpm check           # lint, the design system, unused code, formatting and types
+pnpm test            # the host's and the cloud's tests
+pnpm walkthrough     # the web app end to end in a browser, every screen photographed
 ```
 
 [Development](docs/development.md) explains setup, the repository's layout and the other checks.
@@ -66,4 +67,4 @@ The [docs](docs/README.md) cover how Imp works inside, and hosting your own for 
 ## Credits
 
 Fonts: Instrument Serif, Instrument Sans, Pinyon Script and IBM Plex Mono, under the SIL Open Font License
-(`client/assets/fonts`).
+(`client/public/assets/fonts`).

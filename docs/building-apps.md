@@ -5,7 +5,7 @@ The imp builds apps for you when you ask. You can also write one yourself, or ch
 - `client/apps/todos/`
   - `app.json`: the app's name, description and icon
   - `server.ts`: its data and operations, run in a worker on the agent's computer
-  - `app.contract`: its screen, in Exact's Contract language
+  - `app.tsx`: its screen, a React component built from Imp's kit
 
 `host/src/studio/guide/GUIDE.md` is the guide the imp itself reads, and the most complete reference. This page walks through the same ideas with the Todos app.
 
@@ -15,8 +15,8 @@ The imp builds apps for you when you ask. You can also write one yourself, or ch
 {
   "id": "todos",
   "name": "Todos",
-  "symbol": "symbol:icon.check",
-  "description": "A list of things to do. The agent can read and change it."
+  "symbol": "symbol:icon.todos",
+  "description": "A list of things to do. Your imp can read and change it."
 }
 ```
 
@@ -118,52 +118,84 @@ export default {
 - **Keep each request small.** A service answers a request that runs too long with a 5xx, every time. GitHub's GraphQL API stops a query after about 10 seconds and answers 502 or 504; one search for 100 pull requests with their reviews, checks and files does it. Ask for the fields the screen shows, 25 to 50 items a request, and one search a request, and follow pages for more. Tell failures apart by status: 401 is the key, 403 its access or an organization's SSO (GitHub's `X-GitHub-SSO` header), 5xx the service failing or timing out.
 - **Fetch everything, then write once.** One `app.db.batch` keeps the last good copy whole when a sync fails halfway. Throw on a failure, so the app's bar says why.
 
-## app.contract
+## app.tsx
 
-The screen is one `component Screen`. The shell shows it in the app's tab and feeds it through its props, and **each prop names an operation**:
+The screen is a React component, the file's default export. The shell shows it in the app's tab, below its own bar, in a sandboxed frame with no origin of its own: it reaches nothing but the app's own operations, over a bridge to the shell (`client/src/frame/`). It imports only from `react` and `@imp/app`, Imp's kit (`sdk/kit.ts` lists all of it). The host builds each app's screen on its own, with esbuild, when the imp previews it or the shell asks for it (`host/src/studio/screens.ts`), so changing an app never rebuilds the shell.
 
-- A prop whose type is a value (`list: Todo[]`) gets that read's answer, live. It updates after every write, yours or the imp's. Such a read takes no params; filter and sort in the screen. A screen gets **one** such prop: each is a live stream, and the shell has room for one more (browsers allow six connections per server). Put everything the screen shows in one read's answer, as an object.
-- A prop of type `action` (`setDone: action`) is that write, called with the write's params in order: `setDone(todo.id, not todo.done)`.
+- `useRead<T>("list")` is that read's answer, live: undefined until it arrives, then again after every write, yours or the imp's. Arguments follow the name, in the order of `params`. A screen has room for **two** live reads at most, since each is a live stream and browsers allow six connections per server; put everything the screen shows in one read's answer, as an object, and filter and sort in the screen.
+- `useWrite("setDone")` is that write: call it with the write's params in order, `setDone(todo.id, !todo.done)`. It answers `{ ok, error }` and never throws.
+- The screen keeps its own state with `useState`; it starts over each time the tab opens.
 
-```text title="app.contract"
-shape Todo
-  id: string
-  title: string
-  done: bool
+```tsx title="app.tsx"
+import { startTransition, useState } from "react";
+import {
+  Button,
+  Checkbox,
+  FieldRow,
+  ListRow,
+  Page,
+  TextField,
+  useRead,
+  useWrite,
+} from "@imp/app";
 
-component Screen
-  props
-    list: Todo[]
-    add: action
-    setDone: action
-  state draft = ""
-  action edit(value: string)
-    draft = value
-  action addDraft
-    if draft.trim() != ""
-      add(draft.trim())
-      draft = ""
-  view
-    column max-width="48.5rem" margin="0 auto" padding="28px 20px 32px" gap=16
-      input value=draft input=edit submit=addDraft placeholder="Add a todo" aria-label="New todo"
-      for todo in list key=todo.id
-        row gap=12 padding="10px 0" border-bottom="1px solid line.subtle"
-          button press=setDone(todo.id, not todo.done)
-            text todo.done ? "Done" : "Open"
-          text todo.title flex=1
+type Todo = { id: string; title: string; done: boolean };
+
+export default function Todos() {
+  const list = useRead<Todo[]>("list") ?? [];
+  const add = useWrite("add");
+  const setDone = useWrite("setDone");
+  const [draft, setDraft] = useState("");
+
+  const submit = () => {
+    if (draft.trim()) {
+      startTransition(async () => {
+        await add(draft.trim());
+      });
+      setDraft("");
+    }
+  };
+
+  return (
+    <Page>
+      <FieldRow>
+        <TextField
+          value={draft}
+          onChange={setDraft}
+          onSubmit={submit}
+          label="New todo"
+          placeholder="Add a todo"
+        />
+        <Button
+          variant="primary"
+          onPress={submit}
+          disabled={draft.trim() === ""}
+        >
+          Add
+        </Button>
+      </FieldRow>
+      {list.map((todo) => (
+        <ListRow key={todo.id}>
+          <Checkbox
+            checked={todo.done}
+            onChange={(done) => {
+              startTransition(async () => {
+                await setDone(todo.id, done);
+              });
+            }}
+            label={todo.title}
+          />
+        </ListRow>
+      ))}
+    </Page>
+  );
+}
 ```
 
-The screen keeps its own `state`, `derive`s and `action`s, and may declare more components and `fn`s in the same file. It cannot declare resources or mutations: only the shell's root can, and the host writes the root's part for every app (`host/src/studio/wiring.ts`).
+Build the screen from the kit's parts (`Page`, `Stack`, `Row`, `Section`, `ListRow`, `Text` with its roles, `Button` with its variants, `TextField`, `Checkbox`, `Tabs`, `Empty`, `Callout` and the rest) and it looks like the rest of Imp, in light and dark ([The design system](design.md)): the kit has no colour, font or size props on purpose. The full Todos screen, in `client/apps/todos/app.tsx`, is a complete example.
 
-Use Imp's Catalogue colours (`ink.strong`, `ink.muted`, `line.subtle`, `surface.page`, `AccentColor`, …) and fonts (`family.display`, `family.text`, `family.mono`) so the app looks like the rest of Imp.
+## Try it
 
-## Wire it in
+After you add or change an app in `client/apps/` by hand, restart the host (`pnpm start`), which reads the apps Imp ships when it starts, and run `node cloud/scripts/shipped.ts`, which writes the cloud's copy of them.
 
-After you add or change an app by hand, rewrite the shell's wiring and rebuild the client:
-
-```sh
-node host/scripts/shell.ts
-cd client && API_BASE_URL= bun exact.mjs web-build --out dist
-```
-
-When the imp changes an app, it does this for you through `preview_app`, and you see a preview with Save and Discard. See [Apps](apps.md) for how that works.
+When the imp changes an app, it builds the screen through `preview_app`, and you see a preview with Save and Discard. See [Apps](apps.md) for how that works.

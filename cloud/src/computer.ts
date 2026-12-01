@@ -133,7 +133,7 @@ function allowance({
   };
 }
 
-/** What the shell shows of the computer, in client/host.contract's shape. */
+/** What the shell shows of the computer, in the shape client/src/app/types.ts names. */
 const shellState = (status: ComputerStatus, error: string) => ({
   kind: status === "none" ? "none" : "cloud",
   status,

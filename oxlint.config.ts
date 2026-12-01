@@ -100,8 +100,6 @@ export default defineConfig({
     ...(core.ignorePatterns ?? []),
     "node_modules/**",
     "host/data/**",
-    // Written by host/scripts/shell.ts between its markers, and run by Exact, not by Node.
-    "client/app.ts",
     // The agent's template: it imports the SDK from where the agent's workspace keeps it, not from this repository.
     "host/src/studio/guide/starter/**",
   ],

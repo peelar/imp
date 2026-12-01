@@ -95,7 +95,7 @@ export async function settle(page: Page) {
     await document.fonts.ready;
     await Promise.allSettled(
       document
-        .getAnimations({ subtree: true })
+        .getAnimations()
         .flatMap((motion) =>
           motion.effect?.getComputedTiming().endTime === Infinity
             ? []

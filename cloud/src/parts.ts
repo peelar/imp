@@ -3,7 +3,7 @@
 // the imp's computer (computer.ts), and what the shell reads and changes of them. The host's own contexts do the work;
 // this file hands them the object's storage instead of a data directory. What the cloud does not run yet (building
 // apps, secrets) the shell reads as empty, and as the cloud's edition it leaves out what would offer them
-// (client/host.contract, `edition`; docs/cloud.md).
+// (client/src/app/types.ts, `edition`; docs/cloud.md).
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai/models";
 import {
@@ -81,7 +81,7 @@ const preamble = (computer: boolean) =>
 /** The model a conversation is made with before the person connects one; their account's model replaces it. */
 const NO_MODEL = { provider: API, modelId: "" };
 
-/** What Settings shows of the parts the cloud does not run yet, in the shapes client/host.contract names. */
+/** What Settings shows of the parts the cloud does not run yet, in the shapes client/src/app/types.ts names. */
 const NOT_YET = {
   secrets: {
     status: "ready",

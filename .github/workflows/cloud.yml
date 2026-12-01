@@ -16,9 +16,6 @@ concurrency:
   group: cloud-deploy
   cancel-in-progress: false
 
-env:
-  EXACT_REPO: https://github.com/expo/exact
-
 jobs:
   deploy:
     name: Deploy Imp's cloud (prod)
@@ -49,34 +46,13 @@ jobs:
             exit 1
           fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version: 1.4.2
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: "24"
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            ~/.rustup/toolchains
-            ~/.cache/exact
-          key: exact-cloud-${{ runner.os }}-${{ hashFiles('client/exact-rev') }}
-      # The shell's web build needs Exact at the commit in client/exact-rev, as a release's does.
-      - name: Set up Exact
-        run: |
-          rev=$(cat client/exact-rev)
-          git init -q "$RUNNER_TEMP/exact"
-          cd "$RUNNER_TEMP/exact"
-          git fetch -q --depth 1 "$EXACT_REPO" "$rev"
-          git checkout -q FETCH_HEAD
-          bun scripts/exact.mjs setup --platform web
-          echo "EXACT=$RUNNER_TEMP/exact" >> "$GITHUB_ENV"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - run: pnpm install --frozen-lockfile
-      - run: sh scripts/link-exact.sh
-      # Builds the shell into client/dist, adds the computer's files and makes sure its E2B template exists
-      # (cloud/scripts/computer.ts), and deploys; --yes lets Alchemy create its state store on the first run.
+      # Builds the shell into client/dist, writes the apps Imp ships (cloud/scripts/shipped.ts), adds the computer's
+      # files and makes sure its E2B template exists (cloud/scripts/computer.ts), and deploys; --yes lets Alchemy create
+      # its state store on the first run.
       - run: pnpm --filter @imp/cloud run deploy --yes
       - run: sh cloud/scripts/smoke.sh "$IMP_CLOUD_URL"

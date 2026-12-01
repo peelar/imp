@@ -3,8 +3,7 @@
   "tasks": {
     "build": {
       "outputs": ["dist/**"],
-      "env": ["API_BASE_URL", "EXACT", "EXACT_VERSION"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/client/assets/**"]
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/sdk/**"]
     },
     "dev": {
       "cache": false,

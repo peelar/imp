@@ -25,31 +25,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.2
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      # The release workflow's host cache, so a build here and there warm each other.
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            ~/.rustup/toolchains
-            ~/.cache/exact
-          key: exact-host-${{ runner.os }}-${{ hashFiles('client/exact-rev') }}
-      - name: Set up Exact
-        run: |
-          rev=$(cat client/exact-rev)
-          git init -q "$RUNNER_TEMP/exact"
-          cd "$RUNNER_TEMP/exact"
-          git fetch -q --depth 1 https://github.com/expo/exact "$rev"
-          git checkout -q FETCH_HEAD
-          bun scripts/exact.mjs setup
-          echo "EXACT=$RUNNER_TEMP/exact" >> "$GITHUB_ENV"
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       - name: Build
         run: |
           version="main-$(git rev-parse --short=7 HEAD)"

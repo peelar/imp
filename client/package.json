@@ -6,8 +6,7 @@
   "scripts": {
     "build": "node scripts/build.ts",
     "dev": "node scripts/build.ts --watch",
-    "desktop": "node desktop/build.ts && electron desktop/out",
-    "test": "playwright test"
+    "desktop": "node desktop/build.ts && electron desktop/out"
   },
   "devDependencies": {
     "@earendil-works/pi-schema": "1.7.0",

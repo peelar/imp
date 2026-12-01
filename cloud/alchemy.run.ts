@@ -2,8 +2,9 @@
 // person's Imp is a Durable Object, which exists as soon as the Worker addresses it by the person's account.
 //
 //   pnpm --filter @imp/cloud run deploy   builds the shell (client/dist) and deploys the `prod` stage. CI does this on
-//   every push to main (.github/workflows/cloud.yml, docs/cloud.md under Production). By hand it needs Exact
-//   (sh scripts/setup.sh), a Cloudflare profile (alchemy signs in on first use) and, in cloud/.env or the environment:
+//   every push to main (.github/workflows/cloud.yml, docs/cloud.md under Production). By hand it needs the checkout
+//   set up (sh scripts/setup.sh), a Cloudflare profile (alchemy signs in on first use) and, in cloud/.env or the
+//   environment:
 //     GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET   a Google OAuth web client whose redirect URI is <url>/api/auth/callback/google
 //     IMP_CLOUD_URL                            the address people open, such as https://imp.example.com; a host on a zone
 //                                              in the same Cloudflare account becomes the Worker's custom domain

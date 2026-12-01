@@ -1,7 +1,7 @@
 // What someone who has not signed in sees at Imp's cloud, and the page that signs the Mac app in: one screen, as tall as the window, that says what Imp is,
 // signs in on the web with Google, and gives the command that installs the Mac app. A wide window is a spread: the words on the paper to
 // the left, the workshop engraving down the whole right side. A narrow one stacks them, and the engraving takes
-// whatever height the words leave. It keeps the shell's look (client/app.forma: white paper, black ink, one cobalt
+// whatever height the words leave. It keeps the shell's look (client/src/design/tokens.css: white paper, black ink, one cobalt
 // action, square corners) and is drawn from the build's own fonts and art, which the Worker serves to anyone
 // (worker.ts).
 

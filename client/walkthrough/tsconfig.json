@@ -1,0 +1,9 @@
+{
+  // The walkthrough runs in Node, and hands some of its functions to the page (`page.evaluate`), which has a DOM.
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["es2024", "dom", "dom.iterable"]
+  },
+  "include": ["*.ts", "../playwright.config.ts"],
+  "exclude": []
+}

@@ -1,6 +1,0 @@
-{
-  "purpose.microphone": "Listens while you dictate a message to your imp, and records your side of a meeting you ask it to.",
-  "purpose.dictation": "Writes down what you say as a message to your imp, and a meeting's transcript, on this Mac.",
-  "purpose.meetings": "Records the other side of a call you ask Imp to transcribe. The audio stays on this Mac and is deleted once it is transcribed.",
-  "purpose.notifications": "Tells you when a routine finds something, when your imp needs a key, and when it finishes a reply."
-}

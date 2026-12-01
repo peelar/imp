@@ -11,9 +11,9 @@ Imp is the Mac app with Imp's cloud. Self-hosting is how Imp is developed and te
 
 - **The host** (`host/`) is the server you run. It runs the agent, signs in to ChatGPT (your Plus or Pro plan is the model) or uses an OpenAI-compatible API key, keeps every app's data in SQLite, and serves the app. It listens on localhost only. Tailscale is the door in front of it.
 - **The agent's computer** is a durable Linux machine: a cloud computer (an [E2B](https://e2b.dev) sandbox), a computer of yours on your tailnet, or a container on the host's machine. The agent's tools run there, along with each app's server code and a desktop with Chrome that you can watch.
-- **The client** (`client/`) is the app you open, written in [Exact](https://github.com/expo/exact)'s Contract language. It runs on the web today, and there is a Mac app.
-- **Apps** (`client/apps/<id>/`) are what the imp builds: a screen, server code, and a SQLite database on the host.
-- **The SDK** (`sdk/`) is the typed surface an app's server code is written against.
+- **The client** (`client/`) is the app you open: one React renderer that the host serves on the web, and that the Mac app (Electron, with a Swift helper for what only macOS does) carries in a window of its own.
+- **Apps** (`client/apps/<id>/`) are what the imp builds: a screen in TSX, server code, and a SQLite database on the host.
+- **The SDK** (`sdk/`) is the typed surface an app is written against: its server code, and the kit its screen is built from.
 
 ## Contents
 

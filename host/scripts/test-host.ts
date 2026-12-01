@@ -1,4 +1,4 @@
-// The host the client's Exact tests start (app.json "commands.server"): the real host with a scripted model in place
+// The host every walkthrough test starts (client/walkthrough/fixtures.ts): the real host with a scripted model in place
 // of ChatGPT, a sign-in that approves itself a moment after it shows its code, the local machine adapter, so the apps
 // run in real workers, a GitHub CLI (fake-gh.ts) whose sign-in approves itself, and a GitHub API (fake-github.ts) whose
 // repositories are folders in the data directory. When the
