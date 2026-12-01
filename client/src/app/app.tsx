@@ -26,7 +26,7 @@ import { go, usePlace } from "./nav.ts";
 import { useNotices } from "./notices.ts";
 import { Onboarding, type Step } from "../features/onboarding/onboarding.tsx";
 import { Page } from "./page.tsx";
-import { type Shell, ShellContext } from "./shell.ts";
+import { pageTitle, type Shell, ShellContext } from "./shell.ts";
 import { type Parts, useShellValue } from "./shell-value.ts";
 import type { Account, AppTile, ChatState, Notice, Reply } from "./types.ts";
 import { send } from "./use-call.ts";
@@ -321,6 +321,77 @@ function usePlaces(shell: Shell, { known, toOpen, opened }: Opening) {
   }, [docked, tabApp]);
 }
 
+function windowTitle(shell: Shell) {
+  const { place, chat, apps, wide } = shell;
+
+  if (place.page === "chat" && chat.routine !== "") {
+    return `${chat.routine} — Imp`;
+  }
+
+  if (place.page === "chat") {
+    return "Imp";
+  }
+
+  return `${pageTitle(place.page, apps, wide)} — Imp`;
+}
+
+/** Connects the shell to Mac-only desktop chrome: Tray/Dock apps, dynamic window title, deep links, Quick Ask, and Dock drops. */
+function useDesktopIntegration(shell: Shell) {
+  const { apps, composer } = shell;
+  const sendNow = useRef(composer.send);
+  const attachNow = useRef(composer.attachCaptured);
+
+  useEffect(() => {
+    sendNow.current = composer.send;
+    attachNow.current = composer.attachCaptured;
+  });
+
+  useEffect(() => {
+    native?.setApps(apps.map(({ id, name }) => ({ id, name })));
+  }, [apps]);
+
+  const title = windowTitle(shell);
+
+  useEffect(() => {
+    document.title = title;
+    native?.setTitle(title);
+  }, [title]);
+
+  useEffect(() => {
+    const mac = native;
+
+    if (!mac) {
+      return nothingToUndo;
+    }
+
+    const stopNav = mac.onNavigate((route) => {
+      const [page = "", section = ""] = route.split("/").filter(Boolean);
+
+      go(page || "chat", section);
+    });
+
+    const stopAsk = mac.onQuickAskSend((text) => {
+      go("chat");
+      sendNow.current("", text).catch((cause: unknown) => {
+        console.warn("quickAskSend:", cause);
+      });
+    });
+
+    const stopDrop = mac.onAttachFile((image) => {
+      go("chat");
+      attachNow.current(image).catch((cause: unknown) => {
+        console.warn("attachFile:", cause);
+      });
+    });
+
+    return () => {
+      stopNav();
+      stopAsk();
+      stopDrop();
+    };
+  }, []);
+}
+
 function Window({
   shell,
   update,
@@ -359,9 +430,10 @@ function Window({
 
   useNotices({ account, signedIn: true, focused, open: opener });
   useMacBridge(account, true);
+  useDesktopIntegration(shell);
 
   const bar = meeting !== undefined && meetingShown(meeting);
-  const layout = `s-window${wide ? " s-wide" : " s-narrow"}${docked ? " s-docked" : ""}${bar ? " s-with-meeting" : ""}`;
+  const layout = `s-window${wide ? " s-wide" : " s-narrow"}${docked ? " s-docked" : ""}${bar ? " s-with-meeting" : ""}${focused ? "" : " s-inactive"}`;
 
   return (
     <ShellContext.Provider value={shell}>

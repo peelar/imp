@@ -1,7 +1,8 @@
-// What the Mac app adds to the shell (desktop/preload/preload.ts puts it on `window.imp`): the host address it keeps (its main
-// process passes the shell's API on to that host, with the session it keeps with Imp's cloud), the ChatGPT sign-in sheet, the updater, the person's Mac (meetings, dictation and
-// shared folders, which the Swift helper does), and opening links in the default browser. On the web there is none,
-// and the shell does without: a browser has its own cookie, its own dictation, and no Mac to reach into.
+// What the Mac app adds to the shell (desktop/preload/preload.ts puts it on `window.imp`): the host address it keeps
+// (its main process passes the shell's API on to that host, with the session it keeps with Imp's cloud), the ChatGPT
+// sign-in sheet, the updater, the person's Mac (meetings, dictation, shared folders, screen capture, open-at-login),
+// native notifications, window chrome sync (theme, title, fullscreen, progress, pop-outs, Quick Ask), and opening
+// links in the default browser. On the web there is none, and the shell does without.
 import type { Json } from "../kit/data.tsx";
 
 /** How the meeting on this Mac stands (desktop/native, Meetings.swift). */
@@ -27,6 +28,16 @@ type Heard = {
   readonly state: string;
   readonly error: string;
 };
+
+/** An image captured from screen or dropped onto the Dock icon. */
+export type CapturedImage =
+  | {
+      readonly ok: true;
+      readonly data: string;
+      readonly mimeType: string;
+      readonly name: string;
+    }
+  | { readonly ok: false; readonly canceled: boolean };
 
 export type Native = {
   /** The host address the person saved, or the installer wrote; "" for none yet. */
@@ -64,21 +75,72 @@ export type Native = {
   readonly chooseMacFolder: () => Promise<
     readonly { name: string; path: string }[]
   >;
+  readonly addMacFolders: (
+    paths: readonly string[]
+  ) => Promise<readonly { name: string; path: string }[]>;
   readonly removeMacFolder: (
     path: string
   ) => Promise<readonly { name: string; path: string }[]>;
+  readonly revealMacFolder: (path: string) => void;
   readonly macDo: (
     request: Json
   ) => Promise<{ ok: boolean; error: string; value: Json }>;
+  /** Resolves a dropped File object to its filesystem path inside the sandboxed preload. */
+  readonly filePath: (file: File) => string;
+  /** Whether Imp opens at macOS login. */
+  readonly openAtLogin: () => Promise<boolean>;
+  readonly setOpenAtLogin: (on: boolean) => Promise<boolean>;
+  /** Prompts Touch ID when available on this Mac. */
+  readonly touchId: (
+    reason: string
+  ) => Promise<{ available: boolean; ok: boolean }>;
+  /** Interactive macOS screen-region capture returning a PNG payload. */
+  readonly captureScreen: () => Promise<CapturedImage>;
+  /** Shows a native macOS notification; clicks come back on `onNoticeClick`. */
+  readonly notify: (notice: {
+    readonly id: string;
+    readonly title: string;
+    readonly body: string;
+    readonly urgent: boolean;
+  }) => void;
+  readonly onNoticeClick: (listener: (id: string) => void) => () => void;
   /** Puts the commands on the screen in the menu bar (desktop/main/menu.ts); one chosen there comes back by its chord. */
   readonly setCommands: (
     commands: readonly { chord: string; label: string }[]
   ) => void;
   readonly onCommand: (listener: (chord: string) => void) => () => void;
-  /** Shows a count on the Dock icon; 0 clears it. */
+  /** Whether the window is currently in macOS fullscreen (no traffic lights). */
+  readonly onFullscreen: (listener: (full: boolean) => void) => () => void;
+  /** Trackpad swipe or menu Back/Forward navigation. */
+  readonly onNav: (listener: (dir: "back" | "forward") => void) => () => void;
+  /** Deep link (`imp://`) or Tray/Quick-Ask navigation to an in-app route. */
+  readonly onNavigate: (listener: (route: string) => void) => () => void;
+  /** Mac woke from sleep: reconnect live streams immediately. */
+  readonly onResume: (listener: () => void) => () => void;
+  /** Image dropped onto the Dock icon. */
+  readonly onAttachFile: (
+    listener: (image: CapturedImage) => void
+  ) => () => void;
+  /** Quick-Ask panel shown (focus its field) or submitted a message for the main window. */
+  readonly onQuickAskOpen: (listener: () => void) => () => void;
+  readonly onQuickAskSend: (listener: (text: string) => void) => () => void;
+  /** Syncs Settings → Appearance with Electron's `nativeTheme` and window chrome. */
+  readonly setScheme: (scheme: "system" | "light" | "dark") => void;
+  /** Updates the window's native title for Mission Control and Window menu. */
+  readonly setTitle: (title: string) => void;
+  /** Sets the Dock icon progress bar (-1 clears, 0..1 determinate, 2 indeterminate). */
+  readonly setProgress: (value: number) => void;
+  /** Updates the Tray and Dock menus with the person's installed apps. */
+  readonly setApps: (
+    apps: readonly { readonly id: string; readonly name: string }[]
+  ) => void;
+  readonly openQuickAsk: () => void;
+  readonly hideQuickAsk: () => void;
+  readonly quickAskSend: (text: string) => void;
+  readonly quickAskGo: (route: string) => void;
+  readonly openWindow: (route: string) => void;
+  /** Shows a count on the Dock icon and Menu Bar; 0 clears it. */
   readonly badge: (count: number) => void;
-  /** Quits the app. */
-  readonly quit: () => void;
 };
 
 declare global {

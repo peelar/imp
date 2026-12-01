@@ -119,7 +119,7 @@ export function useShellValue({
 
   const held = useKeys(focusComposer);
 
-  useMenuCommands();
+  useMenuCommands(focusComposer);
   const { clear, setDraft } = composer;
 
   return useMemo<Shell>(

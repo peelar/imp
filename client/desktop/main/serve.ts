@@ -5,8 +5,9 @@
 // itself on a loopback port, which only changes what `host()` answers.
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { net, protocol } from "electron";
+import { net, protocol, session } from "electron";
 import { sessionHeader } from "./cloud.ts";
+import { report } from "./links.ts";
 
 const SCHEME = "app";
 export const ORIGIN = `${SCHEME}://imp`;
@@ -48,8 +49,16 @@ export function registerScheme() {
  * address, since on the web it can't know where the Mac app's host is, and the browser keeps to both.
  */
 async function rendererFile(dir: string, pathname: string, host: string) {
+  let decoded: string;
+
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    return new Response("not found", { status: 400 });
+  }
+
   const root = path.normalize(dir);
-  const asked = path.normalize(path.join(root, decodeURIComponent(pathname)));
+  const asked = path.normalize(path.join(root, decoded));
 
   if (asked !== root && !asked.startsWith(root + path.sep)) {
     return new Response("not found", { status: 404 });
@@ -118,7 +127,68 @@ async function toHost(host: string, request: Request, url: URL) {
   }
 }
 
+/** Whether `url` is the host's computer screen page, its noVNC modules, or its screen WebSocket. */
+function isComputerScreen(url: string, host: string) {
+  if (host === "") {
+    return false;
+  }
+
+  const parsed = URL.parse(url);
+  const target = URL.parse(host);
+
+  if (!parsed || !target || parsed.host !== target.host) {
+    return false;
+  }
+
+  return (
+    parsed.pathname === "/computer/screen" ||
+    parsed.pathname.startsWith("/computer/") ||
+    parsed.pathname === "/api/computer/screen"
+  );
+}
+
+async function attachComputerAuth(
+  current: string,
+  headers: Record<string, string>
+) {
+  try {
+    const auth = await sessionHeader(current);
+
+    return { ...headers, ...auth };
+  } catch {
+    return headers;
+  }
+}
+
+/**
+ * Attaches the Mac app's cloud session header to the computer screen iframe and its noVNC WebSocket so the Mac app can
+ * frame Imp's cloud computer inline, just like a self-hosted host, without ever exposing the token to the page.
+ */
+function authenticateComputer(host: () => string) {
+  session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
+    const current = host();
+
+    if (!isComputerScreen(details.url, current)) {
+      callback({ requestHeaders: details.requestHeaders });
+
+      return;
+    }
+
+    const apply = async () => {
+      const requestHeaders = await attachComputerAuth(
+        current,
+        details.requestHeaders
+      );
+
+      callback({ requestHeaders });
+    };
+
+    apply().catch(report);
+  });
+}
+
 export function serveApp(dir: string, host: () => string) {
+  authenticateComputer(host);
   protocol.handle(SCHEME, async (request) => {
     const url = new URL(request.url);
 

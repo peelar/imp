@@ -68,17 +68,20 @@ async function launch(env: Readonly<Record<string, string>>) {
   return { app, scale };
 }
 
-/** Shoots the whole window as macOS draws it, its title bar and traffic lights included, with screencapture. */
+/** Shoots the main window as macOS draws it, its title bar and traffic lights included, with screencapture. */
 const shot = async (app: ElectronApplication, page: Page, name: string) => {
   await settle(page);
 
-  // The window's own ID on macOS (\`window:<id>:0\`): screencapture shoots that window whole, whatever its scale.
+  // Pick the main Imp window (not a hidden Quick-Ask panel) by its URL; screencapture shoots it whole.
   const source = await app.evaluate(({ BrowserWindow }) => {
-    const [window] = BrowserWindow.getAllWindows();
+    const main =
+      BrowserWindow.getAllWindows().find(
+        (win) => !win.webContents.getURL().endsWith("/quick-ask")
+      ) ?? BrowserWindow.getAllWindows()[0];
 
-    window?.focus();
+    main?.focus();
 
-    return window?.getMediaSourceId() ?? "";
+    return main?.getMediaSourceId() ?? "";
   });
 
   const [, windowId = ""] = source.split(":");
@@ -138,20 +141,54 @@ async function walkMenuBar(app: ElectronApplication, page: Page) {
       expect.arrayContaining([
         {
           title: "Imp",
-          commands: expect.arrayContaining(["Settings Command+,"]),
+          commands: expect.arrayContaining([
+            "Check for Updates…",
+            "Settings Command+,",
+          ]),
         },
         {
           title: "File",
-          commands: expect.arrayContaining(["New chat Command+N"]),
+          commands: expect.arrayContaining([
+            "New chat Command+N",
+            "Quick Ask… Option+Space",
+          ]),
+        },
+        {
+          title: "View",
+          commands: expect.arrayContaining(["Focus Message Command+L"]),
         },
         {
           title: "Go",
-          commands: expect.arrayContaining(["GitHub Command+1"]),
+          commands: expect.arrayContaining([
+            "Back Command+[",
+            "Forward Command+]",
+            "GitHub Command+1",
+          ]),
         },
       ])
     );
   await choose(app, "Imp", "Settings");
   await expect(page).toHaveURL(/\/settings$/);
+}
+
+/** Opens the floating Quick-Ask panel from Settings → Your Mac, verifies filtering, shoots it, and closes it. */
+async function walkQuickAsk(app: ElectronApplication, page: Page) {
+  const popup = app.waitForEvent("window");
+
+  await id(page, "mac-open-quick-ask").click();
+
+  const quickAsk = await popup;
+
+  await expect(id(quickAsk, "quick-ask-input")).toBeVisible({
+    timeout: 10_000,
+  });
+  await expect(id(quickAsk, "quick-ask-item-github")).toBeVisible({
+    timeout: 10_000,
+  });
+  await quickAsk.screenshot({
+    path: path.join(SHOTS, "mac-quick-ask.png"),
+  });
+  await quickAsk.keyboard.press("Escape");
 }
 
 /**
@@ -165,10 +202,13 @@ const resize = async (
 ) => {
   await app.evaluate(
     ({ BrowserWindow }, size) => {
-      const [window] = BrowserWindow.getAllWindows();
+      const main =
+        BrowserWindow.getAllWindows().find(
+          (win) => !win.webContents.getURL().endsWith("/quick-ask")
+        ) ?? BrowserWindow.getAllWindows()[0];
 
-      window?.webContents.setZoomFactor(size.scale);
-      window?.setSize(size.width, size.height);
+      main?.webContents.setZoomFactor(size.scale);
+      main?.setSize(size.width, size.height);
     },
     {
       width: Math.round(width * scale),
@@ -200,6 +240,9 @@ test("the Mac app: onboarding, its places, a meeting, and an app the imp changes
     await shot(app, page, "onboarding-first-app");
     await id(page, "first-app-skip").click();
     await expect(id(page, "app-frame")).toBeVisible({ timeout: 20_000 });
+    await expect(id(page, "app-popout")).toBeVisible();
+    await expect(id(page, "side-capture")).toBeVisible();
+    await expect(page).toHaveTitle("GitHub — Imp");
     await shot(app, page, "github");
 
     // ⌘ held for a moment shows each control's keys.
@@ -209,18 +252,24 @@ test("the Mac app: onboarding, its places, a meeting, and an app the imp changes
     await page.keyboard.up("Meta");
 
     await walkMenuBar(app, page);
+    await expect(page).toHaveTitle("Settings — Imp");
 
     await id(page, "home-entry").click();
     await expect(id(page, "home")).toBeVisible();
+    await expect(id(page, "capture")).toBeVisible();
     await shot(app, page, "home");
     await id(page, "tab-settings").click();
     await id(page, "settings-pane-mac").click();
     await expect(id(page, "mac-empty")).toBeVisible();
+    await expect(id(page, "mac-open-at-login")).toBeVisible();
+    await expect(id(page, "mac-open-quick-ask")).toBeVisible();
     await shot(app, page, "settings-your-mac");
+    await walkQuickAsk(app, page);
 
     // A meeting, recorded and handed to the imp in a thread of its own.
     await id(page, "meeting-start").click();
     await expect(id(page, "meeting-bar")).toBeVisible();
+    await expect(id(page, "meeting-elapsed")).toBeVisible();
     await shot(app, page, "meeting-recording");
     await resize(app, scale, { width: 900, height: 700 });
     await shot(app, page, "meeting-recording-small");

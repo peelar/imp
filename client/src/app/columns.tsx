@@ -6,7 +6,8 @@
 import { Icon } from "../kit/icon.tsx";
 import { Headline } from "../kit/text.tsx";
 import { AppTab, tabChord } from "../features/apps/apps.tsx";
-import { Composer, Transcript } from "../features/chat/chat.tsx";
+import { Transcript } from "../features/chat/chat.tsx";
+import { Composer } from "../features/chat/composer.tsx";
 import { ScreenPreview } from "../features/computer/computer.tsx";
 import { GetMacApp } from "../features/mac/get-mac-app.tsx";
 import { MeetingEntry, meetingShown } from "../features/mac/meetings.tsx";

@@ -73,7 +73,7 @@ final class SystemAudioTap {
     private let queue = DispatchQueue(label: "imp.meetings.system-audio")
 
     func start(_ url: URL) throws {
-        let description = CATapDescription(stereoGlobalTapButExcludeProcesses: ownProcess().map { [$0] } ?? [])
+        let description = CATapDescription(stereoGlobalTapButExcludeProcesses: ownProcesses())
         description.uuid = UUID()
         description.muteBehavior = .unmuted
         description.isPrivate = true
@@ -123,13 +123,37 @@ final class SystemAudioTap {
         guard status == noErr else { throw MeetingError("Couldn't \(what) (\(status)).") }
     }
 
-    private func ownProcess() -> AudioObjectID? {
-        // The app that started this helper: its sound is Imp's own, not the call's.
-        var pid = getppid(), process = AudioObjectID(kAudioObjectUnknown)
+    private func ownProcesses() -> [AudioObjectID] {
+        // Imp's main process and Electron's renderer/audio helper processes share Imp's bundle id (`dev.imp.app`).
+        // Excluding all of them keeps Imp's own sound (e.g. from the Computer tab or an app) out of the call track.
+        var found: [AudioObjectID] = []
+        var parentPid = getppid(), parentObj = AudioObjectID(kAudioObjectUnknown)
         var size = UInt32(MemoryLayout<AudioObjectID>.size)
-        var where_ = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyTranslatePIDToProcessObject, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-        let status = AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &where_, UInt32(MemoryLayout<pid_t>.size), &pid, &size, &process)
-        return status == noErr && process != kAudioObjectUnknown ? process : nil
+        var translate = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyTranslatePIDToProcessObject, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        if AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &translate, UInt32(MemoryLayout<pid_t>.size), &parentPid, &size, &parentObj) == noErr,
+           parentObj != kAudioObjectUnknown {
+            found.append(parentObj)
+        }
+        var listAddr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyProcessObjectList, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var listSize: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &listAddr, 0, nil, &listSize) == noErr, listSize > 0 else {
+            return found
+        }
+        var all = [AudioObjectID](repeating: 0, count: Int(listSize) / MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &listAddr, 0, nil, &listSize, &all) == noErr else {
+            return found
+        }
+        var bundleAddr = AudioObjectPropertyAddress(mSelector: kAudioProcessPropertyBundleID, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        for obj in all where !found.contains(obj) {
+            var value: Unmanaged<CFString>?
+            var bundleSize = UInt32(MemoryLayout<CFString?>.size)
+            if AudioObjectGetPropertyData(obj, &bundleAddr, 0, nil, &bundleSize, &value) == noErr,
+               let bundle = value?.takeRetainedValue() as String?,
+               bundle.hasPrefix("dev.imp.app") {
+                found.append(obj)
+            }
+        }
+        return found
     }
 
     private func defaultOutputUID() throws -> String {

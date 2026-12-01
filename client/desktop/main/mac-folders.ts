@@ -63,6 +63,50 @@ export async function chooseFolder(window: BrowserWindow | undefined) {
 export const removeFolder = async (at: string) =>
   await keep((await folders()).filter((f) => f.path !== at));
 
+/** Adds folders dropped onto Settings → Your Mac, keeping only verified directories on disk. */
+export async function addFolders(paths: readonly string[]) {
+  const [now, candidates] = await Promise.all([
+    folders(),
+    Promise.all(
+      paths.map(async (at) => {
+        if (at === "") {
+          return null;
+        }
+
+        try {
+          const real = await realpath(at);
+          const info = await stat(real);
+
+          return info.isDirectory() ? real : null;
+        } catch {
+          return null;
+        }
+      })
+    ),
+  ]);
+
+  const seen = new Set(now.map((f) => f.path));
+  const added: Folder[] = [];
+
+  for (const real of candidates) {
+    if (real !== null && !seen.has(real)) {
+      seen.add(real);
+      added.push({ name: path.basename(real) || real, path: real });
+    }
+  }
+
+  return added.length > 0 ? await keep([...now, ...added]) : now;
+}
+
+/** Opens a shared folder in Finder, only if it is currently shared with Imp. */
+export async function revealFolder(at: string) {
+  const shared = await folders();
+
+  if (shared.some((f) => f.path === at)) {
+    shell.showItemInFolder(at);
+  }
+}
+
 const plain = (at: string) =>
   at.startsWith("/") &&
   at.length > 1 &&

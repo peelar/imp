@@ -189,7 +189,13 @@ function commandsOnScreen() {
  * In the Mac app, keeps its menu bar's commands to the controls on screen, and presses the one chosen there. The
  * screen is read again once a frame at most, after anything that may change it, and the menu set only when it differs.
  */
-export function useMenuCommands() {
+export function useMenuCommands(focusComposer: () => void) {
+  const focusNow = useRef(focusComposer);
+
+  useEffect(() => {
+    focusNow.current = focusComposer;
+  });
+
   useEffect(() => {
     const mac = native;
 
@@ -238,6 +244,12 @@ export function useMenuCommands() {
     report();
 
     const stop = mac.onCommand((chord) => {
+      if (chord === "Meta+L") {
+        focusNow.current();
+
+        return;
+      }
+
       controlFor(chord)?.click();
     });
 

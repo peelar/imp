@@ -7,9 +7,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useDictation } from "./dictation.ts";
 import { call } from "../../app/live.ts";
+import type { CapturedImage } from "../../app/native.ts";
 import type { Reply } from "../../app/types.ts";
 
-export type Attachment = {
+type Attachment = {
   readonly id: string;
   /** What the composer shows: the shrunk image, as a data address. */
   readonly url: string;
@@ -165,40 +166,32 @@ async function sendMessage(
   return reply;
 }
 
+/** Converts a base64 screen capture or Dock-dropped image payload into a File for `attach`. */
+function fileFromCapture(image: Extract<CapturedImage, { readonly ok: true }>) {
+  const raw = atob(image.data);
+  const bytes = new Uint8Array(raw.length);
+
+  for (let i = 0; i < raw.length; i += 1) {
+    bytes[i] = raw.codePointAt(i) ?? 0;
+  }
+
+  return new File([bytes], image.name, { type: image.mimeType });
+}
+
 export type Composer = ReturnType<typeof useComposer>;
 
-/**
- * The composer's state. `onSent` runs once the host took a message, such as to scroll to its end; a send that never
- * reaches the host puts the message back in the box.
- */
-export function useComposer() {
-  const [draft, setDraft] = useState("");
+function useAttachments() {
   const [attachments, setAttachments] = useState<readonly Attachment[]>([]);
   const [attaching, setAttaching] = useState(false);
   const [attachError, setAttachError] = useState("");
-  const [sending, setSending] = useState(false);
-  const [sendError, setSendError] = useState("");
+  const count = useRef(0);
 
-  const dictation = useDictation(
-    useCallback((heard: string) => {
-      setDraft((now) => withSpoken(now, heard));
-    }, [])
-  );
-
-  const said = withSpoken(draft, dictation.interim).trim();
-
-  const sendable =
-    (said !== "" || attachments.length > 0) && !attaching && !sending;
-
-  const latest = useRef({ draft, attachments });
-
-  // What the draft and the images are now, for an attach or a send that finishes after this render.
   useEffect(() => {
-    latest.current = { draft, attachments };
+    count.current = attachments.length;
   });
 
   const attach = useCallback(async (files: readonly File[]) => {
-    const room = MAX_IMAGES - latest.current.attachments.length;
+    const room = MAX_IMAGES - count.current;
 
     if (files.length === 0) {
       return;
@@ -225,6 +218,64 @@ export function useComposer() {
   const detach = useCallback((id: string) => {
     setAttachments((now) => now.filter((image) => image.id !== id));
   }, []);
+
+  const attachCaptured = useCallback(
+    async (image: CapturedImage) => {
+      if (image.ok) {
+        await attach([fileFromCapture(image)]);
+      }
+    },
+    [attach]
+  );
+
+  return {
+    attachments,
+    setAttachments,
+    attaching,
+    attachError,
+    attach,
+    attachCaptured,
+    detach,
+  };
+}
+
+/**
+ * The composer's state. `onSent` runs once the host took a message, such as to scroll to its end; a send that never
+ * reaches the host puts the message back in the box.
+ */
+export function useComposer() {
+  const [draft, setDraft] = useState("");
+
+  const {
+    attachments,
+    setAttachments,
+    attaching,
+    attachError,
+    attach,
+    attachCaptured,
+    detach,
+  } = useAttachments();
+
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState("");
+
+  const dictation = useDictation(
+    useCallback((heard: string) => {
+      setDraft((now) => withSpoken(now, heard));
+    }, [])
+  );
+
+  const said = withSpoken(draft, dictation.interim).trim();
+
+  const sendable =
+    (said !== "" || attachments.length > 0) && !attaching && !sending;
+
+  const latest = useRef({ draft, attachments });
+
+  // What the draft and the images are now, for an attach or a send that finishes after this render.
+  useEffect(() => {
+    latest.current = { draft, attachments };
+  });
 
   /** Sends what is written, and what dictation heard so far, to the chat beside `beside` (\"\" for the chat's page). */
   const send = useCallback(
@@ -269,7 +320,7 @@ export function useComposer() {
 
       return reply?.ok === true;
     },
-    [said, sending, dictation]
+    [said, sending, dictation, setAttachments]
   );
 
   // A new chat starts empty: what was typed for the last one stays behind with it.
@@ -277,7 +328,7 @@ export function useComposer() {
     setDraft("");
     setAttachments([]);
     setSendError("");
-  }, []);
+  }, [setAttachments]);
 
   const error = sendError || attachError || dictation.error;
 
@@ -287,6 +338,7 @@ export function useComposer() {
     attachments,
     attaching,
     attach,
+    attachCaptured,
     detach,
     send,
     sending,

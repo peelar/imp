@@ -35,7 +35,11 @@ export function setHostOrigin(next: string) {
   }
 
   host = next.slice(0, end);
+  restartStreams();
+}
 
+/** Immediately reconnects every open live stream (used on host change or Mac wake-from-sleep). */
+export function restartStreams() {
   for (const stream of streams.values()) {
     stream.restart();
   }

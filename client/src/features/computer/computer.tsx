@@ -6,6 +6,7 @@ import { Icon } from "../../kit/icon.tsx";
 
 import { useShownScheme } from "../../app/env.ts";
 import { hostOrigin } from "../../app/live.ts";
+import { native } from "../../app/native.ts";
 import { openURL } from "../../app/parts.tsx";
 import { useShell } from "../../app/shell.ts";
 import type { Computer } from "../../app/types.ts";
@@ -103,7 +104,11 @@ export function ComputerScreen({
         {computer.status === "ready" && (
           <Button
             onPress={() => {
-              openURL(`${hostOrigin()}/computer/screen?scheme=${scheme}`);
+              if (native) {
+                native.openWindow("/computer");
+              } else {
+                openURL(`${hostOrigin()}/computer/screen?scheme=${scheme}`);
+              }
             }}
             testId="computer-new-tab"
             variant="secondary"

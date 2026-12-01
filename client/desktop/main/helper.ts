@@ -1,6 +1,7 @@
-// The Swift helper (desktop/native/main.swift), started once the app is ready and spoken to in JSON lines over its stdin and
-// stdout: meetings and dictation, which only macOS's own frameworks do. Where there is no helper (a checkout on Linux,
-// or one not built yet) every request fails plainly, and the shell offers neither.
+// The Swift helper (desktop/native/main.swift), started once the app is ready and spoken to in JSON lines over its stdin
+// and stdout: meetings and dictation, which only macOS's own frameworks do. Early requests wait for startup instead of
+// racing against spawn; an unexpected crash restarts the helper and restores call watching. Where there is no helper
+// (a checkout on Linux, or one not built yet) every request fails plainly, and the shell offers neither.
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { access } from "node:fs/promises";
 import path from "node:path";
@@ -21,6 +22,7 @@ import {
 } from "@earendil-works/pi-schema";
 import { app } from "electron";
 import type { Json } from "../../../sdk/app.ts";
+import { report } from "./links.ts";
 
 const json = recursive<Json>("json", (self) =>
   union([nul(), bool(), num(), str(), arr(self), map(self)])
@@ -56,26 +58,66 @@ async function present(file: string) {
   }
 }
 
+const MAX_RESTARTS = 5;
+
 export class Helper {
   #child: ChildProcessWithoutNullStreams | undefined;
   #next = 0;
+  #stopping = false;
+  #restarts = 0;
+  #restartTimer: ReturnType<typeof setTimeout> | undefined;
+  #started: Promise<void> = Promise.resolve();
+  #launch: { readonly data: string; readonly agent: boolean } | undefined;
+  #watching = false;
   readonly #pending = new Map<number, Pending>();
   readonly #listeners = new Map<string, Set<(value: Json) => void>>();
 
-  /** Whether there is a helper to ask. */
+  /** Whether there is a helper to ask, once startup has finished. */
   get available() {
     return this.#child !== undefined;
   }
 
+  /** Waits until the initial start attempt has finished, so early IPC calls never race against spawn. */
+  async ready() {
+    await this.#started;
+
+    return this.#child !== undefined;
+  }
+
   async start(data: string, agent: boolean) {
+    this.#launch = { data, agent };
+    this.#stopping = false;
+    this.#started = this.#spawn();
+
+    await this.#started;
+  }
+
+  /** Restarts the helper if it died (for instance after sleep/wake). */
+  async ensureAlive() {
+    if (this.#child || this.#stopping || !this.#launch) {
+      return;
+    }
+
+    this.#restarts = 0;
+    await this.#spawn();
+    await this.#restoreWatch();
+  }
+
+  async #spawn() {
+    const launch = this.#launch;
+
+    if (!launch || this.#child || this.#stopping) {
+      return;
+    }
+
     const file = helperPath();
 
     if (process.platform !== "darwin" || !(await present(file))) {
       return;
     }
 
-    const child = spawn(file, [data], {
-      env: { ...process.env, IMP_HELPER_AGENT: agent ? "1" : "" },
+    const child = spawn(file, [launch.data], {
+      env: { ...process.env, IMP_HELPER_AGENT: launch.agent ? "1" : "" },
     });
 
     this.#child = child;
@@ -86,14 +128,54 @@ export class Helper {
       process.stderr.write(`helper: ${chunk.toString()}`);
     });
     child.on("exit", () => {
-      this.#child = undefined;
-
-      for (const waiting of this.#pending.values()) {
-        waiting.reject(new Error("The helper stopped."));
-      }
-
-      this.#pending.clear();
+      this.#onExit(child);
     });
+  }
+
+  #onExit(child: ChildProcessWithoutNullStreams) {
+    if (this.#child === child) {
+      this.#child = undefined;
+    }
+
+    for (const waiting of this.#pending.values()) {
+      waiting.reject(new Error("The helper stopped."));
+    }
+
+    this.#pending.clear();
+
+    if (this.#stopping || !this.#launch || this.#restarts >= MAX_RESTARTS) {
+      return;
+    }
+
+    this.#restarts += 1;
+
+    const delay = Math.min(10_000, 500 * 2 ** (this.#restarts - 1));
+
+    this.#restartTimer = setTimeout(() => {
+      this.#restartTimer = undefined;
+      this.#respawn().catch(report);
+    }, delay);
+  }
+
+  async #respawn() {
+    await this.#spawn();
+    await this.#restoreWatch();
+  }
+
+  async #restoreWatch() {
+    if (!this.#child || !this.#watching) {
+      return;
+    }
+
+    const state = await this.ask("meeting.watch", { on: true });
+
+    this.#emit("meeting", state);
+  }
+
+  #emit(event: string, value: Json) {
+    for (const listener of this.#listeners.get(event) ?? []) {
+      listener(value);
+    }
   }
 
   #line(line: string) {
@@ -110,9 +192,8 @@ export class Helper {
     }
 
     if ("event" in parsed) {
-      for (const listener of this.#listeners.get(parsed.event) ?? []) {
-        listener(parsed.value);
-      }
+      this.#restarts = 0;
+      this.#emit(parsed.event, parsed.value);
 
       return;
     }
@@ -122,6 +203,7 @@ export class Helper {
     this.#pending.delete(parsed.id);
 
     if (parsed.ok) {
+      this.#restarts = 0;
       waiting?.resolve(parsed.value ?? null);
     } else {
       waiting?.reject(new Error(parsed.error ?? "The helper refused."));
@@ -130,6 +212,12 @@ export class Helper {
 
   /** Asks the helper to do `op`, such as "meeting.start", and answers what it answers. */
   async ask(op: string, args: Readonly<Record<string, Json>> = {}) {
+    await this.#started;
+
+    if (op === "meeting.watch") {
+      this.#watching = args.on === true;
+    }
+
     const child = this.#child;
 
     if (!child) {
@@ -156,6 +244,9 @@ export class Helper {
   }
 
   stop() {
+    this.#stopping = true;
+    clearTimeout(this.#restartTimer);
+    this.#restartTimer = undefined;
     this.#child?.stdin.end();
   }
 }

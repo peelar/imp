@@ -107,6 +107,8 @@ const applyScheme = () => {
   } else {
     document.documentElement.dataset.scheme = scheme;
   }
+
+  native?.setScheme(scheme);
 };
 
 applyScheme();

@@ -3,8 +3,12 @@
 // that address, as the person would by pasting it. The window catches the redirect itself, so nothing needs to listen
 // on the callback's port, and a host on this Mac that already does is left alone. The window keeps its own cookies,
 // apart from the shell's.
-import { BrowserWindow, type BrowserWindow as Window } from "electron";
-import { report } from "./links.ts";
+import {
+  BrowserWindow,
+  nativeTheme,
+  type BrowserWindow as Window,
+} from "electron";
+import { openLink, report } from "./links.ts";
 
 const CALLBACK = "http://127.0.0.1:1455/auth/callback";
 
@@ -24,6 +28,7 @@ export async function chatgptSignIn(parent: Window | undefined, url: string) {
     width: 520,
     height: 720,
     title: "Sign in to ChatGPT",
+    backgroundColor: nativeTheme.shouldUseDarkColors ? "#0d0d0d" : "#ffffff",
     webPreferences: {
       partition: "persist:chatgpt",
       sandbox: true,
@@ -52,7 +57,11 @@ export async function chatgptSignIn(parent: Window | undefined, url: string) {
   sheet.webContents.on("will-redirect", landed);
   sheet.webContents.on("will-navigate", landed);
   // A page OpenAI opens in a new window (its help, its terms) goes to the browser.
-  sheet.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  sheet.webContents.setWindowOpenHandler(({ url: next }) => {
+    openLink(next).catch(report);
+
+    return { action: "deny" };
+  });
   sheet.on("closed", () => {
     resolve({ address: "", open: false });
   });

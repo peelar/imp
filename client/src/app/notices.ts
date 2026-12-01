@@ -1,25 +1,33 @@
 // Notifications: what the host noticed while the person was away (a routine's finding, a key the imp asks for, a
-// finished reply), shown while no Imp window is in front, and what waits on the person on the app's badge. A page tells
-// only what comes after it opened: opening Imp does not tell again what happened before.
+// finished reply), shown while no Imp window is in front, and what waits on the person on the app's badge. In the Mac
+// app, notifications go through Electron's main-process Notification API so clicking reliably restores/focuses Imp and
+// urgent key asks can gently bounce the Dock icon. A page tells only what comes after it opened.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { nothingToUndo } from "./env.ts";
 import { native } from "./native.ts";
 import type { Account, Notice } from "./types.ts";
 import { runOn } from "./use-call.ts";
 
 type Permission = "default" | "granted" | "denied";
 
-const available = typeof Notification !== "undefined";
+const available = native !== undefined || typeof Notification !== "undefined";
 
 /** Whether this device may notify, and the ask for it. */
 export function useNotifications() {
-  const [state, setState] = useState<Permission>(
-    available ? Notification.permission : "denied"
-  );
+  const [state, setState] = useState<Permission>(() => {
+    if (native) {
+      return "granted";
+    }
+
+    return typeof Notification === "undefined"
+      ? "denied"
+      : Notification.permission;
+  });
 
   const [asking, setAsking] = useState(false);
 
   const ask = useCallback(() => {
-    if (!available) {
+    if (!available || native || typeof Notification === "undefined") {
       return;
     }
 
@@ -42,8 +50,8 @@ const tagOf = (n: Notice) =>
 /** Opens what a notice is about: its conversation, the chat that asked for a key, or Settings for an old request. */
 export type NoticeOpener = (notice: Notice) => void;
 
-/** Shows one notice; a click brings Imp to the front and opens what it is about. */
-function tell(notice: Notice, open: NoticeOpener) {
+/** Shows one notice on the web; a click brings the tab to the front and opens what it is about. */
+function tellBrowser(notice: Notice, open: NoticeOpener) {
   const shown = new Notification(notice.title, {
     body: notice.body,
     tag: tagOf(notice),
@@ -78,11 +86,28 @@ export function useNotices({
 }) {
   const seen = useRef(-1);
   const opener = useRef(open);
+  const sent = useRef(new Map<string, Notice>());
 
   // The latest `open`, for a notice clicked after this render.
   useEffect(() => {
     opener.current = open;
   });
+
+  useEffect(() => {
+    const mac = native;
+
+    if (!mac) {
+      return nothingToUndo;
+    }
+
+    return mac.onNoticeClick((id) => {
+      const notice = sent.current.get(id);
+
+      if (notice) {
+        opener.current(notice);
+      }
+    });
+  }, []);
 
   const newest = account?.notices[0]?.at ?? 0;
 
@@ -95,20 +120,31 @@ export function useNotices({
 
     seen.current = newest;
 
-    if (
-      before < 0 ||
-      focused ||
-      !available ||
-      Notification.permission !== "granted"
-    ) {
+    const browserAllowed =
+      typeof Notification !== "undefined" &&
+      Notification.permission === "granted";
+
+    if (before < 0 || focused || (!native && !browserAllowed)) {
       return;
     }
 
     for (const notice of account.notices.slice(0, 3).toReversed()) {
       if (notice.at > before) {
-        tell(notice, (told) => {
-          opener.current(told);
-        });
+        if (native) {
+          const id = tagOf(notice);
+
+          sent.current.set(id, notice);
+          native.notify({
+            id,
+            title: notice.title,
+            body: notice.body,
+            urgent: notice.kind === "key",
+          });
+        } else {
+          tellBrowser(notice, (told) => {
+            opener.current(told);
+          });
+        }
       }
     }
   }, [account, newest, signedIn, focused]);

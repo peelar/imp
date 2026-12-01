@@ -1,7 +1,13 @@
 // What the Mac app adds to the shell's page: `window.imp`, the Native interface the shell reads (client/src/app/
 // native.ts). Every call goes to the main process on one channel, by name; what changes on its own (a meeting, words
-// heard, a ready release) comes back as an event. The page gets no Node, no IPC of its own, and no session.
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
+// heard, a ready release, fullscreen, deep links, wake-from-sleep) comes back as an event. The page gets no Node, no
+// IPC of its own, and no session.
+import {
+  contextBridge,
+  ipcRenderer,
+  webUtils,
+  type IpcRendererEvent,
+} from "electron";
 import type { Json } from "../../../sdk/app.ts";
 
 // The main process checks each call's arguments and answers JSON (calls.ts); the shell reads it as native.ts says.
@@ -51,16 +57,66 @@ contextBridge.exposeInMainWorld("imp", {
   onHeard: follow("heard"),
   macFolders: async () => await ask("macFolders"),
   chooseMacFolder: async () => await ask("chooseMacFolder"),
+  addMacFolders: async (paths: readonly string[]) =>
+    await ask("addMacFolders", [...paths]),
   removeMacFolder: async (at: string) => await ask("removeMacFolder", at),
+  revealMacFolder: (at: string) => {
+    tell("revealMacFolder", at);
+  },
   macDo: async (request: Json) => await ask("macDo", request),
+  filePath: (file: File) => webUtils.getPathForFile(file),
+  openAtLogin: async () => await ask("openAtLogin"),
+  setOpenAtLogin: async (on: boolean) => await ask("setOpenAtLogin", on),
+  touchId: async (reason: string) => await ask("touchId", reason),
+  captureScreen: async () => await ask("captureScreen"),
+  notify: (notice: {
+    readonly id: string;
+    readonly title: string;
+    readonly body: string;
+    readonly urgent: boolean;
+  }) => {
+    tell("notify", notice);
+  },
+  onNoticeClick: follow("notice-click"),
   setCommands: (commands: readonly { chord: string; label: string }[]) => {
     tell("setCommands", [...commands]);
   },
   onCommand: follow("command"),
+  onFullscreen: follow("fullscreen"),
+  onNav: follow("nav"),
+  onNavigate: follow("navigate"),
+  onResume: follow("resume"),
+  onAttachFile: follow("attach-file"),
+  onQuickAskOpen: follow("quick-ask-open"),
+  onQuickAskSend: follow("quick-ask-send"),
+  setScheme: (scheme: "system" | "light" | "dark") => {
+    tell("setScheme", scheme);
+  },
+  setTitle: (title: string) => {
+    tell("setTitle", title);
+  },
+  setProgress: (value: number) => {
+    tell("setProgress", value);
+  },
+  setApps: (apps: readonly { id: string; name: string }[]) => {
+    tell("setApps", [...apps]);
+  },
+  openQuickAsk: () => {
+    tell("openQuickAsk");
+  },
+  hideQuickAsk: () => {
+    tell("hideQuickAsk");
+  },
+  quickAskSend: (text: string) => {
+    tell("quickAskSend", text);
+  },
+  quickAskGo: (route: string) => {
+    tell("quickAskGo", route);
+  },
+  openWindow: (route: string) => {
+    tell("openWindow", route);
+  },
   badge: (count: number) => {
     tell("badge", count);
-  },
-  quit: () => {
-    tell("quit");
   },
 });

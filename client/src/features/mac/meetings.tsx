@@ -143,14 +143,33 @@ const act = (op: string, value = "") => {
   }
 };
 
-export function MeetingBar({ meeting }: { readonly meeting: Meeting }) {
-  const live =
-    meeting.phase === "recording" || meeting.phase === "transcribing";
+const elapsedLabel = (startedAt: number, now: number) => {
+  const total = Math.max(0, Math.floor((now - startedAt) / 1000));
 
-  const tone =
-    meeting.phase === "recording" || meeting.phase === "failed"
-      ? "danger"
-      : "accent";
+  return `${twoDigits(Math.floor(total / 60))}:${twoDigits(total % 60)}`;
+};
+
+export function MeetingBar({ meeting }: { readonly meeting: Meeting }) {
+  const [tick, setTick] = useState(() => Date.now());
+  const recording = meeting.phase === "recording";
+
+  useEffect(() => {
+    if (!recording) {
+      return nothingToUndo;
+    }
+
+    const timer = setInterval(() => {
+      setTick(Date.now());
+    }, 1000);
+
+    return () => {
+      clearInterval(timer);
+    };
+  }, [recording]);
+
+  const live = recording || meeting.phase === "transcribing";
+
+  const tone = recording || meeting.phase === "failed" ? "danger" : "accent";
 
   return (
     <output
@@ -162,12 +181,19 @@ export function MeetingBar({ meeting }: { readonly meeting: Meeting }) {
         className={`k-mark k-mark-8 k-mark-${tone}${live ? " pulses" : ""}`}
       />
       <div className="s-stack s-gap-xxs s-grow">
-        <span
-          className="t-label ink-strong one-line"
-          data-testid="meeting-headline"
-        >
-          {headline(meeting)}
-        </span>
+        <div className="s-inline s-gap-sm">
+          <span
+            className="t-label ink-strong one-line"
+            data-testid="meeting-headline"
+          >
+            {headline(meeting)}
+          </span>
+          {recording && meeting.startedAt > 0 && (
+            <span className="t-mono ink-muted" data-testid="meeting-elapsed">
+              {elapsedLabel(meeting.startedAt, tick)}
+            </span>
+          )}
+        </div>
         <span className="t-small ink-muted one-line" data-testid="meeting-line">
           {line(meeting)}
         </span>

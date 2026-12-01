@@ -98,12 +98,10 @@ function helper() {
   return file;
 }
 
-/** The app's icon, as macOS takes it, from the 1024-point icon. */
+/** The app's icon, as macOS takes it, from the 1024-point icon, plus its temp directory to clean up after packaging. */
 function icon() {
-  const set = path.join(
-    mkdtempSync(path.join(tmpdir(), "imp-icon-")),
-    "Imp.iconset"
-  );
+  const dir = mkdtempSync(path.join(tmpdir(), "imp-icon-"));
+  const set = path.join(dir, "Imp.iconset");
 
   const source = path.join(
     CLIENT,
@@ -142,7 +140,7 @@ function icon() {
 
   execFileSync("iconutil", ["-c", "icns", set, "-o", icns]);
 
-  return icns;
+  return { icns, dir };
 }
 
 async function pack(version: string, out: string) {
@@ -162,34 +160,47 @@ async function pack(version: string, out: string) {
   });
 
   const helperFile = helper();
+  const builtIcon = icon();
   const { packager } = await import("@electron/packager");
 
-  const [made] = await packager({
-    dir: OUT,
-    out,
-    name: "Imp",
-    executableName: "Imp",
-    platform: "darwin",
-    arch: "universal",
-    appVersion: version,
-    appBundleId: "dev.imp.app",
-    appCategoryType: "public.app-category.productivity",
-    // The .icns for macOS before 26, and Imp.icon (Icon Composer), which macOS 26 draws in its own light.
-    icon: [icon(), path.join(DESKTOP, "Imp.icon")],
-    overwrite: true,
-    asar: true,
-    prune: false,
-    extraResource: helperFile ? [helperFile] : [],
-    extendInfo: {
-      NSMicrophoneUsageDescription:
-        "Imp listens when you dictate a message, and records your side of a meeting you ask it to.",
-      NSSpeechRecognitionUsageDescription:
-        "Imp turns what you dictate, and the meetings you record, into words on this Mac.",
-      NSAudioCaptureUsageDescription:
-        "Imp records the other side of a meeting you ask it to, from what this Mac plays.",
-      LSMinimumSystemVersion: "13.0",
-    },
-  });
+  let made: string | undefined;
+
+  try {
+    [made] = await packager({
+      dir: OUT,
+      out,
+      name: "Imp",
+      executableName: "Imp",
+      platform: "darwin",
+      arch: "universal",
+      appVersion: version,
+      appBundleId: "dev.imp.app",
+      appCategoryType: "public.app-category.productivity",
+      // The .icns for macOS before 26, and Imp.icon (Icon Composer), which macOS 26 draws in its own light.
+      icon: [builtIcon.icns, path.join(DESKTOP, "Imp.icon")],
+      overwrite: true,
+      asar: true,
+      prune: false,
+      extraResource: helperFile ? [helperFile] : [],
+      extendInfo: {
+        NSMicrophoneUsageDescription:
+          "Imp listens when you dictate a message, and records your side of a meeting you ask it to.",
+        NSSpeechRecognitionUsageDescription:
+          "Imp turns what you dictate, and the meetings you record, into words on this Mac.",
+        NSAudioCaptureUsageDescription:
+          "Imp records the other side of a meeting you ask it to, from what this Mac plays.",
+        LSMinimumSystemVersion: "13.0",
+        CFBundleURLTypes: [
+          {
+            CFBundleURLName: "dev.imp.app",
+            CFBundleURLSchemes: ["imp"],
+          },
+        ],
+      },
+    });
+  } finally {
+    rmSync(builtIcon.dir, { recursive: true, force: true });
+  }
 
   if (!made) {
     throw new Error("The packager made no app.");

@@ -1524,6 +1524,10 @@
 
 /* ---- The Mac app's window: its bars move the window, and the first leaves room for the traffic lights ---- */
 
+:root[data-desktop][data-fullscreen] {
+  --measure-traffic-lights: var(--space-md);
+}
+
 :root[data-desktop] .s-column-bar,
 :root[data-desktop] .s-page-bar,
 :root[data-desktop] .s-onboarding-head {
@@ -1562,6 +1566,16 @@
   -webkit-app-region: drag;
 }
 
+/* Home has no page bar on a wide window: a quiet drag strip along its top keeps the whole top edge draggable. */
+:root[data-desktop] .s-wide .s-page-column:not(:has(> .s-page-bar))::before {
+  position: absolute;
+  z-index: 1;
+  height: var(--space-lg);
+  -webkit-app-region: drag;
+  content: "";
+  inset: 0 0 auto;
+}
+
 /* The onboarding has no bars: a strip across the window's top moves it. */
 :root[data-desktop] .s-scroll:has(> .s-onboarding)::before {
   position: fixed;
@@ -1569,4 +1583,89 @@
   -webkit-app-region: drag;
   content: "";
   inset: 0 0 auto;
+}
+
+:root[data-desktop] .s-inactive .s-sidebar,
+:root[data-desktop] .s-inactive .s-chat-panel {
+  opacity: 0.88;
+}
+
+/* ---- Drag-and-drop folder target in Settings → Your Mac ---- */
+
+.s-drop-zone {
+  transition: background-color var(--motion-quick);
+}
+
+.s-drop-zone.s-over {
+  background: var(--accent-soft);
+  outline: 1px dashed var(--accent);
+  outline-offset: var(--space-sm);
+}
+
+/* ---- Floating Quick-Ask panel (`/quick-ask`) ---- */
+
+.s-quick-ask {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-page);
+}
+
+.s-quick-ask-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding: var(--space-ms) var(--space-md);
+  border-bottom: 1px solid var(--line-subtle);
+  -webkit-app-region: drag;
+  gap: var(--space-ms);
+}
+
+.s-quick-ask-input {
+  min-width: 0;
+  flex: 1;
+  border: none;
+  -webkit-app-region: no-drag;
+  background: transparent;
+  color: var(--ink-strong);
+  outline: none;
+}
+
+.s-quick-ask-input::placeholder {
+  color: var(--ink-faint);
+}
+
+.s-quick-ask-list {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  padding: var(--space-xs);
+  overflow-y: auto;
+}
+
+.s-quick-ask-row {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  padding: var(--space-sm) var(--space-ms);
+  border: none;
+  border-left: 2px solid transparent;
+  appearance: none;
+  background: transparent;
+  color: var(--ink-strong);
+  gap: var(--space-sm);
+  text-align: start;
+}
+
+.s-quick-ask-row:hover,
+.s-quick-ask-row[data-selected="true"] {
+  border-left-color: var(--ink-strong);
+  background: var(--surface-soft);
+}
+
+.s-quick-ask-prompt {
+  border-left-color: var(--accent);
+  background: var(--accent-soft);
 }

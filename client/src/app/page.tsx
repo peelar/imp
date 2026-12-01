@@ -4,7 +4,8 @@
 import { Headline } from "../kit/text.tsx";
 import { Icon } from "../kit/icon.tsx";
 import { AppBar, AppPage } from "../features/apps/apps.tsx";
-import { Composer, Transcript } from "../features/chat/chat.tsx";
+import { Transcript } from "../features/chat/chat.tsx";
+import { Composer } from "../features/chat/composer.tsx";
 import {
   ComputerScreen,
   ScreenPreview,
@@ -12,7 +13,6 @@ import {
 import { Directory } from "../features/apps/directory.tsx";
 import { Home, today } from "../features/home/home.tsx";
 import { useNow } from "./env.ts";
-import { native } from "./native.ts";
 import { KeyBadge } from "./parts.tsx";
 import { RoutineBar } from "../features/home/routines.tsx";
 import { SecretAsk } from "../features/settings/secret-ask.tsx";
@@ -160,13 +160,13 @@ export function Asked({ prefix }: { readonly prefix: string }) {
 
 /** The imp's computer is using its browser: its screen shows above the composer, wherever the Computer tab is not. */
 export const usePreviewing = () => {
-  const { chat, account, place, inCloud } = useShell();
+  const { chat, account, place } = useShell();
 
-  // The Computer tab shows the screen itself, and the Mac app on Imp's cloud opens it in a browser window instead.
-  const elsewhere =
-    place.page === "computer" || (inCloud && native !== undefined);
-
-  return chat.browsing && account.computer.status === "ready" && !elsewhere;
+  return (
+    chat.browsing &&
+    account.computer.status === "ready" &&
+    place.page !== "computer"
+  );
 };
 
 function ChatPage() {
@@ -194,7 +194,7 @@ function ChatPage() {
 }
 
 function PageBody() {
-  const { apps, place, inCloud, directoryOn } = useShell();
+  const { apps, place, directoryOn } = useShell();
   const app = apps.find((a) => a.id === place.page);
 
   if (app) {
@@ -215,7 +215,7 @@ function PageBody() {
     }
 
     case "computer": {
-      return <ComputerScreen framed={!(inCloud && native)} shown />;
+      return <ComputerScreen framed shown />;
     }
 
     default: {

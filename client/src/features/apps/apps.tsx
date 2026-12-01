@@ -11,6 +11,7 @@ import {
   Waiting,
 } from "../../kit/layout.tsx";
 import { AppFrame } from "./app-frame.tsx";
+import { native } from "../../app/native.ts";
 import { DeviceCode, KeyBadge, keysOf } from "../../app/parts.tsx";
 import { useShell } from "../../app/shell.ts";
 import type { AppTile } from "../../app/types.ts";
@@ -249,6 +250,42 @@ const undoMessage = (undo: string) =>
   UNDO.get(undo) ??
   "The app goes back to its previous version. Its data stays.";
 
+function AppBarDraft({
+  app,
+  keys,
+}: {
+  readonly app: AppTile;
+  readonly keys: boolean;
+}) {
+  return (
+    <>
+      <button
+        aria-label="Back to the saved version"
+        className="k-icon-button k-boxed"
+        data-testid="preview-discard"
+        onClick={() => {
+          send("appsDiscard", app.id);
+        }}
+        type="button"
+      >
+        <Icon name="back" size={15} />
+      </button>
+      <button
+        aria-keyshortcuts="Meta+S"
+        className="k-button k-button-primary s-bar-save"
+        data-testid="preview-save"
+        onClick={() => {
+          send("appsSave", app.id);
+        }}
+        type="button"
+      >
+        Save
+        {keys && <KeyBadge at="end" chord="Meta+S" />}
+      </button>
+    </>
+  );
+}
+
 /**
  * An app's controls, in its page's one bar beside its title. While the app shows a preview, the bar says so and offers
  * Back, to the saved version (Discard), and Save (⌘S). Otherwise Back undoes the last save, while there is one, and a
@@ -278,33 +315,7 @@ export function AppBar({ app }: { readonly app: AppTile }) {
           </span>
         )}
       </span>
-      {app.draft && (
-        <>
-          <button
-            aria-label="Back to the saved version"
-            className="k-icon-button k-boxed"
-            data-testid="preview-discard"
-            onClick={() => {
-              send("appsDiscard", app.id);
-            }}
-            type="button"
-          >
-            <Icon name="back" size={15} />
-          </button>
-          <button
-            aria-keyshortcuts="Meta+S"
-            className="k-button k-button-primary s-bar-save"
-            data-testid="preview-save"
-            onClick={() => {
-              send("appsSave", app.id);
-            }}
-            type="button"
-          >
-            Save
-            {keys && <KeyBadge at="end" chord="Meta+S" />}
-          </button>
-        </>
-      )}
+      {app.draft && <AppBarDraft app={app} keys={keys} />}
       {!app.draft && app.undo !== "" && (
         <button
           aria-label={
@@ -320,6 +331,19 @@ export function AppBar({ app }: { readonly app: AppTile }) {
           type="button"
         >
           <Icon name="back" size={15} />
+        </button>
+      )}
+      {native && (
+        <button
+          aria-label={`Open ${app.name} in a new window`}
+          className="k-icon-button k-boxed"
+          data-testid="app-popout"
+          onClick={() => {
+            native?.openWindow(`/${app.id}`);
+          }}
+          type="button"
+        >
+          <Icon name="open" size={14} />
         </button>
       )}
       <button
