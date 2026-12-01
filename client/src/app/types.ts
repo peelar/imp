@@ -274,4 +274,6 @@ export type Account = {
   readonly version: string;
   /** "selfHosted" or "cloud". */
   readonly edition: string;
+  /** The email the person signed in to Imp's cloud with; "" on a host of their own, which no one signs in to. */
+  readonly signedInAs: string;
 };

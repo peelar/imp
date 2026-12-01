@@ -40,6 +40,8 @@ export type Native = {
   }>;
   /** Whether the person has allowed it: "waiting", "in" (the session is kept) or "ended", with why. */
   readonly cloudPoll: () => Promise<{ status: string; error: string }>;
+  /** Logs this Mac out of Imp's cloud: the cloud ends its session, and the app forgets it. */
+  readonly cloudSignOut: () => Promise<void>;
   /** Opens OpenAI's page in a sign-in window; answers the address it came back to ("" when it was closed). */
   readonly chatgptSignIn: (
     url: string

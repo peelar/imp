@@ -79,6 +79,27 @@ export async function forgetSession() {
   await rm(sessionFile(), { force: true });
 }
 
+/**
+ * Logs this Mac out of Imp's cloud at `origin`: the cloud ends the session, and the app forgets it. A cloud that can't
+ * be reached still has the app forget it, so the person is logged out here either way.
+ */
+export async function cloudSignOut(origin: string) {
+  await net
+    .fetch(`${origin}/api/auth/sign-out`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        ...(await sessionHeader(origin)),
+      },
+      body: "{}",
+      signal: AbortSignal.timeout(30_000),
+    })
+    .catch((cause: unknown) => {
+      console.warn("cloud sign-out:", cause);
+    });
+  await forgetSession();
+}
+
 type DeviceRequest = {
   readonly client_id: string;
   readonly grant_type?: string;

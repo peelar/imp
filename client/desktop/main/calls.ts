@@ -12,7 +12,12 @@ import {
 } from "@earendil-works/pi-schema";
 import { app, type BrowserWindow } from "electron";
 import { chatgptSignIn } from "./chatgpt.ts";
-import { cloudPoll, cloudSignIn, forgetSession } from "./cloud.ts";
+import {
+  cloudPoll,
+  cloudSignIn,
+  cloudSignOut,
+  forgetSession,
+} from "./cloud.ts";
 import type { Helper } from "./helper.ts";
 import type { Command } from "./menu.ts";
 import { openLink, said } from "./links.ts";
@@ -103,6 +108,9 @@ export function shellCalls({
     }),
     cloudSignIn: define(NONE, async () => await cloudSignIn(host())),
     cloudPoll: define(NONE, async () => await cloudPoll(host())),
+    cloudSignOut: define(NONE, async () => {
+      await cloudSignOut(host());
+    }),
     chatgptSignIn: define(
       TEXT,
       async ([url]) => await chatgptSignIn(window(), url)

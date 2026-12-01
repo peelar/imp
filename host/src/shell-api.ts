@@ -181,6 +181,8 @@ function shellSources(options: ShellApiOptions) {
     introduceApps: studio.introduceApps(),
     version,
     edition: "selfHosted",
+    // No one signs in to a host of one's own; Imp's cloud names who did (cloud/src/parts.ts).
+    signedInAs: "",
   });
 
   return new Map<string, LiveSource>([

@@ -41,6 +41,30 @@ export function setHostOrigin(next: string) {
   }
 }
 
+/**
+ * Logs out of Imp's cloud: the cloud ends the session (the Mac app's main process ends its own and forgets it), and
+ * the page opens again from the start, where the cloud asks to sign in.
+ */
+export async function logOut() {
+  if (native) {
+    await native.cloudSignOut();
+  } else {
+    const response = await fetch(`${origin}/api/auth/sign-out`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+      credentials: "include",
+      signal: AbortSignal.timeout(30_000),
+    });
+
+    if (!response.ok) {
+      throw new HostError("Imp's cloud couldn't log you out. Try again.");
+    }
+  }
+
+  globalThis.location.assign("/");
+}
+
 /** Makes the change the shell names, with its arguments in order. */
 export async function call<T = Json>(
   name: string,

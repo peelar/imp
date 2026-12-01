@@ -34,6 +34,7 @@ contextBridge.exposeInMainWorld("imp", {
   setHost: async (address: string) => await ask("setHost", address),
   cloudSignIn: async () => await ask("cloudSignIn"),
   cloudPoll: async () => await ask("cloudPoll"),
+  cloudSignOut: async () => await ask("cloudSignOut"),
   chatgptSignIn: async (url: string) => await ask("chatgptSignIn", url),
   openLink: (url: string) => {
     tell("openLink", url);

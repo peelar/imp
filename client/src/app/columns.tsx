@@ -1,14 +1,16 @@
 // The columns around the open page. On a wide window: the sidebar at the left (the wordmark, the imp's places, the
-// apps, the conversations, and Settings at its foot) and, beside every page but the chat's own, the chat at the right,
-// tinted as the sidebar is: the same conversation, told what the person is looking at. On a narrow window: a tab bar
-// along the bottom, and the sidebar as a drawer over everything. While Imp opens: its mark alone.
+// apps, the conversations, and Settings at its foot, with the way to the Mac app on the web in Imp's cloud) and,
+// beside every page but the chat's own, the chat at the right, tinted as the sidebar is: the same conversation, told
+// what the person is looking at. On a narrow window: a tab bar along the bottom, and the sidebar as a drawer over
+// everything. While Imp opens: its mark alone.
 import { Icon } from "../kit/icon.tsx";
 import { Headline } from "../kit/text.tsx";
 import { AppTab, tabChord } from "../features/apps/apps.tsx";
 import { Composer, Transcript } from "../features/chat/chat.tsx";
 import { ScreenPreview } from "../features/computer/computer.tsx";
+import { GetMacApp } from "../features/mac/get-mac-app.tsx";
 import { MeetingEntry, meetingShown } from "../features/mac/meetings.tsx";
-import type { Meeting } from "./native.ts";
+import { type Meeting, native } from "./native.ts";
 import { Asked, usePreviewing } from "./page.tsx";
 import { keysOf } from "./parts.tsx";
 import { pageSymbol, pageTitle, useShell } from "./shell.ts";
@@ -100,7 +102,7 @@ function SidebarApps() {
 }
 
 export function SidebarColumn({ meeting, update }: Extras) {
-  const { keys, goHome, go } = useShell();
+  const { keys, inCloud, goHome, go } = useShell();
 
   return (
     <aside
@@ -129,6 +131,7 @@ export function SidebarColumn({ meeting, update }: Extras) {
           <MeetingEntry prefix="" />
         )}
         {update && <RestartButton testId="update-restart" update={update} />}
+        {inCloud && !native && <GetMacApp />}
         <button
           aria-keyshortcuts="Meta+,"
           className="s-place"

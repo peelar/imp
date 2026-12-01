@@ -11,6 +11,7 @@ import {
   outside,
   post,
   REPLY,
+  sessionCookie,
   signedIn,
   URL_,
 } from "./cloud.ts";
@@ -113,6 +114,43 @@ test("the Mac app signs in by a code the person allows at /mac, and its session 
   const again: unknown = await (await poll(code.device_code)).json();
 
   assert.ok(deviceRefusal.check(again));
+});
+
+test("Log out ends the session, the Mac app's token and a browser's cookie alike", async () => {
+  // The Mac app's main process logs out with its token alone, and sends no origin.
+  const mac = await signedIn("lin-out", "lin.out@example.com");
+
+  assert.equal((await get("/api/me", mac)).status, 200);
+
+  const macOut = await post("/api/auth/sign-out", {}, mac);
+
+  assert.equal(macOut.status, 200);
+  await macOut.body?.cancel();
+  assert.equal((await get("/api/me", mac)).status, 401);
+
+  // A browser logs out from the cloud's own page, with its cookie, and the answer clears that cookie.
+  await signedIn("kai-out", "kai.out@example.com");
+
+  const browser = { cookie: await sessionCookie("kai-out") };
+
+  assert.equal((await get("/api/me", browser)).status, 200);
+
+  const browserOut = await post(
+    "/api/auth/sign-out",
+    {},
+    { ...browser, origin: URL_ }
+  );
+
+  assert.equal(browserOut.status, 200);
+  await browserOut.body?.cancel();
+  assert.ok(
+    browserOut.headers
+      .getSetCookie()
+      .some((cookie) =>
+        /^__Secure-better-auth\.session_token=;.*Max-Age=0/i.test(cookie)
+      )
+  );
+  assert.equal((await get("/api/me", browser)).status, 401);
 });
 
 test("a device code is for the Mac app alone", async () => {
@@ -286,6 +324,8 @@ test("a person signs in with ChatGPT and pastes where the browser landed, and th
 
   assert.match(signedInAnswer, /"kind":"chatgpt"/);
   assert.match(signedInAnswer, /"email":"linus@example.com","plan":"pro"/);
+  // Who signed in to Imp, apart from whose ChatGPT account the imp thinks with.
+  assert.match(signedInAnswer, /"signedInAs":"linus\.chatgpt@example\.com"/);
 
   assert.deepEqual(await call("chatSend", ["What can you do?"], linus), {
     ok: true,

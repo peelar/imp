@@ -44,6 +44,7 @@ const cloudAccount = (status: string) => ({
   introduceApps: false,
   version: "cloud",
   edition: "cloud",
+  signedInAs: "ada@example.com",
   computer: {
     kind: "cloud",
     status,

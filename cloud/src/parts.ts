@@ -114,6 +114,7 @@ const NOT_YET = {
 /** The shell's live sources, by the names client/app.ts opens. */
 function sources({
   account,
+  signedInAs,
   mac,
   memory,
   computer,
@@ -121,6 +122,8 @@ function sources({
   apps,
 }: {
   readonly account: ModelAccount;
+  /** The email the person signed in to Imp's cloud with, which Settings shows beside Log out. */
+  readonly signedInAs: () => string;
   readonly mac: Mac;
   readonly memory: MemoryProvider;
   readonly computer: CloudComputer;
@@ -135,6 +138,7 @@ function sources({
         load: async () => ({
           ...account.state(),
           ...NOT_YET,
+          signedInAs: signedInAs(),
           mac: mac.state(),
           computer: computer.state(),
           memory: {
@@ -305,6 +309,7 @@ export async function openImp({ ctx, loader, onWake, ...whose }: ImpOptions) {
 
   const shell = sources({
     account,
+    signedInAs: whose.email,
     mac,
     memory,
     computer,

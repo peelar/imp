@@ -9,6 +9,7 @@ import { ComputerSettings } from "../computer/computer-settings.tsx";
 import { ConnectionsSettings } from "./connections.tsx";
 import { setScheme, useScheme } from "../../app/env.ts";
 import { hostOrigin } from "../../app/live.ts";
+import { ImpAccountSection } from "./imp-account.tsx";
 import { MacSettings } from "../mac/mac.tsx";
 import { native } from "../../app/native.ts";
 import { useNotifications } from "../../app/notices.ts";
@@ -133,7 +134,7 @@ function AccountSection({
 }
 
 function GeneralSettings() {
-  const { account } = useShell();
+  const { account, inCloud } = useShell();
   const scheme = useScheme();
   const [asking, setAsking] = useState(false);
   const [signOut, signingOut] = useCall();
@@ -141,9 +142,10 @@ function GeneralSettings() {
 
   return (
     <SettingsPage
-      intro="The account your imp thinks with, how Imp looks, what it tells you, and which version it is."
+      intro={`${inCloud ? "Your Imp account, the" : "The"} account your imp thinks with, how Imp looks, what it tells you, and which version it is.`}
       testId="general"
     >
+      {inCloud && <ImpAccountSection />}
       <AccountSection
         busy={signingOut.pending}
         onSignOut={() => {

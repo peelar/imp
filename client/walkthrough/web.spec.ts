@@ -47,6 +47,24 @@ test("Imp's cloud: home, and the imp's computer in the Computer tab", async ({
   await id(page, "tab-computer").click();
   await expect(id(page, "computer-frame")).toBeVisible();
   await shots("cloud-computer-2-ready", ["wide", "mac"]);
+
+  // The web app's quiet way to the Mac app, at the sidebar's foot.
+  await id(page, "get-mac-app").click();
+  await expect(id(page, "get-mac-app-command")).toHaveText(
+    `curl -fsSL ${host.url}/install-mac.sh | sh`
+  );
+  await shots("cloud-get-mac-app", ["wide"]);
+  await id(page, "get-mac-app-close").click();
+  await expect(id(page, "get-mac-app-dialog")).toBeHidden();
+
+  // Settings names who is signed in to Imp, apart from the ChatGPT account, and asks before Log out.
+  await id(page, "tab-settings").click();
+  await expect(id(page, "imp-account-email")).toHaveText("ada@example.com");
+  await shots("cloud-settings-general", ["wide", "phone"]);
+  await id(page, "logout").click();
+  await expect(id(page, "logout-confirm")).toBeVisible();
+  await shots("cloud-settings-logout");
+  await id(page, "logout-cancel").click();
 });
 
 test("Imp's cloud: the imp's computer rests once it has used the day's time", async ({
