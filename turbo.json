@@ -11,6 +11,10 @@
     },
     "test": {
       "cache": false
+    },
+    "@imp/cloud#test": {
+      "cache": false,
+      "dependsOn": ["@imp/client#build"]
     }
   }
 }
