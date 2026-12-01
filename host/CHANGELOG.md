@@ -1,5 +1,20 @@
 # @imp/host
 
+## 0.31.0
+
+### Minor Changes
+
+- 854ad02: Your imp now builds each app's screen on its own, in seconds, so a preview shows without rebuilding Imp. Apps are written in TSX against Imp's app kit, and Todos and GitHub come in the new form.
+- 95ef31e: The Mac app is rebuilt and updates itself as before. Signing in to ChatGPT now happens in a window of its own, and "Your Mac" in Settings lists the folders you share with the imp. Meetings and dictation keep working as they did.
+- 52d46bc: Imp's screens are rebuilt in React: the same look, the chat beside every page, onboarding, Settings and the keyboard shortcuts, now opening faster. Each app runs in a frame of its own, so an app the imp is building can't break the rest of Imp.
+
+### Patch Changes
+
+- 561f660: In Imp's cloud, your apps open in the new screens too, and a page you reload or bookmark opens where you left it.
+- 3f87678: The Mac app's menu bar lists what you can do on the screen you're on, with its keys: New chat, Settings, each of your apps, Save, Stop and the rest. ⌘R runs a routine again instead of reloading the window.
+- fab26ce: Imp's page, on the web and in the Mac app, now loads only its own scripts and talks only to your host, so a link or text that slips into a page can't run code there.
+- 5634079: Small fixes across Imp: typing in Japanese, Chinese or Korean no longer sends a message before you finish a word, controls read out properly to screen readers, and a few slow steps now run side by side.
+
 ## 0.30.0
 
 ### Minor Changes
