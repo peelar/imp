@@ -68,8 +68,12 @@ export const today = (now: number) => DAY.format(now);
 function cloudIntro(computer: Computer) {
   return computer.status === "none"
     ? "Ask for anything. Your imp answers here and uses your apps."
-    : "Ask for anything. Your imp uses your apps and works on a computer of its own.";
+    : "Ask for anything. Your imp uses your apps, works on a computer of its own, and builds new apps for you.";
 }
+
+/** Whether the imp builds apps: always on a host of its own, and in Imp's cloud on its computer. */
+const buildsApps = (inCloud: boolean, computer: Computer) =>
+  !inCloud || computer.status !== "none";
 
 function HomeApp({
   testId,
@@ -160,7 +164,7 @@ function HomeApps({
 }) {
   const { apps, account, inCloud, go, into } = useShell();
   const { computer } = account;
-  const builds = !inCloud;
+  const builds = buildsApps(inCloud, computer);
   const Heading = level === 2 ? "h2" : "h3";
 
   if (!builds && apps.length === 0 && computer.status === "none") {
@@ -258,7 +262,9 @@ export function Home() {
     ...(apps.some((app) => app.id === "todos")
       ? ["Add todo: Buy flowers", "What's on my todo list?"]
       : []),
-    ...(inCloud ? [] : ["Build me an app that tracks my runs"]),
+    ...(buildsApps(inCloud, computer)
+      ? ["Build me an app that tracks my runs"]
+      : []),
   ];
 
   const intro = inCloud

@@ -216,7 +216,7 @@ export class Imp extends DurableObject<ImpEnv> {
       /^\/api\/screen\/([a-z][a-z0-9]*)$/.exec(url.pathname) ?? [];
 
     if (app !== undefined) {
-      return screenScript(imp.screen(app), url);
+      return screenScript(await imp.screen(app), url);
     }
 
     const [, name] = /^\/api\/call\/(\w+)$/.exec(url.pathname) ?? [];

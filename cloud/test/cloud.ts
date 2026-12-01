@@ -20,6 +20,7 @@ import {
 import { build } from "esbuild";
 import { createFetchMock, Miniflare } from "miniflare";
 import { COMPATIBILITY_DATE, COMPATIBILITY_FLAGS } from "../compatibility.ts";
+import { compiledWasm, wasmModule } from "./wasm.ts";
 
 const root = path.join(import.meta.dirname, "..");
 export const URL_ = "https://imp.example.test";
@@ -201,6 +202,8 @@ before(async () => {
     mainFields: ["module", "main"],
     // Node's modules, also by their bare names, as the reference memory server imports them: workerd has them.
     external: ["cloudflare:workers", "node:*", ...builtinModules],
+    // esbuild's WebAssembly, a compiled module of its own, as Alchemy uploads it (src/esbuild.ts).
+    plugins: [compiledWasm],
     write: false,
     logLevel: "silent",
   });
@@ -224,6 +227,7 @@ before(async () => {
         path: "worker.mjs",
         contents: bundle.outputFiles[0]?.text ?? "",
       },
+      wasmModule(),
     ],
     compatibilityDate: COMPATIBILITY_DATE,
     compatibilityFlags: COMPATIBILITY_FLAGS,

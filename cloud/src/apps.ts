@@ -1,52 +1,34 @@
-// The person's apps in Imp's cloud: the apps Imp ships that they installed, each running in a facet of their Imp object
-// (runner.ts) with its data in the facet's own SQLite. This file is the runtime the host's app checks run on (`appsOn`
-// in host/src/apps/apps.ts): it loads each app's facet, checks what the facet reports as a self-hosted host checks
-// what the agent's machine reports, migrates its data, and runs its operations. Todos is installed in a new Imp, as
-// the first app; building apps needs the computer, which the cloud doesn't have yet.
+// The person's apps in Imp's cloud, each version in a facet of their Imp object (runner.ts) with its data in the
+// facet's own SQLite: the live version in the facet named by the app's id, a draft beside it in `<id>~draft`, and a
+// version being tried in `<id>~check`, as a self-hosted host runs them in slots on the agent's machine. This file is the
+// runtime the host's app checks and the studio's versions run on (`appsOn` and `versionsOn` in host/src/apps/apps.ts):
+// it loads each slot's facet, checks what the facet reports as a self-hosted host checks what the agent's machine
+// reports, migrates its data, and runs its operations. A slot's data is copied, kept for Undo and put back with the
+// facets' own `clone`, while nothing runs in the slot it fills. Which versions there are is the studio's (studio.ts).
 import { createHash } from "node:crypto";
 import type { Json } from "../../sdk/app.ts";
 import {
   type AppInfo,
-  type AppRuntime,
   appTopic,
   checkManifest,
   json,
   OPERATIONS_TOPIC,
   reportedManifestCheck,
+  type SlotData,
+  type VersionsRuntime,
 } from "../../host/src/apps/apps.ts";
+import type { Topics } from "../../host/src/live/live.ts";
 import {
-  type Calls,
-  type LiveSource,
-  ok,
-  refused,
-  text,
-  type Topics,
-} from "../../host/src/live/live.ts";
-import { bool, compile, lit, obj, str, union } from "@earendil-works/pi-schema";
+  bool,
+  compile,
+  int,
+  lit,
+  obj,
+  str,
+  union,
+} from "@earendil-works/pi-schema";
 import { COMPATIBILITY_DATE } from "../compatibility.ts";
 import { RUNNER } from "./runner.ts";
-import SHIPPED from "./shipped.json" with { type: "json" };
-
-/** The topic of the list of installed apps. */
-const LIST = "apps:installed";
-
-/** Where the installed apps' ids are kept, in the Imp's storage. */
-const INSTALLED = "apps";
-
-/** What a new Imp has installed. */
-const FIRST = ["todos"];
-
-/** The apps Imp ships that the cloud runs so far. GitHub reads with the person's key, which waits for secrets. */
-const OFFERED = new Set(["todos"]);
-
-/** A shipped app, with its screen as cloud/scripts/shipped.ts built it. */
-type ShippedApp = AppInfo & {
-  readonly screen: { readonly hash: string; readonly code: string };
-};
-
-const shipped: readonly ShippedApp[] = SHIPPED;
-
-const offered = shipped.filter((app) => OFFERED.has(app.id));
 
 /** A facet's answer to a call: the app's value as JSON, as a self-hosted host takes it from the agent's machine. */
 const callAnswer = compile(
@@ -55,6 +37,8 @@ const callAnswer = compile(
     obj({ ok: lit(false), error: str(), wrote: bool() }),
   ])
 );
+
+const migrations = compile(int());
 
 /**
  * What the runner in a facet offers the Imp (runner.ts). It answers objects, which the Imp checks: the app's module may
@@ -77,10 +61,11 @@ const RUNNER_HASH = createHash("sha256")
   .digest("hex")
   .slice(0, 16);
 
-/** An app's facet of the Imp object, loading the app's code and the runner as a Dynamic Worker. */
+/** The slot's facet of the Imp object, loading the app's code and the runner as a Dynamic Worker. */
 const facetOf =
-  (ctx: DurableObjectState, loader: WorkerLoader) => (app: AppInfo) =>
-    ctx.facets.get<Facet>(app.id, () => ({
+  (ctx: DurableObjectState, loader: WorkerLoader) =>
+  (slot: string, app: AppInfo) =>
+    ctx.facets.get<Facet>(slot, () => ({
       class: loader
         .get(`${app.id}:${app.hash}:${RUNNER_HASH}`, () => ({
           compatibilityDate: COMPATIBILITY_DATE,
@@ -91,19 +76,65 @@ const facetOf =
         .getDurableObjectClass<Facet>("App"),
     }));
 
-type RuntimeOptions = {
-  readonly facet: ReturnType<typeof facetOf>;
-  readonly slots: () => ReadonlyMap<string, AppInfo>;
+/** Where the Imp notes how many migrations a slot's data has had, beside the facet's own count. */
+const schemaKey = (slot: string) => `schema:${slot}`;
+
+/**
+ * The slots' data, in their facets. The Imp notes each slot's migrations itself, as it can't read a facet's storage
+ * without starting it, and moves the note with the data.
+ */
+export function facetData(ctx: DurableObjectState): SlotData {
+  const { kv } = ctx.storage;
+
+  const noteOf = (slot: string) => {
+    const count: unknown = kv.get(schemaKey(slot));
+
+    return migrations.check(count) ? count : undefined;
+  };
+
+  const copy = (from: string, to: string) => {
+    ctx.facets.clone(from, to);
+
+    const count = noteOf(from);
+
+    if (count === undefined) {
+      kv.delete(schemaKey(to));
+    } else {
+      kv.put(schemaKey(to), count);
+    }
+  };
+
+  return {
+    copy,
+    snapshot: copy,
+    restore: (slot, kept) => {
+      copy(kept, slot);
+    },
+    remove: (slot) => {
+      ctx.facets.delete(slot);
+      kv.delete(schemaKey(slot));
+    },
+    schemaVersion: (slot) => noteOf(slot) ?? 0,
+  };
+}
+
+export type FacetAppsOptions = {
+  readonly ctx: DurableObjectState;
+  readonly loader: WorkerLoader;
   readonly topics: Topics;
+  /** The live versions to start with, each in the slot named by its id. */
+  readonly live: readonly AppInfo[];
 };
 
-/** The runtime the host's app checks run on, over the installed apps' facets. */
-function facetRuntime({ facet, slots, topics }: RuntimeOptions) {
+/** The apps' versions, each in a facet of the Imp object. */
+export function facetApps({ ctx, loader, topics, live }: FacetAppsOptions) {
+  const facet = facetOf(ctx, loader);
+  const slots = new Map<string, AppInfo>(live.map((app) => [app.id, app]));
   const loads = new Map<string, ReturnType<typeof load>>();
   const known = new Map<string, Awaited<ReturnType<typeof load>>>();
 
   const appIn = (slot: string) => {
-    const app = slots().get(slot);
+    const app = slots.get(slot);
 
     if (!app) {
       throw new Error(`There is no ${slot} app.`);
@@ -112,8 +143,8 @@ function facetRuntime({ facet, slots, topics }: RuntimeOptions) {
     return app;
   };
 
-  async function load(app: AppInfo) {
-    const reported = await facet(app).manifest();
+  async function load(slot: string, app: AppInfo) {
+    const reported = await facet(slot, app).manifest();
 
     if (!reportedManifestCheck.check(reported)) {
       throw new Error(`The ${app.id} app reported a manifest Imp can't read.`);
@@ -121,19 +152,19 @@ function facetRuntime({ facet, slots, topics }: RuntimeOptions) {
 
     const version = checkManifest(app.id, reported);
 
-    await facet(app).migrate(app.id, version.manifest.schema);
-    known.set(app.id, version);
+    await facet(slot, app).migrate(app.id, version.manifest.schema);
+    ctx.storage.kv.put(schemaKey(slot), version.manifest.schema.length);
+    known.set(slot, version);
     topics.changed(OPERATIONS_TOPIC);
 
     return version;
   }
 
   const loaded = async (slot: string) => {
-    const app = appIn(slot);
     let loading = loads.get(slot);
 
     if (!loading) {
-      loading = load(app);
+      loading = load(slot, appIn(slot));
       loads.set(slot, loading);
       loading.catch(() => loads.delete(slot));
     }
@@ -141,15 +172,28 @@ function facetRuntime({ facet, slots, topics }: RuntimeOptions) {
     return await loading;
   };
 
-  const runtime: AppRuntime = {
-    slots,
+  /** Stops the slot's facet and lets go of what it loaded. Its data stays. */
+  const stop = (slot: string, why: string) => {
+    ctx.facets.abort(slot, new Error(why));
+    loads.delete(slot);
+    known.delete(slot);
+  };
+
+  const runtime: VersionsRuntime = {
+    slots: () => slots,
     loaded,
     known: (slot) => known.get(slot),
     async call({ slot, name, args, caller }) {
       await loaded(slot);
 
       const app = appIn(slot);
-      const answer = await facet(app).call({ id: app.id, name, args, caller });
+
+      const answer = await facet(slot, app).call({
+        id: app.id,
+        name,
+        args,
+        caller,
+      });
 
       if (!callAnswer.check(answer)) {
         throw new Error(
@@ -167,103 +211,29 @@ function facetRuntime({ facet, slots, topics }: RuntimeOptions) {
 
       return answer.value;
     },
+    /** Starts `app` in `slot`, replacing what ran there, and answers it once it loaded and its data migrated. */
+    async install(slot, app) {
+      stop(slot, `Another version of ${app.id} runs in its place.`);
+      slots.set(slot, app);
+      topics.changed(appTopic(app.id));
+
+      return await loaded(slot);
+    },
+    /** Stops whatever runs in `slot`, and answers what it was. Its data stays. */
+    uninstall(slot) {
+      const app = slots.get(slot);
+
+      stop(slot, `The ${app?.id ?? slot} app stopped.`);
+      slots.delete(slot);
+
+      if (app) {
+        topics.changed(appTopic(app.id));
+        topics.changed(OPERATIONS_TOPIC);
+      }
+
+      return app;
+    },
   };
 
-  /** Lets go of an app's loaded code, as when it is uninstalled. */
-  const forget = (slot: string) => {
-    loads.delete(slot);
-    known.delete(slot);
-  };
-
-  return { runtime, forget };
-}
-
-export type FacetAppsOptions = {
-  readonly ctx: DurableObjectState;
-  readonly loader: WorkerLoader;
-  readonly topics: Topics;
-};
-
-/** The installed apps, on facets of the Imp object. */
-export function facetApps({ ctx, loader, topics }: FacetAppsOptions) {
-  const installed = () => {
-    const ids = new Set(ctx.storage.kv.get<string[]>(INSTALLED) ?? FIRST);
-
-    return new Map(
-      offered.flatMap((app) =>
-        ids.has(app.id) ? [[app.id, app] as const] : []
-      )
-    );
-  };
-
-  let slots: ReadonlyMap<string, ShippedApp> = installed();
-
-  const { runtime, forget } = facetRuntime({
-    facet: facetOf(ctx, loader),
-    slots: () => slots,
-    topics,
-  });
-
-  const keep = (ids: readonly string[]) => {
-    ctx.storage.kv.put(INSTALLED, ids);
-    slots = installed();
-    topics.changed(LIST);
-    topics.changed(OPERATIONS_TOPIC);
-  };
-
-  return {
-    runtime,
-    /** The installed apps, as the chat names them. */
-    labels: () => [...slots.values()],
-    /** The script of an installed app's screen, which the shell's frame runs (/api/screen/<id>). */
-    screen: (id: string) => slots.get(id)?.screen,
-    /** The installed apps as the shell lists them (client/src/app/types.ts, AppTile). */
-    source: {
-      topics: [LIST],
-      load: async () =>
-        [...slots.values()].map((app) => ({
-          id: app.id,
-          name: app.name,
-          description: app.description,
-          symbol: app.symbol,
-          cover: app.cover,
-          draft: false,
-          screen: app.screen.hash,
-          undo: "",
-          reads: "",
-          sync: "",
-          needs: "",
-          shipped: true,
-        })),
-    } satisfies LiveSource,
-    calls: [
-      [
-        "appsInstall",
-        (args) => {
-          const id = text(args, 0);
-
-          if (!offered.some((app) => app.id === id)) {
-            return refused(`Imp's cloud doesn't run the ${id} app yet.`);
-          }
-
-          keep([...new Set([...slots.keys(), id])]);
-
-          return ok;
-        },
-      ],
-      [
-        "appsUninstall",
-        (args) => {
-          const id = text(args, 0);
-
-          // Its data stays in its facet, for when it is installed again.
-          ctx.facets.abort(id, new Error(`The ${id} app was uninstalled.`));
-          forget(id);
-          keep([...slots.keys()].filter((slot) => slot !== id));
-
-          return ok;
-        },
-      ],
-    ] satisfies Calls,
-  };
+  return runtime;
 }

@@ -16,7 +16,8 @@
     "@earendil-works/pi-durable": "1.7.0",
     "@earendil-works/pi-env": "1.7.0",
     "@earendil-works/pi-schema": "1.7.0",
-    "better-auth": "1.7.29"
+    "better-auth": "1.7.29",
+    "esbuild-wasm": "0.28.2"
   },
   "devDependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.87",

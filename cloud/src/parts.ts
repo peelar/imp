@@ -1,9 +1,9 @@
 // The parts of one person's Imp that run in the cloud today, put together on their Durable Object's storage: the
-// model account (a ChatGPT sign-in or an API key), the Pi Durable harness and the conversations, memory, the apps (apps.ts),
-// the imp's computer (computer.ts), and what the shell reads and changes of them. The host's own contexts do the work;
-// this file hands them the object's storage instead of a data directory. What the cloud does not run yet (building
-// apps, secrets) the shell reads as empty, and as the cloud's edition it leaves out what would offer them
-// (client/src/app/types.ts, `edition`; docs/cloud.md).
+// model account (a ChatGPT sign-in or an API key), the Pi Durable harness and the conversations, memory, the apps and
+// the studio they're built in (studio.ts), the imp's computer (computer.ts), secrets (secrets.ts), and what the shell
+// reads and changes of them. The host's own contexts do the work; this file hands them the object's storage instead of
+// a data directory. What the cloud does not run yet (tricks, routines, backup) the shell reads as empty, and as the
+// cloud's edition it leaves out what would offer them (client/src/app/types.ts, `edition`; docs/cloud.md).
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai/models";
 import {
@@ -27,6 +27,7 @@ import {
 } from "../../host/src/account/account.ts";
 import { actionsExtension } from "../../host/src/actions/actions.ts";
 import { appCall, appSource, appsOn } from "../../host/src/apps/apps.ts";
+import { appsSource } from "../../host/src/studio/studio.ts";
 import {
   chatCalls,
   chatSource,
@@ -55,7 +56,6 @@ import {
   secretsCalls,
   TOPIC as SECRETS,
 } from "../../host/src/secrets/secrets.ts";
-import { facetApps } from "./apps.ts";
 import {
   type CloudComputer,
   type ComputerSettings,
@@ -65,6 +65,7 @@ import {
 } from "./computer.ts";
 import { objectGraph } from "./graph.ts";
 import { type CloudSecrets, cloudSecrets } from "./secrets.ts";
+import { cloudApps } from "./studio.ts";
 import {
   objectChoice,
   objectHostId,
@@ -80,7 +81,7 @@ const VERSION = "cloud";
 /** Who the imp is, said first in its prompt: with its computer, or without one where the cloud has none. */
 const preamble = (computer: boolean) =>
   computer
-    ? `You are Imp, the user's own imp: a small, clever, loyal helper that runs their errands in the Imp app. You have your own Linux computer: the read, write, edit, and bash tools run on it, in ${WORKSPACE}. In Imp's cloud you can't build apps yet; you answer in words, use the user's apps through their actions, and do the rest on your computer. Act without asking, except before destructive or irreversible actions. When a tool says your computer is resting for the day or switched off, tell the user what it says, in plain words. The user is not an engineer: never use words like VM, container, sandbox, SSH, token or tailnet, and never ask them to run a command or edit a file by hand. Keep answers short.`
+    ? `You are Imp, the user's own imp: a small, clever, loyal helper that runs their errands in the Imp app. You have your own Linux computer: the read, write, edit, and bash tools run on it, in ${WORKSPACE}. You answer in words, use the user's apps through their actions, build and change apps for them, and do the rest on your computer. In Imp's cloud an app can't read other services yet (app.fetch fails and sync never runs), so build apps that keep their own data, and say so if the user asks for one that reads a service. Act without asking, except before destructive or irreversible actions. When a tool says your computer is resting for the day or switched off, tell the user what it says, in plain words. The user is not an engineer: never use words like VM, container, sandbox, SSH, token or tailnet, and never ask them to run a command or edit a file by hand. Keep answers short.`
     : "You are Imp, the user's own imp: a small, clever, loyal helper that runs their errands in the Imp app. In Imp's cloud you have no computer of your own, so you can't build apps; you answer in words, and use the user's apps through their actions. The user is not an engineer: never use words like VM, container, sandbox, SSH, token or tailnet, and never ask them to run a command or edit a file by hand. Keep answers short.";
 
 /** The model a conversation is made with before the person connects one; their account's model replaces it. */
@@ -245,11 +246,41 @@ function impTools({
   return { registry, secrets };
 }
 
-/** Opens one person's Imp on their object's storage. */
-export async function openImp({ ctx, loader, onWake, ...whose }: ImpOptions) {
-  const { storage } = ctx;
-  const topics = new Topics();
+/**
+ * The studio the imp builds apps in. It reads and writes the imp's workspace on its computer, so the imp builds apps only
+ * where it has one; elsewhere its tools go to a registry no conversation uses.
+ */
+function openStudio({
+  installed,
+  registry,
+  computer,
+  keyHosts,
+  previewed,
+}: {
+  readonly installed: Awaited<ReturnType<typeof cloudApps>>;
+  readonly registry: ReturnType<typeof createRegistry>;
+  readonly computer: CloudComputer;
+  readonly keyHosts: (secret: string) => readonly string[] | undefined;
+  readonly previewed: (id: string) => Promise<void>;
+}) {
+  const built = installed.open({
+    registry: computer.available ? registry : createRegistry(),
+    files: () => computer.env(),
+    workspace: () => WORKSPACE,
+    context,
+    keyHosts,
+    previewed,
+  });
 
+  built.studio.start().catch((cause: unknown) => {
+    console.error("studio:", cause);
+  });
+
+  return built;
+}
+
+/** The model account, a ChatGPT sign-in or the person's own API key, kept in the object's own SQLite. */
+async function openAccount(storage: DurableObjectStorage, topics: Topics) {
   const models = createModels({
     credentials: credentialStore(objectSql(storage)),
   });
@@ -267,6 +298,16 @@ export async function openImp({ ctx, loader, onWake, ...whose }: ImpOptions) {
 
   await account.ready;
 
+  return { models, account };
+}
+
+/** Opens one person's Imp on their object's storage. */
+export async function openImp({ ctx, loader, onWake, ...whose }: ImpOptions) {
+  const { storage } = ctx;
+  const topics = new Topics();
+
+  const { models, account } = await openAccount(storage, topics);
+
   // What the imp remembers, in the object's storage, which the agent and Settings both change.
   const memory = knowledgeGraph({
     graph: objectGraph(storage),
@@ -279,7 +320,7 @@ export async function openImp({ ctx, loader, onWake, ...whose }: ImpOptions) {
   // The person's Mac: the folders they shared from the Mac app, which the imp works in through it.
   const mac = openMac(topics);
 
-  const installed = facetApps({ ctx, loader, topics });
+  const installed = await cloudApps({ ctx, loader, topics });
   const apps = appsOn(installed.runtime);
 
   const computer = openComputer({
@@ -321,10 +362,21 @@ export async function openImp({ ctx, loader, onWake, ...whose }: ImpOptions) {
     cwd: computer.available ? WORKSPACE : "/",
   });
 
+  const built = openStudio({
+    installed,
+    registry,
+    computer,
+    keyHosts: secrets.keyHosts,
+    // A preview only comes from a chat's tool call, once the chats are open.
+    previewed: async (id) => {
+      await chats.previewed(id);
+    },
+  });
+
   const chats = await openChats({
     harness,
     topics,
-    apps: installed.labels,
+    apps: built.versions.apps,
     context,
     store: objectIndex(storage),
     agent,
@@ -337,10 +389,10 @@ export async function openImp({ ctx, loader, onWake, ...whose }: ImpOptions) {
     ...memoryCalls(memory),
     ...macCalls(mac),
     ...secretsCalls(secrets),
-    ...installed.calls,
+    ...built.calls,
     ...chatCalls(chats, {
       usable: async () => await account.usable(),
-      apps: installed.labels,
+      apps: built.versions.apps,
     }),
   ]);
 
@@ -352,7 +404,7 @@ export async function openImp({ ctx, loader, onWake, ...whose }: ImpOptions) {
     memory,
     computer,
     chat: chatSource(chats),
-    apps: installed.source,
+    apps: appsSource(built.studio),
   });
 
   return {
@@ -366,8 +418,8 @@ export async function openImp({ ctx, loader, onWake, ...whose }: ImpOptions) {
     call: (name: string) => calls.get(name) ?? appCall(apps, name),
     image: async (conversation: string, entry: number, nth: number) =>
       await chats.image(conversation, entry, nth),
-    /** The script of an installed app's screen, for the shell's frame. */
-    screen: installed.screen,
+    /** The script of an app's screen (its draft's, else its live one's), for the shell's frame. */
+    screen: async (id: string) => await built.studio.screen(id),
   };
 }
 

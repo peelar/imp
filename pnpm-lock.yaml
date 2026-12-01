@@ -292,6 +292,9 @@ importers:
       better-auth:
         specifier: 1.7.29
         version: 1.7.29(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      esbuild-wasm:
+        specifier: 0.28.2
+        version: 0.28.2
     devDependencies:
       '@alchemy.run/cloudflare':
         specifier: 2.0.0-beta.87
