@@ -90,6 +90,25 @@ function outputsOf(meta: Metafile, entry: string) {
   return { js: `/${under(".js")}`, css: `/${under(".css")}` };
 }
 
+/**
+ * The shell's policy: its own scripts only, and nothing reached but its own origin (the API is always the page's
+ * origin, client/src/app/live.ts). Styles may be inline (React's style props), and images may be data addresses (an
+ * attached image, before it is sent). The computer's screen is the host's own page, which in the Mac app is another
+ * origin, so frames may be any web address here, and the Mac app narrows them to its host (desktop/main/serve.ts).
+ */
+const SHELL_POLICY = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:",
+  "font-src 'self'",
+  "connect-src 'self'",
+  "frame-src 'self' https: http:",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+].join("; ");
+
 /** Writes the two pages, which name the build's files. */
 function writePages(meta: Metafile) {
   const shell = outputsOf(meta, ENTRIES.shell);
@@ -100,6 +119,7 @@ function writePages(meta: Metafile) {
     page(
       "Imp",
       `    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta http-equiv="Content-Security-Policy" content="${SHELL_POLICY}" />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#0d0d0d" media="(prefers-color-scheme: dark)" />

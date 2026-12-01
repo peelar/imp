@@ -42,8 +42,12 @@ export function registerScheme() {
   ]);
 }
 
-/** A file of the renderer, or index.html for a page, from which the shell draws the route itself. */
-async function rendererFile(dir: string, pathname: string) {
+/**
+ * A file of the renderer, or index.html for a page, from which the shell draws the route itself. A page also gets a
+ * policy that lets it frame only itself and `host`: the page's own policy (client/scripts/build.ts) allows any web
+ * address, since on the web it can't know where the Mac app's host is, and the browser keeps to both.
+ */
+async function rendererFile(dir: string, pathname: string, host: string) {
   const root = path.normalize(dir);
   const asked = path.normalize(path.join(root, decodeURIComponent(pathname)));
 
@@ -57,13 +61,17 @@ async function rendererFile(dir: string, pathname: string) {
   try {
     const body = await readFile(file);
 
-    return new Response(body, {
-      headers: {
-        "content-type":
-          TYPES.get(path.extname(file)) ?? "application/octet-stream",
-        "access-control-allow-origin": "*",
-      },
+    const headers = new Headers({
+      "content-type":
+        TYPES.get(path.extname(file)) ?? "application/octet-stream",
+      "access-control-allow-origin": "*",
     });
+
+    if (page) {
+      headers.set("content-security-policy", `frame-src 'self' ${host}`.trim());
+    }
+
+    return new Response(body, { headers });
   } catch {
     return new Response("not found", { status: 404 });
   }
@@ -120,6 +128,6 @@ export function serveApp(dir: string, host: () => string) {
 
     return url.pathname.startsWith("/api/")
       ? await toHost(host(), request, url)
-      : await rendererFile(dir, url.pathname);
+      : await rendererFile(dir, url.pathname, host());
   });
 }
