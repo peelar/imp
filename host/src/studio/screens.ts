@@ -19,16 +19,17 @@ import {
   union,
 } from "@earendil-works/pi-schema";
 import type { BuildOptions, BuildResult, Plugin } from "esbuild-wasm";
+import { SCREEN_LIBRARIES } from "../../../sdk/libraries.ts";
 
 /** esbuild's `build`, from whichever esbuild-wasm the runtime loads. */
 export type Esbuild = (options: BuildOptions) => Promise<BuildResult>;
 
 /** What a screen may import, and the runtime's global that answers each (client/src/frame/runtime.tsx). */
-const RUNTIME = new Map([
-  ["react", "React"],
-  ["react/jsx-runtime", "jsx"],
-  ["@imp/app", "kit"],
-]);
+const RUNTIME = new Map<string, string>(Object.entries(SCREEN_LIBRARIES));
+
+const ALLOWED = [...RUNTIME.keys()]
+  .flatMap((name) => (name === "react/jsx-runtime" ? [] : [`"${name}"`]))
+  .join(", ");
 
 /** The global the runtime keeps them on, and the one a screen's script puts its exports on. */
 const RUNTIME_GLOBAL = "__impRuntime";
@@ -37,9 +38,26 @@ const SCREEN_GLOBAL = "__impScreen";
 /** A version of an app's screen: the hash of its source, which names it, and its script. */
 export type BuiltScreen = { readonly hash: string; readonly code: string };
 
+/** A screen's source: its app.tsx, and its app.css when it has one. */
+export type ScreenSource = {
+  readonly "app.tsx": string;
+  readonly "app.css"?: string | undefined;
+};
+
 /** The hash that names a screen's source: what the shell compares to know it changed. */
-export const screenHash = (source: string) =>
-  createHash("sha256").update(source).digest("hex").slice(0, 16);
+export const screenHash = (screen: ScreenSource) =>
+  createHash("sha256")
+    .update(
+      screen["app.css"] === undefined
+        ? screen["app.tsx"]
+        : `${screen["app.tsx"]}\n/* app.css */\n${screen["app.css"]}`
+    )
+    .digest("hex")
+    .slice(0, 16);
+
+/** A script that puts the screen's app.css in the frame, in place of the version's before it. */
+const cssScript = (css: string) =>
+  `(() => { const style = document.querySelector("style[data-app]") ?? document.head.appendChild(document.createElement("style")); style.dataset.app = ""; style.textContent = ${JSON.stringify(css)}; })();\n`;
 
 /** The namespace esbuild loads the frame's modules (React and the app kit) in. */
 const NAMESPACE = "imp-runtime";
@@ -53,7 +71,7 @@ const imports: Plugin = {
         : {
             errors: [
               {
-                text: `app.tsx imports "${args.path}", but a screen may import only from "@imp/app" and "react": the app kit has the controls, and server.ts the data.`,
+                text: `app.tsx imports "${args.path}", but a screen may import only from ${ALLOWED}: the app kit has the controls and charts, and server.ts the data.`,
               },
             ],
           }
@@ -107,9 +125,11 @@ const exportsDefault = (source: string) =>
 export async function buildScreen(
   build: Esbuild,
   id: string,
-  source: string
+  screen: ScreenSource
 ): Promise<BuiltScreen> {
   const file = `apps/${id}/app.tsx`;
+  const source = screen["app.tsx"];
+  const css = screen["app.css"];
 
   if (!exportsDefault(source)) {
     throw new Error(
@@ -131,8 +151,8 @@ export async function buildScreen(
     });
 
     return {
-      hash: screenHash(source),
-      code: (result.outputFiles ?? []).map((out) => out.text).join("\n"),
+      hash: screenHash(screen),
+      code: `${css === undefined ? "" : cssScript(css)}${(result.outputFiles ?? []).map((out) => out.text).join("\n")}`,
     };
   } catch (error) {
     const why = failure.check(error) ? said(error.errors) : String(error);
@@ -155,7 +175,7 @@ export function screenCache(
 
   return {
     /** The app's screen for this source, built now or kept from before; throws what is wrong with it. */
-    async get(id: string, source: string): Promise<BuiltScreen> {
+    async get(id: string, source: ScreenSource): Promise<BuiltScreen> {
       const hash = screenHash(source);
       let screen = built.get(hash);
 
@@ -177,6 +197,6 @@ export type ScreenCache = ReturnType<typeof screenCache>;
  * as it would one the screen threw itself.
  */
 export const brokenScreen = (why: string): BuiltScreen => ({
-  hash: screenHash(`broken:${why}`),
+  hash: screenHash({ "app.tsx": `broken:${why}` }),
   code: `throw new Error(${JSON.stringify(why)});`,
 });

@@ -60,6 +60,7 @@ const filesSchema = obj({
   "app.json": str(),
   "app.tsx": str(),
   "server.ts": str(),
+  "app.css": opt(str()),
 });
 
 /** A version the object keeps: its files, and its server code without types (\"\" when it wasn't known). */
@@ -350,6 +351,8 @@ export type StudioParts = {
   /** The hosts the owner's key goes on; undefined when they have no key of that name (secrets.ts). */
   readonly keyHosts: (secret: string) => readonly string[] | undefined;
   readonly previewed: (id: string) => Promise<void>;
+  readonly clientFile: Parameters<typeof studio>[0]["clientFile"];
+  readonly readShown: Parameters<typeof studio>[0]["readShown"];
 };
 
 /**

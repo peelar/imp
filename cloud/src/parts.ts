@@ -256,8 +256,11 @@ function openStudio({
   computer,
   keyHosts,
   previewed,
+  assets,
 }: {
   readonly installed: Awaited<ReturnType<typeof cloudApps>>;
+  /** The Worker's assets, where a deploy put the client's build. */
+  readonly assets: Fetcher;
   readonly registry: ReturnType<typeof createRegistry>;
   readonly computer: CloudComputer;
   readonly keyHosts: (secret: string) => readonly string[] | undefined;
@@ -270,6 +273,23 @@ function openStudio({
     context,
     keyHosts,
     previewed,
+    clientFile: async (file) => {
+      // The binding answers frame.html at /frame, as the Worker serves it (worker.ts).
+      const response = await assets.fetch(
+        `https://assets.local${file.replace(/\.html$/, "")}`
+      );
+
+      return response.ok
+        ? new Uint8Array(await response.arrayBuffer())
+        : undefined;
+    },
+    readShown: async (app, name, args) =>
+      await appsOn(installed.runtime).fromShell({
+        app,
+        kind: "read",
+        name,
+        args,
+      }),
   });
 
   built.studio.start().catch((cause: unknown) => {
@@ -366,6 +386,7 @@ export async function openImp({ ctx, loader, onWake, ...whose }: ImpOptions) {
     installed,
     registry,
     computer,
+    assets: whose.computer.assets,
     keyHosts: secrets.keyHosts,
     // A preview only comes from a chat's tool call, once the chats are open.
     previewed: async (id) => {

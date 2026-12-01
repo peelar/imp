@@ -324,6 +324,7 @@ export function Dialog({
   onClose,
   children,
   wide = false,
+  sheet = false,
   testId,
 }: {
   readonly open: boolean;
@@ -331,6 +332,8 @@ export function Dialog({
   readonly onClose: () => void;
   readonly children?: ReactNode;
   readonly wide?: boolean;
+  /** A panel at the window's edge, as a form opens from a screen (blocks.tsx, Sheet). */
+  readonly sheet?: boolean;
   readonly testId?: string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -365,7 +368,7 @@ export function Dialog({
   return (
     <dialog
       aria-label={label}
-      className={`k-dialog${wide ? " k-dialog-wide" : ""}`}
+      className={`k-dialog${wide ? " k-dialog-wide" : ""}${sheet ? " k-sheet" : ""}`}
       data-testid={testId}
       onCancel={(event) => {
         event.preventDefault();

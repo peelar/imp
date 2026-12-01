@@ -1,5 +1,5 @@
 // The shell's design system as a check (pnpm lint:design). The shell's look is its tokens (client/src/design/
-// tokens.css), its text styles (client/src/design/look.css) and its controls (client/src/kit/kit.css), as docs/design.md
+// tokens.css), its text styles (client/src/design/look.css) and its controls and parts (client/src/kit/kit.css, blocks.css), as docs/design.md
 // says. Every other stylesheet and component of the shell names them, and writes none of its own:
 //
 // 1. No font, size, line height or weight: a text takes a text style's class (`t-body`, `t-label`…).
@@ -10,58 +10,30 @@
 // The apps under client/apps/ keep their own looks within the kit, and the walkthrough its own, so neither is checked.
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { lineBreaks } from "../host/src/studio/studio.ts";
 
 /** The files that make the design system, the only ones that may write what the rules refuse, by their path in src/. */
-const SYSTEM = new Set(["design/tokens.css", "design/look.css", "kit/kit.css"]);
+const SYSTEM = new Set([
+  "design/tokens.css",
+  "design/look.css",
+  "kit/kit.css",
+  "kit/blocks.css",
+]);
 
-/** A length in pixels that is spacing: 2px or more, not negative. */
-const PIXELS = String.raw`(?<![-\d.])(?:[2-9]|\d{2,})(?:\.\d+)?px`;
-
-const RULES = [
-  {
-    // `font: var(--type-…)` is a text style's own font, for the elements Markdown makes, which take no class.
-    patterns: [
-      /^\s*(?:font-size|font-family|line-height|font-weight)\s*:/u,
-      /^\s*font\s*:(?!\s*var\(--type-[\w-]+\)\s*;)/u,
-      /\b(?:font|fontSize|fontFamily|lineHeight|fontWeight)\s*:\s*["'\u0060\d]/u,
-    ],
-    says: "sets a font: use a text style from design/look.css",
-  },
-  {
-    patterns: [
-      /#[\da-f]{3,8}\b(?![\w-])|\b(?:rgba?|hsla?|oklch|oklab|light-dark)\(/iu,
-    ],
-    says: "writes a colour: use a token from design/tokens.css",
-  },
-  {
-    // A declaration in a stylesheet, and a property of a style object, as a string or a bare number.
-    patterns: [
-      new RegExp(
-        String.raw`^\s*(?:gap|row-gap|column-gap|padding|margin)[\w-]*\s*:[^;]*${PIXELS}`,
-        "u"
-      ),
-      new RegExp(
-        String.raw`\b(?:gap|padding|margin)\w*\s*:\s*["'\u0060][^"'\u0060]*${PIXELS}`,
-        "u"
-      ),
-      /\b(?:gap|padding|margin)\w*\s*:\s*[1-9]\d*\b(?!\s*[%a-z])/u,
-    ],
-    says: "spaces in pixels: use a var(--space-…) token from design/tokens.css",
-  },
-] as const;
-
-/** Whether a line is a comment, which may name anything. */
-const isComment = (line: string) => /^\s*(?:\/\/|\/\*|\*)/u.test(line);
+/** What a shell file should use instead, for each rule (the rules are the studio's, host/src/studio/look.ts). */
+const SAYS = {
+  font: "sets a font: use a text style from design/look.css",
+  colour: "writes a colour: use a token from design/tokens.css",
+  spacing:
+    "spaces in pixels: use a var(--space-…) token from design/tokens.css",
+  load: "loads a file",
+} as const;
 
 /** What one line of `file` breaks, as `<file>:<line>: <what>`. */
 const lineProblems = (file: string, line: string, index: number) =>
-  isComment(line)
-    ? []
-    : RULES.flatMap(({ patterns, says }) =>
-        patterns.some((pattern) => pattern.test(line))
-          ? [`client/src/${file}:${index + 1}: ${says}`]
-          : []
-      );
+  lineBreaks(line).map(
+    (rule) => `client/src/${file}:${String(index + 1)}: ${SAYS[rule]}`
+  );
 
 /** What breaks the design system, as `<file>:<line>: <what>`, for the shell's files by their path in client/src/. */
 export function designProblems(files: ReadonlyMap<string, string>): string[] {

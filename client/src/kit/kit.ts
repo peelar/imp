@@ -14,6 +14,20 @@ import {
   TextArea,
   TextField,
 } from "./controls.tsx";
+import {
+  Badge,
+  Card,
+  Field,
+  Grid,
+  Header,
+  Menu,
+  Sheet,
+  Stat,
+  Stats,
+  Table,
+  Timeline,
+} from "./blocks.tsx";
+import { BarChart, Heatmap, LineChart, Sparkline } from "./charts.tsx";
 import { openLink, useRead, useReadError, useWrite } from "./data.tsx";
 import { Icon } from "./icon.tsx";
 import {
@@ -30,7 +44,7 @@ import {
   Stack,
 } from "./layout.tsx";
 import { Headline, Text } from "./text.tsx";
-import { plural, when } from "./words.ts";
+import { plural, useToday, when } from "./words.ts";
 
 export {
   Button,
@@ -45,6 +59,22 @@ export {
   TextArea,
   TextField,
 } from "./controls.tsx";
+
+export {
+  Badge,
+  Card,
+  Field,
+  Grid,
+  Header,
+  Menu,
+  Sheet,
+  Stat,
+  Stats,
+  Table,
+  Timeline,
+} from "./blocks.tsx";
+
+export { BarChart, Heatmap, LineChart, Sparkline } from "./charts.tsx";
 
 export { openLink, useRead, useReadError, useWrite } from "./data.tsx";
 
@@ -66,11 +96,26 @@ export {
 
 export { Headline, Text } from "./text.tsx";
 
-export { plural, when } from "./words.ts";
+export { plural, useToday, when } from "./words.ts";
 
 /** Everything an app's screen may import from `@imp/app`, as the frame's runtime hands it over. */
 export const kit = {
+  Badge,
+  BarChart,
   Button,
+  Card,
+  Field,
+  Grid,
+  Header,
+  Heatmap,
+  LineChart,
+  Menu,
+  Sheet,
+  Sparkline,
+  Stat,
+  Stats,
+  Table,
+  Timeline,
   Callout,
   Checkbox,
   Confirm,
@@ -99,6 +144,7 @@ export const kit = {
   plural,
   useRead,
   useReadError,
+  useToday,
   useWrite,
   when,
 } satisfies typeof Declared;

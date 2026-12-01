@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import "../design/tokens.css";
 import "../design/look.css";
 import "../kit/kit.css";
+import "../kit/blocks.css";
 import "./shell.css";
 import { App } from "./app.tsx";
 import { native } from "./native.ts";

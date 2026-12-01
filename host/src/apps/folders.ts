@@ -1,4 +1,5 @@
-// An app on disk: a folder of three files (app.json, app.tsx, server.ts) named by the app's id.
+// An app on disk: a folder of three files (app.json, app.tsx, server.ts) named by the app's id, and app.css when its
+// screen has a look of its own, in the design system's tokens (studio/look.ts).
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
@@ -39,8 +40,28 @@ export const APP_ID = /^[a-z][a-z0-9]*$/;
 
 export const APP_FILES = ["app.json", "app.tsx", "server.ts"] as const;
 
-/** The files of an app's folder. */
-export type AppFiles = Readonly<Record<(typeof APP_FILES)[number], string>>;
+/** The file an app's screen may keep its own layout in, beside the three every app has. */
+export const APP_CSS = "app.css";
+
+/** The files of an app's folder: the three every app has, and app.css when its screen has one. */
+export type AppFiles = Readonly<Record<(typeof APP_FILES)[number], string>> & {
+  readonly [APP_CSS]?: string;
+};
+
+/** An app's files by name, as a folder holds them: app.css only when there is one. */
+export const appFileEntries = (
+  files: AppFiles
+): (readonly [string, string])[] => [
+  ...APP_FILES.map((name) => [name, files[name]] as const),
+  ...(files[APP_CSS] === undefined ? [] : [[APP_CSS, files[APP_CSS]] as const]),
+];
+
+/** An app's files with app.css only when it says something. */
+export const withCss = (
+  files: Readonly<Record<(typeof APP_FILES)[number], string>>,
+  css: string | undefined
+): AppFiles =>
+  css === undefined || css.trim() === "" ? files : { ...files, [APP_CSS]: css };
 
 export type AppInfo = {
   readonly id: string;
@@ -210,12 +231,18 @@ export default function Screen() {
 /** The files of the app folder at `folder`. */
 export const readAppFiles = (folder: string): AppFiles => {
   const screen = path.join(folder, "app.tsx");
+  const css = path.join(folder, APP_CSS);
 
-  return {
-    "app.json": readFileSync(path.join(folder, "app.json"), "utf-8"),
-    "app.tsx": existsSync(screen) ? readFileSync(screen, "utf-8") : OLD_SCREEN,
-    "server.ts": readFileSync(path.join(folder, "server.ts"), "utf-8"),
-  };
+  return withCss(
+    {
+      "app.json": readFileSync(path.join(folder, "app.json"), "utf-8"),
+      "app.tsx": existsSync(screen)
+        ? readFileSync(screen, "utf-8")
+        : OLD_SCREEN,
+      "server.ts": readFileSync(path.join(folder, "server.ts"), "utf-8"),
+    },
+    existsSync(css) ? readFileSync(css, "utf-8") : undefined
+  );
 };
 
 /** Reads every app folder under `dir`. */

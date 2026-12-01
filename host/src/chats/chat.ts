@@ -135,6 +135,10 @@ const KNOWN = new Map<string, readonly [string, string, string, string]>([
     ["Built a preview", "Couldn't build a preview", SPARKLES, "app"],
   ],
   [
+    "look_at_app",
+    ["Looked at an app", "Couldn't look at an app", "symbol:icon.eye", "app"],
+  ],
+  [
     "find_actions",
     [
       "Looked up actions",
@@ -423,7 +427,8 @@ function transcript(
         apps,
       });
 
-      // A failed step says so in its title, and its text is why.
+      // A failed step says so in its title, and its text is why. The first thing a tool says is for the person too; the
+      // rest, such as a preview's pictures, is the imp's.
       return [
         row(id, "activity", {
           title: message.isError ? failedTitle : title,
@@ -433,7 +438,7 @@ function transcript(
           text: oneLine(
             message.isError
               ? whyFailed(messageText(message.content))
-              : messageText(message.content),
+              : messageText(message.content.slice(0, 1)),
             300
           ),
         }),

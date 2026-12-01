@@ -36,12 +36,15 @@ import {
 
 // What the other parts of the host use of this context's inner files (scripts/boundaries.ts).
 export {
+  APP_CSS,
   APP_FILES,
   APP_ID,
+  appFileEntries,
   appInfo,
   appInfoWith,
   readAppFiles,
   readApps,
+  withCss,
 } from "./folders.ts";
 
 export type { AppFiles, AppInfo, StripTypes } from "./folders.ts";

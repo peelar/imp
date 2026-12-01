@@ -24,7 +24,7 @@ import {
 } from "node:fs";
 import path from "node:path";
 import {
-  APP_FILES,
+  appFileEntries,
   type AppFiles,
   type AppInfo,
   appInfo,
@@ -85,8 +85,8 @@ export type CodeFolders = ReturnType<typeof codeFolders>;
 export const writeApp = (dir: string, files: AppFiles) => {
   mkdirSync(dir, { recursive: true });
 
-  for (const name of APP_FILES) {
-    writeFileSync(path.join(dir, name), files[name]);
+  for (const [name, content] of appFileEntries(files)) {
+    writeFileSync(path.join(dir, name), content);
   }
 };
 

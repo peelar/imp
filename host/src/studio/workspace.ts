@@ -3,7 +3,13 @@
 // code there, with what the agent needs to read beside it, when the agent asks for it. Nothing else crosses over.
 import type { Context } from "@earendil-works/chord/context";
 import type { RemoteExecutionEnv } from "@earendil-works/pi-env";
-import { APP_FILES, APP_ID, type AppFiles } from "../apps/apps.ts";
+import {
+  APP_CSS,
+  APP_FILES,
+  APP_ID,
+  type AppFiles,
+  withCss,
+} from "../apps/apps.ts";
 import type { StudioGuide } from "./kept.ts";
 
 export type AgentWorkspaceOptions = {
@@ -22,7 +28,7 @@ export type AgentFiles = Pick<
   "readTextFile" | "writeFile" | "createDir"
 >;
 
-type AppFile = (typeof APP_FILES)[number];
+type AppFile = (typeof APP_FILES)[number] | typeof APP_CSS;
 
 /** A file to write into the workspace, by its path there. */
 type WorkspaceFile = { readonly file: string; readonly content: string };
@@ -105,18 +111,22 @@ export function agentWorkspace(options: AgentWorkspaceOptions) {
         return text.value;
       };
 
-      // The three files are read together; when several are missing, the error names the first.
-      const [json, screen, server] = await Promise.all([
+      // The files are read together; when several are missing, the error names the first. app.css may be missing.
+      const [json, screen, server, css] = await Promise.all([
         read("app.json"),
         read("app.tsx"),
         read("server.ts"),
+        read(APP_CSS),
       ]);
 
-      return {
-        "app.json": content(json),
-        "app.tsx": content(screen),
-        "server.ts": content(server),
-      };
+      return withCss(
+        {
+          "app.json": content(json),
+          "app.tsx": content(screen),
+          "server.ts": content(server),
+        },
+        css.text.ok ? css.text.value : undefined
+      );
     },
     /**
      * Writes an app's files as `apps/<id>/` in the agent's workspace, with what the agent reads beside them. Answers
@@ -135,6 +145,8 @@ export function agentWorkspace(options: AgentWorkspaceOptions) {
             file: `${base}/${id}/${name}`,
             content: files[name],
           })),
+          // Always written, empty when the app has none, so an old one never comes back with the next preview.
+          { file: `${base}/${id}/${APP_CSS}`, content: files[APP_CSS] ?? "" },
           ...beside,
         ].map(write)
       );

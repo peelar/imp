@@ -336,6 +336,183 @@ export declare function Confirm(props: {
   readonly testId?: string;
 }): ReactNode;
 
+// ---- Building blocks ---------------------------------------------------------------------------------------------
+
+/**
+ * The top of a screen: its title in the display serif with Imp's script capital, a line under it, and the screen's
+ * main actions at its end, such as a primary Button that opens a Sheet and a Menu. Start every screen with one.
+ */
+export declare function Header(props: {
+  readonly title: string;
+  readonly subtitle?: string;
+  readonly actions?: ReactNode;
+  readonly testId?: string;
+}): ReactNode;
+
+/** A control with its name over it in small capitals, and a hint (or, when set, what is wrong) under it. */
+export declare function Field(props: {
+  readonly label: string;
+  readonly hint?: string;
+  readonly error?: string;
+  readonly children?: ReactNode;
+}): ReactNode;
+
+/**
+ * A number that matters, large in the display serif: its value, its unit in small capitals beside it, its name under
+ * it, and a line of detail such as "+3.2 km on last week" in `tone` (success for better, danger for worse).
+ */
+export declare function Stat(props: {
+  readonly label: string;
+  readonly value: string | number;
+  readonly unit?: string;
+  readonly detail?: string;
+  readonly tone?: "strong" | "muted" | "accent" | "success" | "danger";
+  readonly testId?: string;
+}): ReactNode;
+
+/** Two to four Stats side by side over an ink rule, a hairline between them; they wrap on a phone. */
+export declare function Stats(props: {
+  readonly children?: ReactNode;
+}): ReactNode;
+
+/** Cards, or any parts, in as many columns as fit `min` wide (sm 9rem, md 13rem, lg 19rem): one on a phone. */
+export declare function Grid(props: {
+  readonly children?: ReactNode;
+  readonly min?: "sm" | "md" | "lg";
+}): ReactNode;
+
+/** A box ruled in a hairline, with an optional name and aside (a count, a date) over its content; `onPress` opens it. */
+export declare function Card(props: {
+  readonly title?: string;
+  readonly aside?: ReactNode;
+  readonly children?: ReactNode;
+  readonly onPress?: () => void;
+  readonly testId?: string;
+}): ReactNode;
+
+/** A short state in small capitals, such as "Done", "Overdue" or "PB", tinted by its tone. */
+export declare function Badge(props: {
+  readonly children?: ReactNode;
+  readonly tone?: "neutral" | "accent" | "success" | "warning" | "danger";
+}): ReactNode;
+
+/** A table's column: the key of its cell in each row, its heading, and whether it reads as numbers at its end. */
+export type TableColumn = {
+  readonly key: string;
+  readonly label: string;
+  readonly align?: "start" | "end";
+  readonly mono?: boolean;
+};
+
+/** A table's row: its id, and a cell (text or parts) for each column's key. */
+export type TableRow = { readonly id: string } & Readonly<
+  Record<string, ReactNode>
+>;
+
+/** Rows under a ruled head, for what the person compares across columns; `onRowPress` opens a row by its id. */
+export declare function Table(props: {
+  readonly columns: readonly TableColumn[];
+  readonly rows: readonly TableRow[];
+  readonly label: string;
+  readonly onRowPress?: (id: string) => void;
+  readonly testId?: string;
+}): ReactNode;
+
+/** One moment in a Timeline. */
+export type TimelineItem = {
+  readonly id: string;
+  /** When, in words, such as when(run.date). */
+  readonly when: string;
+  readonly title: ReactNode;
+  readonly detail?: ReactNode;
+  readonly tone?: "ink" | "accent" | "success" | "danger";
+};
+
+/** Moments down a hairline, in the order given (newest first, usually), each with a mark, when and what. */
+export declare function Timeline(props: {
+  readonly items: readonly TimelineItem[];
+  readonly testId?: string;
+}): ReactNode;
+
+/**
+ * A panel at the window's edge (its foot on a phone) for a form or an item's detail, so the screen behind keeps its
+ * place: its title, a close button, its content, and `actions` at its foot (Cancel, then a primary Save). Shown while
+ * `open`; Escape, the close button and a click outside call `onClose`. Put a screen's add and edit forms in one.
+ */
+export declare function Sheet(props: {
+  readonly open: boolean;
+  readonly title: string;
+  readonly onClose: () => void;
+  readonly children?: ReactNode;
+  readonly actions?: ReactNode;
+  readonly testId?: string;
+}): ReactNode;
+
+/** One choice in a Menu: `checked` ticks it (the unit in use); `tone: "danger"` for what removes. */
+export type MenuItem = {
+  readonly label: string;
+  readonly onPress: () => void;
+  readonly checked?: boolean;
+  readonly tone?: "danger";
+};
+
+/**
+ * Quieter choices behind one boxed icon button (an ellipsis unless `icon` says), such as units, sorting or delete
+ * everything: they open under it and close on a choice, Escape or a click elsewhere. Settings belong here, not on the
+ * screen.
+ */
+export declare function Menu(props: {
+  readonly items: readonly MenuItem[];
+  readonly label: string;
+  readonly icon?: string;
+  readonly testId?: string;
+}): ReactNode;
+
+// ---- Charts ----------------------------------------------------------------------------------------------------
+
+/** A bar or a point of a chart: its label under the chart, its value, and whether it stands out in the accent. */
+export type ChartPoint = {
+  readonly label: string;
+  readonly value: number;
+  readonly highlight?: boolean;
+};
+
+/** What every chart takes: its points, what it shows for a screen reader, how a value reads, and how tall it is. */
+export type ChartProps = {
+  readonly data: readonly ChartPoint[];
+  readonly label: string;
+  /** Such as (v) => v.toFixed(1). */
+  readonly format?: (value: number) => string;
+  readonly height?: "sm" | "md" | "lg";
+  readonly testId?: string;
+};
+
+/** Bars on an ink baseline, each value over its bar: the highlighted ones (this week, today) in the accent. */
+export declare function BarChart(props: ChartProps): ReactNode;
+
+/** A line in the accent over a soft wash, for a trend over time: the highest value at its top, labels under it. */
+export declare function LineChart(props: ChartProps): ReactNode;
+
+/** A small line with no labels beside a number, such as a Stat's trend. Needs two values or more. */
+export declare function Sparkline(props: {
+  readonly values: readonly number[];
+  readonly label: string;
+}): ReactNode;
+
+/**
+ * A calendar of days, a column a week, Monday on top, ending this week: each day filled in the accent by how much it
+ * had (how far the person ran, how many pages they read). Days without an entry stay empty.
+ */
+export declare function Heatmap(props: {
+  /** The days that had something, by date (YYYY-MM-DD); a date given twice adds up. */
+  readonly days: readonly { readonly date: string; readonly value: number }[];
+  /** How many weeks back, 26 unless said. */
+  readonly weeks?: number;
+  readonly label: string;
+  readonly format?: (value: number) => string;
+  readonly testId?: string;
+}): ReactNode;
+
 // ---- Words -----------------------------------------------------------------------------------------------------
 
 /** A count and its noun, such as plural(1, "todo") "1 todo" and plural(3, "todo") "3 todos". */
@@ -343,3 +520,9 @@ export declare function plural(n: number, noun: string, many?: string): string;
 
 /** A moment as the person's clock says it: "Today 14:05", "Yesterday", "12 Nov", "12 Nov 2025". */
 export declare function when(at: string | number | Date): string;
+
+/**
+ * Today's date, YYYY-MM-DD by the person's clock, such as "2026-12-01"; the screen renders again when the day turns
+ * over. Work out weeks and streaks from it rather than calling `new Date()` while rendering.
+ */
+export declare function useToday(): string;

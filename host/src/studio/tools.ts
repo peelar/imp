@@ -8,6 +8,7 @@ import {
 import { obj, str } from "@earendil-works/pi-schema";
 import type { AppFiles } from "../apps/apps.ts";
 import type { StudioGateway, StudioGuide } from "./kept.ts";
+import type { Pictures } from "./pictures.ts";
 import { type AgentWorkspace, requireAppId, starter } from "./workspace.ts";
 
 export type StudioToolsOptions = {
@@ -20,10 +21,40 @@ export type StudioToolsOptions = {
   readonly shipped: ReadonlyMap<string, AppFiles>;
   /** Checks the workspace's version of an app and makes it the app's draft; answers what to tell the agent. */
   readonly preview: (id: string) => Promise<string>;
+  /** Pictures of the app's screen as the user sees it (its draft's, else its saved one's), or why there are none. */
+  readonly look: (id: string) => Promise<Pictures>;
 };
 
 const text = (value: string) => ({
   output: [{ type: "text" as const, text: value }],
+});
+
+/** What the imp checks in the pictures before it tells the user the app is ready. */
+const LOOK_AGAIN = `Look at these pictures as the user will before you tell them it is ready, and fix what fails:
+- The answer comes first: what they open the app for (a total, today's list, a streak) is at the top, large, not under controls or a form.
+- One main action, the primary button; the rest stay quiet (a Menu, an IconButton, a Sheet for the form).
+- Nothing cut off, overlapping or crammed on the phone; on the desktop the page is not a thin column lost in space, nor a wall of controls.
+- With nothing in it, the app says what to do first (Empty with an action) and does not look broken. To see it in use, add a few realistic entries with run_action(draft: true), which never reach the saved app, and call look_at_app again.
+- Both schemes read well; every colour, font and space comes from the kit.`;
+
+/** A tool's answer: what it says, then the pictures with what to look for, or why there are none. */
+const withPictures = (said: string, pictures: Pictures) => ({
+  output: pictures.ok
+    ? [
+        { type: "text" as const, text: said },
+        ...pictures.pictures.flatMap(({ caption, data, mimeType }) => [
+          { type: "text" as const, text: `\n${caption}:` },
+          { type: "image" as const, data, mimeType },
+        ]),
+        { type: "text" as const, text: `\n${LOOK_AGAIN}` },
+      ]
+    : [
+        { type: "text" as const, text: said },
+        {
+          type: "text" as const,
+          text: `\nNo pictures of it this time (${pictures.why}); ask the user how it looks.`,
+        },
+      ],
 });
 
 /**
@@ -86,7 +117,24 @@ export function studioTools(options: StudioToolsOptions) {
         parameters: obj({
           app: str({ description: "The app's id, the folder's name." }),
         }),
-        execute: async ({ app }) => text(await options.preview(app)),
+        execute: async ({ app }) => {
+          const said = await options.preview(app);
+
+          return withPictures(said, await options.look(app));
+        },
+      }),
+      defineTool({
+        name: "look_at_app",
+        description:
+          "Take pictures of an app's screen as the user sees it, its preview if there is one: on a desktop in light and on a phone in dark, with its reads answered from the app's data. preview_app takes them too; call this again after you add entries to a preview with run_action(draft: true).",
+        parameters: obj({
+          app: str({ description: "The app's id." }),
+        }),
+        execute: async ({ app }) => {
+          requireAppId(app);
+
+          return withPictures(`Pictures of ${app}.`, await options.look(app));
+        },
       }),
     ],
   });

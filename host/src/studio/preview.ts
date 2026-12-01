@@ -4,6 +4,7 @@
 import type { AppFiles, AppInfo, Manifest, Which } from "../apps/apps.ts";
 import type { ImpServers } from "./code.ts";
 import type { CodeStore, ReadApp, StudioGateway } from "./kept.ts";
+import { requireAppLook } from "./look.ts";
 import type { ScreenCache } from "./screens.ts";
 import { type AgentWorkspace, requireAppId } from "./workspace.ts";
 
@@ -141,8 +142,9 @@ export function appPreview(options: PreviewOptions) {
     const app = await options.readApp(files, id);
     const { manifest, keepDraftData } = await check(app);
 
-    // The screen builds, and reads only what server.ts offers.
-    await screens.get(id, app.files["app.tsx"]);
+    // The screen keeps to the design system, builds, and reads only what server.ts offers.
+    requireAppLook(id, app.files);
+    await screens.get(id, app.files);
     requireScreenOperations(id, app.files["app.tsx"], manifest);
 
     // All good: this is the draft now.

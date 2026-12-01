@@ -71,6 +71,9 @@ export class Imp extends DurableObject {
         context: BACKGROUND_CONTEXT,
         keyHosts: () => undefined,
         previewed: async () => {},
+        // No client build here, so no pictures of a preview: the imp hears so after what the tool says.
+        clientFile: async () => undefined,
+        readShown: async (app, name, args) => await appsOn(installed.runtime).fromShell({ app, kind: "read", name, args }),
       });
 
       await built.studio.start();
@@ -88,7 +91,8 @@ export class Imp extends DurableObject {
     try {
       const result = await tool.execute(args, {}, BACKGROUND_CONTEXT);
 
-      return { failed: false, text: result.output.map((part) => part.text).join("") };
+      // What the tool says first, which the chat shows; a preview's pictures, or why there are none, come after it.
+      return { failed: false, text: result.output[0]?.text ?? "" };
     } catch (error) {
       return { failed: true, text: error.message };
     }

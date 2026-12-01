@@ -31,6 +31,7 @@ import {
   screenSockets,
 } from "./computer/computer.ts";
 import { serveHttp } from "./http.ts";
+import { clientFile } from "./static.ts";
 import { openRoutines, routinesExtension } from "./routines/routines.ts";
 import { openMac } from "./mac/mac.ts";
 import { openTricks, tricksExtension } from "./tricks/tricks.ts";
@@ -168,6 +169,15 @@ function openStudio(
     files: () => new RemoteExecutionEnv(place(computer)),
     workspace: computer.workspace,
     context,
+    clientFile: async (pathname) => {
+      const file = options.clientDir
+        ? clientFile({ dir: options.clientDir, pathname })
+        : { found: false as const };
+
+      return file.found ? Buffer.from(file.body) : undefined;
+    },
+    readShown: async (app, name, args) =>
+      await gateway.fromShell({ app, kind: "read", name, args }),
     drafts,
     liveChanged,
     previewed,

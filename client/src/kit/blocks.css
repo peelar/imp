@@ -1,0 +1,586 @@
+/*
+ * The looks of the kit's larger parts and charts (blocks.tsx, charts.tsx), beside the controls' in kit.css: built from
+ * the tokens alone, square, ruled in ink and hairlines, the accent for what stands out.
+ */
+
+/* ---- A screen's header ---- */
+
+.k-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-md);
+}
+
+.k-header-words {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 16rem;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.k-header-words p {
+  margin: 0;
+}
+
+.k-header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+/* ---- A field with its label ---- */
+
+/* Fields in a Row share it, each at least 10rem, wrapping on a phone; in a column each takes its own height. */
+.k-field-box {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.k-stack[data-direction="row"] > .k-field-box {
+  flex: 1 1 10rem;
+}
+
+/* ---- Stats ---- */
+
+/* Each stat has a hairline at its left, and the row reaches one step past the column's edge, which the clip hides: so
+   the first stat of every row, on a phone where they wrap too, starts at the edge with no line before it. */
+.k-stats {
+  display: grid;
+  border-top: 1px solid var(--ink-strong);
+  clip-path: inset(0 0 0 var(--space-md));
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  margin-inline-start: calc(-1 * var(--space-md));
+}
+
+.k-stat {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  padding: var(--space-ms) var(--space-md);
+  border-bottom: 1px solid var(--line-subtle);
+  border-left: 1px solid var(--line-subtle);
+  gap: var(--space-xxs);
+}
+
+.k-stat-value {
+  display: flex;
+  align-items: baseline;
+  color: var(--ink-strong);
+  font: var(--type-display-xl);
+  font-variant-numeric: tabular-nums;
+  gap: var(--space-xs);
+  white-space: nowrap;
+}
+
+.k-stat-unit {
+  color: var(--ink-muted);
+  font: var(--type-label);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+/* ---- Grid and cards ---- */
+
+.k-grid {
+  display: grid;
+  gap: var(--space-ms);
+}
+
+.k-grid-sm {
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+}
+
+.k-grid-md {
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+}
+
+.k-grid-lg {
+  grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr));
+}
+
+.k-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  padding: var(--space-md);
+  border: 1px solid var(--line-subtle);
+  background: var(--surface-page);
+  color: inherit;
+  gap: var(--space-sm);
+  text-align: start;
+}
+
+.k-card-pressable {
+  transition:
+    border-color var(--motion-quick) ease,
+    background-color var(--motion-quick) ease;
+}
+
+.k-card-pressable:hover {
+  border-color: var(--ink-strong);
+}
+
+.k-card-pressable:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.k-card-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+}
+
+/* ---- Badges ---- */
+
+.k-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  padding: var(--space-xxs) var(--space-xs);
+  border: 1px solid var(--line-strong);
+  color: var(--ink-muted);
+  font: var(--type-label);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.k-badge-accent {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.k-badge-success {
+  border-color: var(--ink-success);
+  color: var(--ink-success);
+}
+
+.k-badge-warning {
+  border-color: var(--ink-warning);
+  color: var(--ink-warning);
+}
+
+.k-badge-danger {
+  border-color: var(--ink-danger);
+  background: var(--danger-soft);
+  color: var(--ink-danger);
+}
+
+/* ---- Tables ---- */
+
+.k-table-box {
+  overflow-x: auto;
+}
+
+.k-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.k-table th {
+  padding: 0 var(--space-ms) var(--space-sm) 0;
+  border-bottom: 1px solid var(--ink-strong);
+  color: var(--ink-strong);
+  text-align: start;
+  white-space: nowrap;
+}
+
+.k-table td {
+  padding: var(--space-ms) var(--space-ms) var(--space-ms) 0;
+  border-bottom: 1px solid var(--line-subtle);
+  font-variant-numeric: tabular-nums;
+  vertical-align: baseline;
+}
+
+.k-table th:last-child,
+.k-table td:last-child {
+  padding-right: 0;
+}
+
+.k-table .k-end {
+  text-align: end;
+}
+
+.k-table tr.k-pressable {
+  cursor: pointer;
+  transition: background-color var(--motion-quick) ease;
+}
+
+.k-table tr.k-pressable:hover {
+  background: var(--surface-soft);
+}
+
+/* ---- Timeline ---- */
+
+.k-timeline {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.k-timeline-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 0 0 var(--space-md) var(--space-lg);
+  border-left: 1px solid var(--line-strong);
+  margin-left: var(--space-xs);
+  gap: var(--space-xxs);
+}
+
+.k-timeline-item:last-child {
+  border-left-color: transparent;
+}
+
+.k-timeline-mark {
+  position: absolute;
+  top: 0.2rem;
+  left: -5px;
+  width: 9px;
+  height: 9px;
+  outline: 3px solid var(--surface-page);
+}
+
+/* ---- Sheets: a dialog at the window's edge ---- */
+
+.k-dialog.k-sheet {
+  width: min(28rem, 100vw);
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  flex-direction: column;
+  border-width: 0 0 0 1px;
+  margin: 0 0 0 auto;
+}
+
+.k-dialog.k-sheet[open] {
+  display: flex;
+  animation: slide-in var(--motion-rise) ease-out both;
+}
+
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    translate: 2rem 0;
+  }
+}
+
+@media (width < 40rem) {
+  .k-dialog.k-sheet {
+    width: 100vw;
+    height: auto;
+    max-height: 90dvh;
+    border-width: 1px 0 0;
+    margin: auto 0 0;
+  }
+
+  @keyframes slide-in {
+    from {
+      opacity: 0;
+      translate: 0 2rem;
+    }
+  }
+}
+
+.k-sheet-head {
+  display: flex;
+  align-items: center;
+  padding: var(--space-md) var(--space-md) var(--space-md) var(--space-lg);
+  border-bottom: 1px solid var(--ink-strong);
+  gap: var(--space-sm);
+}
+
+.k-sheet-head h2 {
+  margin: 0;
+}
+
+.k-sheet-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: var(--space-lg);
+  gap: var(--space-md);
+  overflow-y: auto;
+}
+
+.k-sheet-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: var(--space-md) var(--space-lg);
+  border-top: 1px solid var(--line-subtle);
+  gap: var(--space-sm);
+}
+
+/* ---- Menus ---- */
+
+.k-menu-anchor {
+  display: inline-flex;
+}
+
+.k-menu {
+  position: fixed;
+  min-width: 12rem;
+  padding: var(--space-xs) 0;
+  border: 1px solid var(--ink-strong);
+  margin: 0;
+  background: var(--surface-page);
+  color: var(--ink-strong);
+  inset: auto;
+}
+
+.k-menu-item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  padding: var(--space-sm) var(--space-md);
+  border: none;
+  background: transparent;
+  color: inherit;
+  gap: var(--space-sm);
+  text-align: start;
+}
+
+.k-menu-item:hover,
+.k-menu-item:focus-visible {
+  background: var(--surface-soft);
+  outline: none;
+}
+
+/* ---- Charts ---- */
+
+.k-chart {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  gap: var(--space-sm);
+}
+
+.k-chart-sm {
+  --chart-height: 6rem;
+}
+
+.k-chart-md {
+  --chart-height: 10rem;
+}
+
+.k-chart-lg {
+  --chart-height: 15rem;
+}
+
+.k-chart-label {
+  overflow: hidden;
+  color: var(--ink-muted);
+  font: var(--type-label);
+  letter-spacing: 0.1em;
+  text-align: center;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.k-bars {
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid var(--ink-strong);
+  gap: var(--space-xs);
+}
+
+.k-bar-column {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.k-bar-track {
+  display: flex;
+  height: var(--chart-height);
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: var(--space-xxs);
+}
+
+.k-bar {
+  min-height: 1px;
+  background: var(--line-strong);
+  transition: height var(--motion-rise) ease-out;
+}
+
+.k-bar-on {
+  background: var(--accent);
+}
+
+.k-bar-value {
+  overflow: hidden;
+  color: var(--ink-muted);
+  font: var(--type-label);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.k-bar-value-on {
+  color: var(--accent);
+}
+
+/* A bar's label breaks onto a second line where the bars are narrow, such as "12" over "Oct" on a phone. */
+.k-bar-column .k-chart-label {
+  padding-top: var(--space-xs);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.k-line-box {
+  position: relative;
+  height: var(--chart-height);
+  border-bottom: 1px solid var(--ink-strong);
+}
+
+.k-line {
+  display: block;
+  overflow: visible;
+  width: 100%;
+  height: 100%;
+}
+
+.k-line-path {
+  fill: none;
+  stroke: var(--accent);
+  stroke-linejoin: round;
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+
+.k-line-wash-top {
+  stop-color: var(--accent);
+  stop-opacity: 0.18;
+}
+
+.k-line-wash-foot {
+  stop-color: var(--accent);
+  stop-opacity: 0;
+}
+
+.k-line-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: var(--ink-faint);
+  font: var(--type-label);
+}
+
+.k-line-end {
+  position: absolute;
+  right: -4px;
+  width: 8px;
+  height: 8px;
+  background: var(--accent);
+  translate: 0 -50%;
+}
+
+.k-line-labels {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.k-sparkline {
+  display: inline-block;
+  overflow: visible;
+  width: 5rem;
+  height: 1.5rem;
+  vertical-align: middle;
+}
+
+.k-sparkline-end {
+  fill: var(--accent);
+}
+
+/* Days stay small squares on a wide page, and shrink to fit a phone. */
+.k-heat {
+  display: grid;
+  justify-content: start;
+  margin: 0;
+  gap: 3px;
+}
+
+.k-heat-month {
+  overflow: visible;
+  color: var(--ink-muted);
+  font: var(--type-label);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.k-heat-week {
+  display: grid;
+  gap: 3px;
+  grid-template-rows: repeat(7, auto);
+}
+
+.k-heat-day {
+  aspect-ratio: 1;
+  background: var(--surface-soft);
+}
+
+.k-heat-later {
+  background: transparent;
+}
+
+.k-heat-1 {
+  background: color-mix(in srgb, var(--accent) 25%, var(--surface-soft));
+}
+
+.k-heat-2 {
+  background: color-mix(in srgb, var(--accent) 50%, var(--surface-soft));
+}
+
+.k-heat-3 {
+  background: color-mix(in srgb, var(--accent) 75%, var(--surface-soft));
+}
+
+.k-heat-4 {
+  background: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .k-dialog.k-sheet[open] {
+    animation: none;
+  }
+
+  .k-bar {
+    transition: none;
+  }
+}
+
+/* ---- A part's note on hover: a bar's or a day's value ---- */
+
+[data-tip] {
+  position: relative;
+}
+
+[data-tip]:hover::after {
+  position: absolute;
+  z-index: 1;
+  bottom: calc(100% + var(--space-xs));
+  left: 50%;
+  padding: var(--space-xxs) var(--space-xs);
+  background: var(--ink-strong);
+  color: var(--surface-page);
+  content: attr(data-tip);
+  font: var(--type-body-sm);
+  pointer-events: none;
+  translate: -50% 0;
+  white-space: nowrap;
+}

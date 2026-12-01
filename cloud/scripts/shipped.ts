@@ -18,7 +18,7 @@ export const shippedApps = async () =>
   await Promise.all(
     readApps(path.join(root, "client", "apps")).map(async (app) => ({
       ...app,
-      screen: await buildScreen(build, app.id, app.files["app.tsx"] ?? ""),
+      screen: await buildScreen(build, app.id, app.files),
     }))
   );
 

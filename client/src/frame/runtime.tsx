@@ -1,8 +1,13 @@
-// The frame an app's screen runs in (frame.html): React and the kit, handed to the screen's script as `__impRuntime`
+// The frame an app's screen runs in (frame.html): React, the kit and the libraries sdk/libraries.ts names, handed to the screen's script as `__impRuntime`
 // (host/src/studio/screens.ts), and the bridge to the shell, which is the screen's only way out. The shell sends the
 // script; the frame runs it and renders its default export, and every read, write and link goes back over the bridge.
+import * as d3Array from "d3-array";
+import * as d3Scale from "d3-scale";
+import * as d3Paths from "d3-shape";
+import * as dateFns from "date-fns";
 import * as React from "react";
 import * as jsx from "react/jsx-runtime";
+import { type RuntimeName, SCREEN_LIBRARIES } from "../../../sdk/libraries.ts";
 import { Component, useCallback, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -18,6 +23,7 @@ import { artSource, Callout } from "../kit/layout.tsx";
 import "../design/tokens.css";
 import "../design/look.css";
 import "../kit/kit.css";
+import "../kit/blocks.css";
 import "./frame.css";
 import {
   type FrameMessage,
@@ -120,7 +126,26 @@ function Screen({ view }: { readonly view: React.ComponentType }) {
   );
 }
 
-const runtime = { React, jsx, kit };
+/** What the frame carries for a screen to import. */
+const runtime = {
+  React,
+  jsx,
+  kit,
+  dateFns,
+  d3Array,
+  d3Scale,
+  d3Paths,
+};
+
+/** What a screen may import, by the names sdk/libraries.ts gives them: the type check fails when one is not carried. */
+const carried: readonly (keyof typeof runtime)[] = Object.values(
+  SCREEN_LIBRARIES
+) satisfies readonly RuntimeName[];
+
+const offered = Object.fromEntries(
+  carried.map((name) => [name, runtime[name]])
+);
+
 const root = createRoot(document.querySelector("#root") ?? document.body);
 
 /** Whether the screen's script left a module of exports: it defines `__impScreen` as one (host/src/studio/screens.ts). */
@@ -149,7 +174,7 @@ function show() {
 
 /** Runs the screen's script, which the host built and the shell sent, as a script of the frame's own. */
 async function load(code: string) {
-  Reflect.set(globalThis, "__impRuntime", runtime);
+  Reflect.set(globalThis, "__impRuntime", offered);
 
   const script = document.createElement("script");
 

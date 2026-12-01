@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
-import { APP_FILES, type AppInfo } from "../apps/apps.ts";
+import { appFileEntries, type AppInfo } from "../apps/apps.ts";
 import type { BackupCommands } from "./commands.ts";
 
 export type BackupHistoryOptions = {
@@ -33,8 +33,8 @@ export function backupHistory({ commands, apps }: BackupHistoryOptions) {
     for (const app of apps()) {
       mkdirSync(path.join(dir, app.id));
 
-      for (const name of APP_FILES) {
-        writeFileSync(path.join(dir, app.id, name), app.files[name]);
+      for (const [name, content] of appFileEntries(app.files)) {
+        writeFileSync(path.join(dir, app.id, name), content);
       }
     }
   };

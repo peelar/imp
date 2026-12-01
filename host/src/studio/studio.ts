@@ -22,12 +22,18 @@ import { appDecisions } from "./decisions.ts";
 import { appInstalls } from "./installs.ts";
 import { versionHistory, type VersionHistoryOptions } from "./history.ts";
 import type { ReadApp, StudioCode, StudioGateway } from "./kept.ts";
+import {
+  appPictures,
+  type PictureFiles,
+  type PicturesOptions,
+} from "./pictures.ts";
 import { appPreview } from "./preview.ts";
 import {
   brokenScreen,
   type BuiltScreen,
   type Esbuild,
   screenCache,
+  type ScreenSource,
   screenHash,
 } from "./screens.ts";
 import { APPS_TOPIC } from "./shell.ts";
@@ -39,6 +45,8 @@ export { guideOnDisk, storedApps, withImpServer } from "./code.ts";
 export { APPS_TOPIC, appsSource, studioCalls } from "./shell.ts";
 
 export { buildScreen } from "./screens.ts";
+
+export { lineBreaks } from "./look.ts";
 
 export type { Esbuild } from "./screens.ts";
 
@@ -64,9 +72,13 @@ export type StudioOptions = {
   readonly topics: Topics;
   readonly registry: Registry;
   /** The agent's files, and where it works on them: the current computer's, which the owner may switch. */
-  readonly files: () => AgentFiles;
+  readonly files: () => AgentFiles & PictureFiles;
   readonly workspace: () => string;
   readonly context: Context;
+  /** A file of the client's build, which the imp's pictures of a preview load the app frame from. */
+  readonly clientFile: PicturesOptions["clientFile"];
+  /** Answers a read of the version of an app the shell shows, as the shell's frame asks it. */
+  readonly readShown: PicturesOptions["read"];
   readonly drafts: readonly AppInfo[];
   /** A save or an undo changed an app's live code, said in words such as "Save Todos" (the backup commits it). */
   readonly liveChanged: (what: string) => void;
@@ -111,7 +123,7 @@ const tile = (
 ) => ({
   ...app,
   draft: gateway.draft(app.id) !== undefined,
-  screen: screenHash(shownFiles(gateway, app.id)?.["app.tsx"] ?? ""),
+  screen: screenHash(shownFiles(gateway, app.id) ?? { "app.tsx": "" }),
   undo: decisions.undoKind(app.id),
   reads: gateway.reads(app.id),
   sync: gateway.syncLine(app.id),
@@ -172,6 +184,24 @@ export function studio(options: StudioOptions) {
       }
     };
 
+  const pictures = appPictures({
+    files: options.files,
+    context: options.context,
+    clientFile: options.clientFile,
+    read: options.readShown,
+  });
+
+  /** Pictures of the screen the app shows, as the imp looks at them. */
+  const look = async (id: string) => {
+    const files = shownFiles(gateway, id);
+
+    if (!files) {
+      throw new Error(`There is no ${id} app to look at; preview it first.`);
+    }
+
+    return await pictures(id, (await screens.get(id, files)).code);
+  };
+
   options.registry.install(
     studioTools({
       gateway,
@@ -180,11 +210,12 @@ export function studio(options: StudioOptions) {
       workspaceDir: options.workspace,
       shipped,
       preview: async (id) => await serial(async () => await preview(id)),
+      look,
     })
   );
 
   /** The screen built from `source`, or one that shows why it no longer builds. */
-  const built = async (id: string, source: string) => {
+  const built = async (id: string, source: ScreenSource) => {
     try {
       return await screens.get(id, source);
     } catch (error) {
@@ -206,7 +237,7 @@ export function studio(options: StudioOptions) {
     async screen(id: string) {
       const files = shownFiles(gateway, id);
 
-      return files ? await built(id, files["app.tsx"]) : undefined;
+      return files ? await built(id, files) : undefined;
     },
     save: decide(decisions.save, (name) => `Save ${name}`),
     discard: decide(decisions.discard),
