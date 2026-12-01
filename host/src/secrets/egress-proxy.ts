@@ -27,7 +27,8 @@ import {
 } from "../processes/processes.ts";
 import type { OpenBao } from "./vault.ts";
 
-const ADDON = path.join(import.meta.dirname, "inject.py");
+/** The addon beside this file, found when mitmproxy starts: Imp's cloud loads this module where there are no files. */
+const addon = () => path.join(import.meta.dirname, "inject.py");
 const TOKEN_ROTATE_MS = 30 * 60_000;
 const USE_MARK = "IMP-USE ";
 
@@ -159,7 +160,7 @@ function launch({ mitmdump, port, dir, caDir, vaultSocket }: Launch) {
       "--set",
       "flow_detail=0",
       "-s",
-      ADDON,
+      addon(),
     ],
     {
       stdio: ["ignore", "pipe", "pipe"],

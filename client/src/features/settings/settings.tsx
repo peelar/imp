@@ -1,5 +1,5 @@
 // Settings: its sections one at a time, under tabs along a rule (General, Computer, Memory, Secrets, Connections,
-// Assistants, Experimental; in Imp's cloud only General and Memory), and the small sections themselves. Secrets and
+// Assistants, Experimental; in Imp's cloud General, Memory and Secrets), and the small sections themselves. Secrets and
 // Connections have files of their own.
 import { useState } from "react";
 import { Button, Segmented, Switch } from "../../kit/controls.tsx";
@@ -461,7 +461,7 @@ export function Settings() {
   const { account, inCloud, place, go } = useShell();
 
   const sections = inCloud
-    ? ["general", "memory"]
+    ? ["general", "memory", "secrets"]
     : [
         "general",
         "computer",

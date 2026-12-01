@@ -65,6 +65,11 @@ test("Imp's cloud: home, and the imp's computer in the Computer tab", async ({
   await expect(id(page, "logout-confirm")).toBeVisible();
   await shots("cloud-settings-logout");
   await id(page, "logout-cancel").click();
+
+  // Secrets: the cloud keeps them in the person's own Imp.
+  await id(page, "settings-pane-secrets").click();
+  await expect(id(page, "secrets-empty")).toBeVisible();
+  await shots("cloud-settings-secrets");
 });
 
 test("Imp's cloud: the imp's computer rests once it has used the day's time", async ({

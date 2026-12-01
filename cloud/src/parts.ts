@@ -51,6 +51,10 @@ import {
   type MemoryProvider,
   TOPIC as MEMORY,
 } from "../../host/src/memory/memory.ts";
+import {
+  secretsCalls,
+  TOPIC as SECRETS,
+} from "../../host/src/secrets/secrets.ts";
 import { facetApps } from "./apps.ts";
 import {
   type CloudComputer,
@@ -60,6 +64,7 @@ import {
   WORKSPACE,
 } from "./computer.ts";
 import { objectGraph } from "./graph.ts";
+import { type CloudSecrets, cloudSecrets } from "./secrets.ts";
 import {
   objectChoice,
   objectHostId,
@@ -83,14 +88,6 @@ const NO_MODEL = { provider: API, modelId: "" };
 
 /** What Settings shows of the parts the cloud does not run yet, in the shapes client/src/app/types.ts names. */
 const NOT_YET = {
-  secrets: {
-    status: "ready",
-    error: "",
-    secrets: [],
-    requests: [],
-    uses: [],
-    services: [],
-  },
   backup: {
     git: false,
     status: "off",
@@ -115,6 +112,7 @@ const NOT_YET = {
 function sources({
   account,
   signedInAs,
+  secrets,
   mac,
   memory,
   computer,
@@ -124,6 +122,7 @@ function sources({
   readonly account: ModelAccount;
   /** The email the person signed in to Imp's cloud with, which Settings shows beside Log out. */
   readonly signedInAs: () => string;
+  readonly secrets: CloudSecrets;
   readonly mac: Mac;
   readonly memory: MemoryProvider;
   readonly computer: CloudComputer;
@@ -134,11 +133,12 @@ function sources({
     [
       "account",
       {
-        topics: [ACCOUNT, MAC, MEMORY, COMPUTER],
+        topics: [ACCOUNT, MAC, MEMORY, COMPUTER, SECRETS],
         load: async () => ({
           ...account.state(),
           ...NOT_YET,
           signedInAs: signedInAs(),
+          secrets: secrets.state(),
           mac: mac.state(),
           computer: computer.state(),
           memory: {
@@ -166,6 +166,8 @@ export type ImpOptions = {
   /** Whose Imp this is: their account, and their email once the Worker has said it. */
   readonly account: string;
   readonly email: () => string;
+  /** SECRETS_KEY, the Worker's secret that seals every person's secrets (secrets.ts). */
+  readonly secretsKey: string;
   /** What the Worker's environment says of the computers. */
   readonly computer: ComputerSettings;
   /** Hears when the computer's next pause moved (`computer.wake()`), so the object keeps an alarm armed for it. */
@@ -214,6 +216,35 @@ function impRegistry({
   return registry;
 }
 
+/**
+ * The imp's tools, and the person's keys and logins, sealed in their object, which the imp asks for when it lacks one
+ * (secrets.ts) and so installs its tools in the same registry.
+ */
+function impTools({
+  storage,
+  topics,
+  computer,
+  secretsKey,
+  ...parts
+}: Omit<Parameters<typeof impRegistry>[0], "computer"> & {
+  readonly storage: DurableObjectStorage;
+  readonly topics: Topics;
+  readonly computer: CloudComputer;
+  readonly secretsKey: string;
+}) {
+  const registry = impRegistry({ ...parts, computer: computer.available });
+
+  const secrets = cloudSecrets({
+    storage,
+    secret: secretsKey,
+    topics,
+    registry,
+    machine: computer.machine,
+  });
+
+  return { registry, secrets };
+}
+
 /** Opens one person's Imp on their object's storage. */
 export async function openImp({ ctx, loader, onWake, ...whose }: ImpOptions) {
   const { storage } = ctx;
@@ -260,16 +291,21 @@ export async function openImp({ ctx, loader, onWake, ...whose }: ImpOptions) {
     changed: whose.onComputer,
   });
 
+  const { registry, secrets } = impTools({
+    storage,
+    topics,
+    memory,
+    mac,
+    apps,
+    computer,
+    secretsKey: whose.secretsKey,
+  });
+
   const harness = await Harness.open(
     await openDurableObjectSqliteStorage(storage),
     {
       models,
-      registry: impRegistry({
-        memory,
-        mac,
-        apps,
-        computer: computer.available,
-      }),
+      registry,
       onWake,
       // Built for each tool call; where the cloud has no computers, the imp has no tools that need one.
       ...(computer.available && {
@@ -300,6 +336,7 @@ export async function openImp({ ctx, loader, onWake, ...whose }: ImpOptions) {
     ...accountCalls(account),
     ...memoryCalls(memory),
     ...macCalls(mac),
+    ...secretsCalls(secrets),
     ...installed.calls,
     ...chatCalls(chats, {
       usable: async () => await account.usable(),
@@ -310,6 +347,7 @@ export async function openImp({ ctx, loader, onWake, ...whose }: ImpOptions) {
   const shell = sources({
     account,
     signedInAs: whose.email,
+    secrets,
     mac,
     memory,
     computer,

@@ -102,6 +102,10 @@ To sign in, the imp opens the site's sign-in page with agent-browser and calls `
 
 Once typed, the password is in that page on the computer, where root could read it; the site's session then stays in the browser's profile.
 
+## In Imp's cloud
+
+Imp's cloud runs no OpenBao or mitmproxy: the same secrets code runs in the person's Durable Object, with their values sealed there and the keys put on requests in the object ([Imp's cloud](cloud.md#what-is-left)).
+
 ## Limits
 
 - **Injection gives use, not reading.** The imp's commands, and anything they start, can still use a key against that key's own hosts. Keep rule hosts to API hosts, and watch Recent use.

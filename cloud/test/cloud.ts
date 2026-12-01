@@ -251,6 +251,7 @@ before(async () => {
       // to refuse.
       E2B_API_KEY: process.env.E2B_API_KEY ?? "e2b_none",
       MACHINE_SECRET: "a-test-machine-secret",
+      SECRETS_KEY: "a-test-secrets-key",
       COMPUTER_DAILY_MINUTES: "1",
       COMPUTER_STOPPED_EMAILS: STOPPED,
     },

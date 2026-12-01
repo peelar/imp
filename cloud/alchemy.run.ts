@@ -67,6 +67,9 @@ export const Worker = Cloudflare.Worker(
         ),
         // Signs each computer's agentd token, minted once like BETTER_AUTH_SECRET.
         MACHINE_SECRET: Alchemy.makeRandom("MachineSecret"),
+        // Seals each person's data key, which encrypts their secrets in their Imp (src/vault.ts). Minted once and kept
+        // in Alchemy's state: a new one would leave every saved secret unreadable.
+        SECRETS_KEY: Alchemy.makeRandom("SecretsKey"),
         // Signs sessions. Minted once and kept in Alchemy's state, so a deploy never signs everyone out. makeRandom binds
         // the text itself; Random would bind the whole resource as a JSON object.
         BETTER_AUTH_SECRET: Alchemy.makeRandom("BetterAuthSecret"),

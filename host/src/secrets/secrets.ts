@@ -35,6 +35,17 @@ export type { FromEgress, ToEgress } from "./egress-protocol.ts";
 
 export { secretsCalls } from "./shell.ts";
 
+// What Imp's cloud opens the secrets on (cloud/src/secrets.ts).
+export { sendWithKeys } from "./inject.ts";
+
+export type { EgressRules } from "./egress-proxy.ts";
+
+export type { KeyRoute } from "./key-route.ts";
+
+export type { RecordStore } from "./records.ts";
+
+export type { StoredSecret, Vault } from "./vault.ts";
+
 export const TOPIC = "secrets";
 
 export type SecretsOptions = {
@@ -214,7 +225,7 @@ type SecretsParts = SecretsShared & {
   readonly route: (onUse: (use: EgressUse) => void) => KeyRoute;
 };
 
-function secretsOn(options: SecretsParts) {
+export function secretsOn(options: SecretsParts) {
   const { vault } = options;
   const records = secretRecords(options.records);
 

@@ -89,6 +89,8 @@ type ImpEnv = {
   readonly MACHINE_SECRET: string;
   readonly COMPUTER_DAILY_MINUTES?: string;
   readonly COMPUTER_STOPPED_EMAILS?: string;
+  /** Seals every person's secrets (secrets.ts), minted once like MACHINE_SECRET. */
+  readonly SECRETS_KEY: string;
 };
 
 export class Imp extends DurableObject<ImpEnv> {
@@ -116,6 +118,7 @@ export class Imp extends DurableObject<ImpEnv> {
         onWake: arm,
         account: (await this.ctx.storage.get<string>("owner")) ?? "",
         email: () => this.ctx.storage.kv.get<string>("email") ?? "",
+        secretsKey: this.env.SECRETS_KEY,
         computer: computerSettings(this.env),
         onComputer: () => {
           arm(this.#wake);
