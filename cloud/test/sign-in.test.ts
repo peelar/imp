@@ -50,14 +50,23 @@ test("the Mac app signs in by a code the person allows at /mac, and its session 
   assert.equal(page.pathname, "/mac");
   assert.equal(page.searchParams.get("user_code"), code.user_code);
 
-  const poll = async () =>
+  const poll = async (deviceCodeOf: string) =>
     await post("/api/auth/device/token", {
       ...MAC,
       grant_type: GRANT,
-      device_code: code.device_code,
+      device_code: deviceCodeOf,
     });
 
-  const pending: unknown = await (await poll()).json();
+  // A code nobody allowed yet keeps the Mac app waiting. Better Auth answers a code's next poll only after its
+  // interval (5 seconds), as the Mac app polls; so this waiting is a second code's, and the allowed one's first poll
+  // comes once it is allowed.
+  const waiting: unknown = await (
+    await post("/api/auth/device/code", MAC)
+  ).json();
+
+  assert.ok(deviceCode.check(waiting));
+
+  const pending: unknown = await (await poll(waiting.device_code)).json();
 
   assert.ok(deviceRefusal.check(pending));
   assert.equal(pending.error, "authorization_pending");
@@ -89,12 +98,7 @@ test("the Mac app signs in by a code the person allows at /mac, and its session 
   assert.equal(allowed.status, 200);
   await allowed.body?.cancel();
 
-  // Better Auth asks for its interval between polls.
-  await new Promise((resolve) => {
-    setTimeout(resolve, 5100);
-  });
-
-  const token: unknown = await (await poll()).json();
+  const token: unknown = await (await poll(code.device_code)).json();
 
   assert.ok(deviceToken.check(token));
   assert.notEqual(token.access_token, "token-ada-mac");
@@ -106,7 +110,7 @@ test("the Mac app signs in by a code the person allows at /mac, and its session 
   assert.deepEqual(await me.json(), { account: "ada-mac" });
 
   // The code is spent.
-  const again: unknown = await (await poll()).json();
+  const again: unknown = await (await poll(code.device_code)).json();
 
   assert.ok(deviceRefusal.check(again));
 });

@@ -33,6 +33,12 @@ export type ScreenUpgrade = {
 
 export type ScreenSockets = ReturnType<typeof screenSockets>;
 
+/** One of noVNC's modules, by the path the page loads it at. */
+const novncFile = async (file: string) => ({
+  path: `computer/novnc/${file.split(path.sep).join("/")}`,
+  data: await readFile(path.join(NOVNC, file)),
+});
+
 /** Every file all of the page needs, by the paths serveScreenPage serves them at (without the leading slash). */
 export async function screenPageFiles(): Promise<
   { readonly path: string; readonly data: Buffer }[]
@@ -42,12 +48,9 @@ export async function screenPageFiles(): Promise<
   return [
     { path: "computer/screen.html", data: await readFile(PAGE) },
     ...(await Promise.all(
-      modules
-        .filter((file) => path.extname(file) === ".js")
-        .map(async (file) => ({
-          path: `computer/novnc/${file.split(path.sep).join("/")}`,
-          data: await readFile(path.join(NOVNC, file)),
-        }))
+      modules.flatMap((file) =>
+        path.extname(file) === ".js" ? [novncFile(file)] : []
+      )
     )),
   ];
 }

@@ -146,7 +146,10 @@ export function ListRow({
   readonly testId?: string;
 }) {
   return (
-    <div className={`k-list-row${onPress ? " k-pressable" : ""}`} data-testid={testId}>
+    <div
+      className={`k-list-row${onPress ? " k-pressable" : ""}`}
+      data-testid={testId}
+    >
       {unread && <span aria-hidden="true" className="k-unread" />}
       {onPress ? (
         <button className="k-list-row-main" onClick={onPress} type="button">
@@ -161,22 +164,34 @@ export function ListRow({
 }
 
 /** Imp's engravings, by name. */
-const ART: Record<string, { readonly src: string; readonly alt: string }> = {
-  todos: {
-    src: "/assets/art/todos.jpg",
-    alt: "An engraving of a hand ticking a checklist",
-  },
-  workshop: {
-    src: "/assets/art/workshop.jpg",
-    alt: "An engraving of a workshop: a person at a desk among machines",
-  },
-};
+const ART = new Map<string, { readonly src: string; readonly alt: string }>([
+  [
+    "todos",
+    {
+      src: "/assets/art/todos.jpg",
+      alt: "An engraving of a hand ticking a checklist",
+    },
+  ],
+  [
+    "workshop",
+    {
+      src: "/assets/art/workshop.jpg",
+      alt: "An engraving of a workshop: a person at a desk among machines",
+    },
+  ],
+]);
 
 /** The engravings as the frame draws them, which has no origin to load a file from: handed in by its runtime. */
 export const artSource = { base: "" };
 
-export function Art({ name, wide = false }: { readonly name: string; readonly wide?: boolean }) {
-  const art = ART[name];
+export function Art({
+  name,
+  wide = false,
+}: {
+  readonly name: string;
+  readonly wide?: boolean;
+}) {
+  const art = ART.get(name);
 
   return art ? (
     <img
@@ -245,30 +260,33 @@ export function ErrorNote({
   );
 }
 
-export function Progress({ value, label }: { readonly value: number; readonly label: string }) {
+export function Progress({
+  value,
+  label,
+}: {
+  readonly value: number;
+  readonly label: string;
+}) {
   const shown = Math.min(1, Math.max(0, value));
 
   return (
-    <div
-      aria-label={label}
-      aria-valuemax={100}
-      aria-valuemin={0}
-      aria-valuenow={Math.round(shown * 100)}
-      className="k-progress"
-      role="progressbar"
-    >
-      <div className="k-progress-fill" style={{ width: `${shown * 100}%` }} />
-    </div>
+    <progress aria-label={label} className="k-progress" max={1} value={shown} />
   );
 }
 
 /** Waiting on something, with what it waits for in words. */
-export function Waiting({ children, testId }: { readonly children: string; readonly testId?: string }) {
+export function Waiting({
+  children,
+  testId,
+}: {
+  readonly children: string;
+  readonly testId?: string;
+}) {
   return (
-    <div className="k-waiting" data-testid={testId} role="status">
+    <output className="k-waiting" data-testid={testId}>
       <span aria-hidden="true" className="k-spinner" />
       <span className="t-body t-italic ink-muted">{children}</span>
-    </div>
+    </output>
   );
 }
 
@@ -292,7 +310,6 @@ export function Mark({
       className={`k-mark k-mark-${tone} k-mark-${size}${pulse ? " pulses" : ""}`}
       data-testid={testId}
       role={label ? "img" : undefined}
-      title={label}
     />
   );
 }
@@ -328,6 +345,23 @@ export function Dialog({
     }
   }, [open]);
 
+  // A click on the backdrop, outside the dialog's box, closes it as Escape does.
+  useEffect(() => {
+    const element = dialog.current;
+
+    const outside = (event: MouseEvent) => {
+      if (event.target === element) {
+        onClose();
+      }
+    };
+
+    element?.addEventListener("click", outside);
+
+    return () => {
+      element?.removeEventListener("click", outside);
+    };
+  }, [onClose]);
+
   return (
     <dialog
       aria-label={label}
@@ -336,11 +370,6 @@ export function Dialog({
       onCancel={(event) => {
         event.preventDefault();
         onClose();
-      }}
-      onClick={(event) => {
-        if (event.target === dialog.current) {
-          onClose();
-        }
       }}
       ref={dialog}
     >

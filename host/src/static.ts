@@ -34,15 +34,18 @@ export type ClientRequest = {
   readonly pathname: string;
 };
 
+/** The headers a client file is served with. */
+type FileHeaders = {
+  "content-type": string;
+  "cache-control": string;
+  "access-control-allow-origin"?: string;
+};
+
 export type ClientFile =
   | {
       readonly found: true;
       readonly status: number;
-      readonly headers: {
-        readonly "content-type": string;
-        readonly "cache-control": string;
-        readonly "access-control-allow-origin"?: string;
-      };
+      readonly headers: Readonly<FileHeaders>;
       readonly body: Buffer | string;
     }
   | { readonly found: false; readonly error: string };
@@ -83,19 +86,21 @@ export function clientFile({ dir, pathname }: ClientRequest): ClientFile {
 
   const served = file ?? shell;
   const within = path.relative(root, served);
-  const shared = within.startsWith(HASHED) || within.startsWith(`assets${path.sep}`);
 
-  return {
-    found: true,
-    status: 200,
-    headers: {
-      "content-type":
-        TYPES.get(path.extname(served)) ?? "application/octet-stream",
-      "cache-control": within.startsWith(HASHED)
-        ? "public, max-age=31536000, immutable"
-        : "no-cache",
-      ...(shared ? { "access-control-allow-origin": "*" } : {}),
-    },
-    body: readFileSync(served),
+  const shared =
+    within.startsWith(HASHED) || within.startsWith(`assets${path.sep}`);
+
+  const headers: FileHeaders = {
+    "content-type":
+      TYPES.get(path.extname(served)) ?? "application/octet-stream",
+    "cache-control": within.startsWith(HASHED)
+      ? "public, max-age=31536000, immutable"
+      : "no-cache",
   };
+
+  if (shared) {
+    headers["access-control-allow-origin"] = "*";
+  }
+
+  return { found: true, status: 200, headers, body: readFileSync(served) };
 }

@@ -194,8 +194,11 @@ function addonToken(file: string, vault: Vault) {
 
     if (previous) {
       setTimeout(() => {
-        vault.revoke(previous).catch(() => {
+        vault.revoke(previous).catch((cause: unknown) => {
           // It stays valid until it expires, within the hour.
+          console.error(
+            `egress token: the last one stays valid until it expires: ${cause instanceof Error ? cause.message : String(cause)}`
+          );
         });
       }, 60_000).unref();
     }

@@ -3,15 +3,19 @@
 // live streams and calls.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { mkdtempSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { copyJson } from "@earendil-works/chord/json";
+import { compile, str } from "@earendil-works/pi-schema";
 import type { Json } from "../../sdk/app.ts";
 
 export type Row = { [name: string]: Json };
+
+const text = compile(str());
 
 export const isRow = (value: Json | undefined): value is Row =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -208,6 +212,17 @@ export const refused = (error: string) => ({
   ...done,
   body: { ok: false, error },
 });
+
+/** What names a version of an app's screen in the shell's list: the start of its app.tsx's SHA-256. */
+export const screenOf = (source: string) =>
+  createHash("sha256").update(source).digest("hex").slice(0, 16);
+
+/** `value`, which must be text, such as the version of an app's screen. */
+export function textOf(value: Json | undefined): string {
+  assert.ok(text.check(value), `${JSON.stringify(value)} is not text`);
+
+  return value;
+}
 
 export const rows = (value: Json | undefined): Row[] =>
   Array.isArray(value) ? value.filter(isRow) : [];

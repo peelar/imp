@@ -57,8 +57,9 @@ const idOf = (name: string) =>
   name
     .trim()
     .toLowerCase()
-    .replaceAll(/[^a-z0-9]+/g, "-")
-    .replaceAll(/^-+|-+$/g, "")
+    .split(/[^a-z0-9]+/u)
+    .filter(Boolean)
+    .join("-")
     .slice(0, 30);
 
 /** The server's address, checked: HTTPS only, since the host sends its requests over TLS. */
@@ -161,8 +162,9 @@ export function mcpServers(options: McpOptions) {
     list: () =>
       kept
         .all()
-        .filter((server) => signedIn(keys, server))
-        .map(({ id, name }) => ({ id, name })),
+        .flatMap((server) =>
+          signedIn(keys, server) ? [{ id: server.id, name: server.name }] : []
+        ),
     tools: clients.tools,
     call: clients.call,
     /** What Settings shows. */

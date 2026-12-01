@@ -39,7 +39,16 @@ export declare function openLink(url: string): void;
 // ---- Layout ----------------------------------------------------------------------------------------------------
 
 /** The spacing scale, on a 4px grid: xxs 2, xs 4, sm 8, ms 12, md 16, lg 24, xl 32, xxl 48. */
-export type Space = "none" | "xxs" | "xs" | "sm" | "ms" | "md" | "lg" | "xl" | "xxl";
+export type Space =
+  | "none"
+  | "xxs"
+  | "xs"
+  | "sm"
+  | "ms"
+  | "md"
+  | "lg"
+  | "xl"
+  | "xxl";
 
 /** The app's page: one column of reading, as wide as Imp's, centered, with its edge. Wrap the whole screen in it. */
 export declare function Page(props: {
@@ -64,7 +73,9 @@ export declare function Stack(props: {
 export declare function Row(props: Parameters<typeof Stack>[0]): ReactNode;
 
 /** A hairline across the column. */
-export declare function Divider(props: { readonly strong?: boolean }): ReactNode;
+export declare function Divider(props: {
+  readonly strong?: boolean;
+}): ReactNode;
 
 // ---- Text ------------------------------------------------------------------------------------------------------
 
@@ -86,7 +97,13 @@ export type TextRole =
   | "code";
 
 /** The colours text takes, by meaning. */
-export type Tone = "strong" | "muted" | "faint" | "accent" | "danger" | "success";
+export type Tone =
+  | "strong"
+  | "muted"
+  | "faint"
+  | "accent"
+  | "danger"
+  | "success";
 
 export declare function Text(props: {
   readonly children?: ReactNode;
@@ -141,19 +158,18 @@ export declare function Button(props: {
   readonly testId?: string;
 }): ReactNode;
 
-/** Imp's icon names: the ones in kit.ts's ICONS. */
-export type IconName = string;
-
 /** An icon in the text's colour, 16 pixels unless said. */
 export declare function Icon(props: {
-  readonly name: IconName;
+  /** One of Imp's icon names: the ones in kit.ts's ICONS. */
+  readonly name: string;
   readonly size?: number;
   readonly tone?: Tone;
 }): ReactNode;
 
 /** A square button with an icon, such as a row's Done or Delete; `label` says what it does. */
 export declare function IconButton(props: {
-  readonly icon: IconName;
+  /** One of Imp's icon names. */
+  readonly icon: string;
   readonly label: string;
   readonly onPress: () => void;
   readonly disabled?: boolean;
@@ -171,11 +187,18 @@ export declare function TextField(props: {
   /** What a screen reader calls the field. */
   readonly label: string;
   readonly placeholder?: string;
-  readonly type?: "text" | "password" | "search" | "email" | "number" | "url" | "date";
+  readonly type?:
+    | "text"
+    | "password"
+    | "search"
+    | "email"
+    | "number"
+    | "url"
+    | "date";
   readonly mono?: boolean;
   readonly autoFocus?: boolean;
   /** A search's magnifying glass at its start. */
-  readonly icon?: IconName;
+  readonly icon?: string;
   readonly testId?: string;
 }): ReactNode;
 
@@ -217,7 +240,10 @@ export declare function Switch(props: {
 /** A choice from a list. */
 export declare function Select(props: {
   readonly value: string;
-  readonly options: readonly (string | { readonly value: string; readonly label: string })[];
+  readonly options: readonly (
+    | string
+    | { readonly value: string; readonly label: string }
+  )[];
   readonly onChange: (value: string) => void;
   readonly label: string;
   readonly testId?: string;
@@ -226,7 +252,10 @@ export declare function Select(props: {
 /** A few choices side by side, the chosen one filled in ink, as Settings' Appearance. */
 export declare function Segmented(props: {
   readonly value: string;
-  readonly options: readonly { readonly value: string; readonly label: string }[];
+  readonly options: readonly {
+    readonly value: string;
+    readonly label: string;
+  }[];
   readonly onChange: (value: string) => void;
   readonly label: string;
   readonly testId?: string;
@@ -235,7 +264,11 @@ export declare function Segmented(props: {
 /** Tabs along a rule, such as a list's filters: the open one in ink over an ink bar, each with an optional count. */
 export declare function Tabs(props: {
   readonly value: string;
-  readonly tabs: readonly { readonly id: string; readonly label: string; readonly count?: number }[];
+  readonly tabs: readonly {
+    readonly id: string;
+    readonly label: string;
+    readonly count?: number;
+  }[];
   readonly onChange: (id: string) => void;
   readonly label: string;
   readonly testId?: string;

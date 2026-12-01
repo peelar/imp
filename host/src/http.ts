@@ -178,6 +178,7 @@ async function serveImage(options: HttpOptions, { res, url }: Request) {
 async function serveScreen(options: HttpOptions, { res, url }: Request) {
   const [, id = ""] =
     /^\/api\/screen\/([a-z][a-z0-9]*)$/.exec(url.pathname) ?? [];
+
   const screen = await options.api.screen(id);
 
   if (!screen) {
@@ -246,6 +247,20 @@ function serveFile(options: HttpOptions, { req, res, url }: Request): boolean {
   return true;
 }
 
+/** Where a server's sign-in comes back to. Plain text, so nothing the server put in the address is ever read as a page. */
+async function serveConnectionCallback(
+  options: HttpOptions,
+  { res, url }: Request
+) {
+  const { ok, message } = await options.connectionCallback(url.searchParams);
+
+  res.writeHead(ok ? 200 : 400, {
+    "content-type": "text/plain; charset=utf-8",
+    "cache-control": "no-store",
+  });
+  res.end(message);
+}
+
 async function serve(options: HttpOptions, request: Request) {
   const { req, res, url } = request;
   const { method } = req;
@@ -263,14 +278,7 @@ async function serve(options: HttpOptions, request: Request) {
   } else if (method === "POST" && /^\/api\/call\/\w+$/.test(url.pathname)) {
     await serveCall(options, request);
   } else if (method === "GET" && url.pathname === "/api/connections/callback") {
-    // Plain text, so nothing the server put in the address is ever read as a page.
-    const { ok, message } = await options.connectionCallback(url.searchParams);
-
-    res.writeHead(ok ? 200 : 400, {
-      "content-type": "text/plain; charset=utf-8",
-      "cache-control": "no-store",
-    });
-    res.end(message);
+    await serveConnectionCallback(options, request);
   } else if (method === "GET" && /^\/api\/screen\/\w+$/.test(url.pathname)) {
     await serveScreen(options, request);
   } else if (

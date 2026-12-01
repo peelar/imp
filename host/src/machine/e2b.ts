@@ -28,6 +28,9 @@ import {
 const HOME = "/home/user";
 const RUNTIME_DIR = `${HOME}/.imp`;
 
+/** The machine setup, while it runs: in the agent's home, which no other user of the sandbox writes. */
+const SETUP_SCRIPT = `${HOME}/.imp-setup.sh`;
+
 export type E2BProviderOptions = {
   /** Signs per-machine tokens; keep it stable across host restarts. */
   readonly secret: string;
@@ -160,20 +163,17 @@ export function e2bProvider(options: E2BProviderOptions): MachineProvider {
       );
 
       if (marker.stdout.trim() !== setup.digest) {
-        await sandbox.files.write("/tmp/imp-setup.sh", setup.script);
+        await sandbox.files.write(SETUP_SCRIPT, setup.script);
         await sandbox.commands.run(
-          "bash /tmp/imp-setup.sh && rm /tmp/imp-setup.sh",
+          `bash ${SETUP_SCRIPT} && rm ${SETUP_SCRIPT}`,
           { user: "root", timeoutMs: 30 * 60_000 }
         );
       }
 
       const token = agentdToken(options.secret, sandbox.sandboxId);
-      await startAgentd(
-        sandbox,
-        token,
-        await (files ??=
-          options.runtime?.() ?? runtime({ platform: "linux", arch: "x64" }))
-      );
+      files ??=
+        options.runtime?.() ?? runtime({ platform: "linux", arch: "x64" });
+      await startAgentd(sandbox, token, await files);
 
       return e2bMachine(spec, sandbox, token);
     },
@@ -281,9 +281,9 @@ async function startAgentd(
     }))
   );
 
-  const executables = files
-    .filter((file) => file.executable)
-    .map((file) => `${RUNTIME_DIR}/${file.path}`);
+  const executables = files.flatMap((file) =>
+    file.executable ? [`${RUNTIME_DIR}/${file.path}`] : []
+  );
 
   await sandbox.commands.run(
     `chmod +x ${executables.join(" ")} && mkdir -p ${HOME}/workspace`

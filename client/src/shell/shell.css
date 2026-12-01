@@ -7,49 +7,51 @@
 
 #root {
   display: flex;
-  flex-direction: column;
   height: 100%;
+  flex-direction: column;
 }
 
 .s-window {
   position: fixed;
-  inset: 0;
   display: grid;
   padding-top: env(safe-area-inset-top);
   background: var(--surface-page);
+  inset: 0;
 }
 
 .s-wide {
-  grid-template-columns: var(--measure-sidebar) minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
   grid-template-areas:
     "side meeting"
     "side main";
+  grid-template-columns: var(--measure-sidebar) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
 }
 
 .s-wide.s-docked {
-  grid-template-columns: var(--measure-sidebar) minmax(0, 1fr) var(--measure-chat);
   grid-template-areas:
     "side meeting chat"
     "side main chat";
+  grid-template-columns: var(--measure-sidebar) minmax(0, 1fr) var(
+      --measure-chat
+    );
 }
 
 .s-narrow {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-areas:
     "meeting"
     "main"
     "tabs";
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
 }
 
 .s-splash {
   position: fixed;
-  inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-md);
+  inset: 0;
 }
 
 .s-splash .k-icon {
@@ -64,13 +66,13 @@
 
 /* A bar across the top of a column, as tall in each, so their rules meet. */
 .s-column-bar {
-  flex: none;
   display: flex;
-  align-items: center;
-  gap: var(--space-sm);
   height: var(--measure-bar);
+  flex: none;
+  align-items: center;
   padding: 0 var(--space-md);
   border-bottom: 1px solid var(--line-subtle);
+  gap: var(--space-sm);
 }
 
 .s-column-bar h2 {
@@ -80,20 +82,20 @@
 /* ---- The page ---- */
 
 .s-page-column {
-  grid-area: main;
   position: relative;
   display: flex;
-  flex-direction: column;
   min-width: 0;
   min-height: 0;
+  flex-direction: column;
   background: var(--surface-page);
+  grid-area: main;
 }
 
 .s-page-bar {
-  flex: none;
   display: flex;
-  justify-content: center;
   height: var(--measure-bar);
+  flex: none;
+  justify-content: center;
   padding: 0 var(--space-page);
   border-bottom: 1px solid var(--line-subtle);
   background: var(--surface-page);
@@ -105,10 +107,10 @@
 
 .s-page-bar-inner {
   display: flex;
-  align-items: center;
-  gap: var(--space-ms);
   width: 100%;
   min-width: 0;
+  align-items: center;
+  gap: var(--space-ms);
 }
 
 .s-narrow .s-page-bar-inner {
@@ -121,11 +123,11 @@
 }
 
 .s-page-bar-inner .k-headline {
-  white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
   min-width: 0;
   flex: 0 1 auto;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .k-button,
@@ -138,8 +140,8 @@
 }
 
 .s-scroll {
-  flex: 1;
   min-height: 0;
+  flex: 1;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -151,22 +153,22 @@
 .s-page {
   width: 100%;
   max-width: calc(var(--measure-page) + 2 * var(--space-page));
-  margin: 0 auto;
   padding: var(--space-md) var(--space-page) var(--space-xl);
+  margin: 0 auto;
 }
 
 /* ---- Layout helpers ---- */
 
 .s-stack {
   display: flex;
-  flex-direction: column;
   min-width: 0;
+  flex-direction: column;
 }
 
 .s-inline {
   display: flex;
-  align-items: center;
   min-width: 0;
+  align-items: center;
 }
 
 /* A centred column of the page's width, in a row as wide as its scroller. */
@@ -178,13 +180,13 @@
 
 .s-column {
   width: 100%;
-  max-width: var(--measure-page);
   min-width: 0;
+  max-width: var(--measure-page);
 }
 
 .s-grow {
-  flex: 1;
   min-width: 0;
+  flex: 1;
 }
 
 .s-gap-xxs {
@@ -267,18 +269,18 @@
 
 .s-clamp-3 {
   display: -webkit-box;
+  overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
-  overflow: hidden;
 }
 
 .s-symbol-box {
-  flex: none;
   display: flex;
-  align-items: center;
-  justify-content: center;
   width: 2.75rem;
   height: 2.75rem;
+  flex: none;
+  align-items: center;
+  justify-content: center;
   border: 1px solid var(--line-strong);
   color: var(--ink-strong);
 }
@@ -310,25 +312,25 @@
 /* ---- The sidebar ---- */
 
 .s-sidebar {
-  grid-area: side;
   display: flex;
-  flex-direction: column;
   min-height: 0;
+  flex-direction: column;
   border-right: 1px solid var(--line-subtle);
   background: var(--surface-soft);
+  grid-area: side;
   user-select: none;
 }
 
 .s-wordmark {
-  appearance: none;
   display: flex;
   align-items: center;
-  gap: var(--space-sm);
-  margin-left: calc(-1 * var(--space-xs));
   padding: var(--space-xs);
   border: none;
+  margin-left: calc(-1 * var(--space-xs));
+  appearance: none;
   background: transparent;
   color: var(--ink-strong);
+  gap: var(--space-sm);
 }
 
 .s-wordmark:hover {
@@ -336,53 +338,53 @@
 }
 
 .s-sidebar-body {
-  flex: 1;
   display: flex;
-  flex-direction: column;
   min-height: 0;
+  flex: 1;
+  flex-direction: column;
 }
 
 .s-sidebar-places {
   display: flex;
   flex-direction: column;
-  gap: var(--space-xxs);
   padding: var(--space-sm);
+  gap: var(--space-xxs);
 }
 
 .s-sidebar-apps {
   display: flex;
   flex-direction: column;
-  gap: var(--space-xxs);
   padding: 0 var(--space-sm) var(--space-sm);
+  gap: var(--space-xxs);
 }
 
 .s-sidebar-heading {
   display: block;
-  margin: 0;
   padding: var(--space-sm) var(--space-ms) var(--space-xs);
+  margin: 0;
 }
 
 .s-sidebar-scroll {
-  flex: 1;
   min-height: 0;
-  overflow-y: auto;
+  flex: 1;
   padding: 0 var(--space-sm) var(--space-sm);
+  overflow-y: auto;
 }
 
 .s-sidebar-group {
   display: flex;
   flex-direction: column;
-  gap: var(--space-xxs);
   padding-top: var(--space-sm);
+  gap: var(--space-xxs);
 }
 
 .s-sidebar-foot {
-  flex: none;
   display: flex;
+  flex: none;
   flex-direction: column;
-  gap: var(--space-xs);
   padding: var(--space-sm);
   border-top: 1px solid var(--line-subtle);
+  gap: var(--space-xs);
 }
 
 /* A row of the sidebar: a place, an app's tab, a thread, a conversation. The open one is the page's paper. */
@@ -390,17 +392,17 @@
 .s-side-tab,
 .s-thread,
 .s-chat-entry-main {
-  appearance: none;
   display: flex;
-  align-items: center;
-  gap: var(--space-sm);
   width: 100%;
   min-width: 0;
+  align-items: center;
   padding: var(--space-sm);
   border: none;
   border-left: 2px solid transparent;
+  appearance: none;
   background: transparent;
   color: var(--ink-strong);
+  gap: var(--space-sm);
   text-align: start;
 }
 
@@ -425,9 +427,8 @@
 
 .s-thread {
   display: grid;
+  gap: 0 var(--space-sm);
   grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: var(--space-sm);
-  row-gap: 0;
 }
 
 .s-thread > :nth-child(1),
@@ -455,14 +456,14 @@
 }
 
 .s-chat-entry-act {
-  appearance: none;
-  flex: none;
   display: flex;
-  align-items: center;
-  justify-content: center;
   width: var(--measure-control);
   height: var(--measure-control);
+  flex: none;
+  align-items: center;
+  justify-content: center;
   border: none;
+  appearance: none;
   background: transparent;
   color: var(--ink-muted);
   opacity: 0;
@@ -479,14 +480,14 @@
 }
 
 .s-fold-button {
-  appearance: none;
   display: flex;
   align-items: center;
-  gap: var(--space-sm);
   padding: var(--space-sm);
   border: none;
+  appearance: none;
   background: transparent;
   color: var(--ink-muted);
+  gap: var(--space-sm);
   text-align: start;
 }
 
@@ -511,14 +512,14 @@
 }
 
 .s-restart {
-  appearance: none;
   display: flex;
   align-items: center;
-  gap: var(--space-sm);
   padding: var(--space-sm) var(--space-ms);
   border: none;
+  appearance: none;
   background: var(--accent);
   color: var(--ink-on-fill);
+  gap: var(--space-sm);
   white-space: nowrap;
 }
 
@@ -530,12 +531,12 @@
 /* ---- The chat beside the page ---- */
 
 .s-chat-panel {
-  grid-area: chat;
   display: flex;
-  flex-direction: column;
   min-height: 0;
+  flex-direction: column;
   border-left: 1px solid var(--line-subtle);
   background: var(--surface-soft);
+  grid-area: chat;
 }
 
 .s-chat-panel-bar {
@@ -543,13 +544,13 @@
 }
 
 .s-side-empty {
-  flex: 1;
   display: flex;
+  min-height: 0;
+  flex: 1;
   flex-direction: column;
   justify-content: flex-end;
-  gap: var(--space-sm);
-  min-height: 0;
   padding: var(--space-lg) var(--space-md);
+  gap: var(--space-sm);
 }
 
 .s-side-empty p {
@@ -559,37 +560,37 @@
 /* ---- A narrow window: the tab bar and the drawer ---- */
 
 .s-tab-bar {
-  grid-area: tabs;
   display: flex;
-  justify-content: center;
-  align-items: stretch;
   height: calc(var(--measure-bar) + env(safe-area-inset-bottom));
+  align-items: stretch;
+  justify-content: center;
   padding-bottom: env(safe-area-inset-bottom);
   border-top: 1px solid var(--line-subtle);
   background: var(--surface-page);
+  grid-area: tabs;
   user-select: none;
 }
 
 .s-bar-tab {
-  appearance: none;
-  flex: 1;
-  max-width: 7rem;
-  min-width: 0;
   display: flex;
+  min-width: 0;
+  max-width: 7rem;
+  flex: 1;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--space-xxs);
   border: none;
   border-top: 2px solid transparent;
+  appearance: none;
   background: transparent;
   color: var(--ink-muted);
+  gap: var(--space-xxs);
 }
 
 .s-bar-tab .t-label {
-  color: inherit;
-  max-width: 100%;
   overflow: hidden;
+  max-width: 100%;
+  color: inherit;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -601,25 +602,25 @@
 
 .s-drawer {
   position: fixed;
-  inset: 0;
   z-index: 10;
   display: flex;
+  inset: 0;
 }
 
 .s-drawer-panel {
   display: flex;
-  flex-direction: column;
   width: var(--measure-sidebar);
   max-width: 85%;
+  flex-direction: column;
   padding-top: env(safe-area-inset-top);
   border-right: 1px solid var(--line-strong);
   background: var(--surface-soft);
 }
 
 .s-drawer-scrim {
-  appearance: none;
   flex: 1;
   border: none;
+  appearance: none;
   background: var(--ink-strong);
   opacity: 0.25;
 }
@@ -627,18 +628,18 @@
 /* ---- A meeting's bar ---- */
 
 .s-meeting-slot {
-  grid-area: meeting;
   min-width: 0;
+  grid-area: meeting;
 }
 
 .s-meeting-bar {
   display: flex;
-  align-items: center;
-  gap: var(--space-ms);
   min-height: var(--measure-bar);
+  align-items: center;
   padding: var(--space-sm) var(--space-page);
   border-bottom: 1px solid var(--line-subtle);
   background: var(--accent-soft);
+  gap: var(--space-ms);
 }
 
 .s-meeting-bar.s-failed {
@@ -648,14 +649,14 @@
 /* ---- The chat ---- */
 
 .s-transcript {
-  flex: 1;
+  display: flex;
   min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  padding: var(--space-lg) 0;
+  gap: var(--space-md);
   overflow-y: auto;
   overscroll-behavior: contain;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-md);
-  padding: var(--space-lg) 0;
 }
 
 .s-markdown {
@@ -703,16 +704,16 @@
 }
 
 .s-markdown code {
-  font: var(--type-mono);
   padding: 0 var(--space-xs);
   background: var(--surface-soft);
+  font: var(--type-mono);
 }
 
 .s-markdown pre {
-  overflow-x: auto;
   padding: var(--space-ms);
   border: 1px solid var(--line-subtle);
   background: var(--surface-soft);
+  overflow-x: auto;
 }
 
 .s-markdown pre code {
@@ -745,21 +746,21 @@
 
 .s-user {
   display: flex;
+  width: fit-content;
+  max-width: 85%;
   flex-direction: column;
   align-items: flex-end;
-  gap: var(--space-xs);
   margin-left: auto;
-  max-width: 85%;
-  width: fit-content;
+  gap: var(--space-xs);
 }
 
 .s-user-text {
-  margin: 0;
   padding: var(--space-sm) var(--space-ms);
   border: 1px solid var(--line-subtle);
+  margin: 0;
   background: var(--surface-soft);
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .s-chat-panel .s-user-text {
@@ -777,8 +778,8 @@
   display: block;
   width: 7.5rem;
   height: 7.5rem;
-  object-fit: cover;
   border: 1px solid var(--line-subtle);
+  object-fit: cover;
 }
 
 .s-activity {
@@ -789,25 +790,25 @@
 
 .s-activity-head {
   display: flex;
+  min-width: 0;
   align-items: center;
   gap: var(--space-sm);
-  min-width: 0;
 }
 
 .s-activity-title {
-  flex: none;
   max-width: 60%;
+  flex: none;
 }
 
 .s-activity-why {
+  padding-left: calc(var(--measure-icon-sm) + var(--space-sm));
   margin: 0;
-  padding-left: calc(13px + var(--space-sm));
 }
 
 .s-thinking {
   display: flex;
-  gap: var(--space-xs);
   padding: var(--space-xs) 0;
+  gap: var(--space-xs);
 }
 
 .s-thinking span {
@@ -827,9 +828,9 @@
 .s-error-row {
   display: flex;
   align-items: flex-start;
-  gap: var(--space-sm);
   padding: var(--space-sm) var(--space-ms);
   border-left: 2px solid var(--ink-danger);
+  gap: var(--space-sm);
 }
 
 .s-error-row p {
@@ -869,9 +870,9 @@
   min-height: 2.75rem;
   padding: var(--space-ms) var(--space-ms) 0;
   border: none;
+  background: transparent;
   outline: none;
   resize: none;
-  background: transparent;
 }
 
 .s-compact .s-composer-field {
@@ -885,22 +886,24 @@
 .s-composer-tools {
   display: flex;
   align-items: center;
-  gap: var(--space-xs);
   padding: var(--space-xs);
+  gap: var(--space-xs);
 }
 
 .s-tool {
-  appearance: none;
-  flex: none;
   display: flex;
-  align-items: center;
-  justify-content: center;
   width: var(--measure-control);
   height: var(--measure-control);
+  flex: none;
+  align-items: center;
+  justify-content: center;
   border: none;
+  appearance: none;
   background: transparent;
   color: var(--ink-muted);
-  transition: color var(--motion-quick), background-color var(--motion-quick);
+  transition:
+    color var(--motion-quick),
+    background-color var(--motion-quick);
 }
 
 .s-tool:hover:not(:disabled) {
@@ -926,14 +929,14 @@
 }
 
 .s-send {
-  appearance: none;
-  flex: none;
   display: flex;
-  align-items: center;
-  justify-content: center;
   width: var(--measure-icon-button);
   height: var(--measure-icon-button);
+  flex: none;
+  align-items: center;
+  justify-content: center;
   border: none;
+  appearance: none;
   background: var(--accent);
   color: var(--ink-on-fill);
   transition: background-color var(--motion-quick);
@@ -952,15 +955,15 @@
 .s-dictation {
   display: flex;
   align-items: center;
-  gap: var(--space-sm);
   padding: 0 var(--space-xs);
+  gap: var(--space-sm);
 }
 
 .s-attachments {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-sm);
   padding: var(--space-ms) var(--space-ms) 0;
+  gap: var(--space-sm);
 }
 
 .s-attachment,
@@ -986,17 +989,17 @@
 }
 
 .s-detach {
-  appearance: none;
   position: absolute;
   top: calc(-1 * var(--space-sm));
   right: calc(-1 * var(--space-sm));
   display: flex;
-  align-items: center;
-  justify-content: center;
   width: 1.125rem;
   height: 1.125rem;
+  align-items: center;
+  justify-content: center;
   padding: 0;
   border: none;
+  appearance: none;
   background: var(--ink-strong);
   color: var(--surface-page);
 }
@@ -1017,9 +1020,9 @@
 .s-preview-head {
   display: flex;
   align-items: center;
-  gap: var(--space-sm);
   padding: var(--space-xs) var(--space-sm);
   border-bottom: 1px solid var(--line-subtle);
+  gap: var(--space-sm);
 }
 
 .s-preview-frame {
@@ -1035,11 +1038,11 @@
 }
 
 .s-cover {
-  appearance: none;
   position: absolute;
-  inset: 0;
   border: none;
+  appearance: none;
   background: transparent;
+  inset: 0;
 }
 
 /* ---- The routine bar ---- */
@@ -1068,40 +1071,40 @@
 
 .s-home-narrow {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-lg);
   width: 100%;
   max-width: calc(var(--measure-page) + 2 * var(--space-page));
-  margin: 0 auto;
+  flex-direction: column;
   padding: var(--space-lg) var(--space-md);
+  margin: 0 auto;
+  gap: var(--space-lg);
 }
 
 .s-home-day {
   display: flex;
   align-items: center;
-  gap: var(--space-ms);
   padding-bottom: var(--space-sm);
   border-bottom: 1px solid var(--ink-strong);
+  gap: var(--space-ms);
 }
 
 .s-home-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
-  gap: var(--space-md);
   padding-top: var(--space-md);
+  gap: var(--space-md);
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
 }
 
 .s-home-tile {
-  appearance: none;
   display: flex;
+  min-height: 11rem;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--space-sm);
-  min-height: 11rem;
   padding: var(--space-md);
   border: 1px solid var(--line-subtle);
+  appearance: none;
   background: var(--surface-page);
   color: var(--ink-strong);
+  gap: var(--space-sm);
   text-align: start;
   transition: border-color var(--motion-quick);
 }
@@ -1112,23 +1115,23 @@
 
 .s-home-tile-top {
   display: flex;
+  width: 100%;
   align-items: center;
   justify-content: space-between;
-  width: 100%;
   padding-bottom: var(--space-sm);
 }
 
 .s-home-row {
-  appearance: none;
   display: flex;
-  align-items: center;
-  gap: var(--space-ms);
   width: 100%;
+  align-items: center;
   padding: var(--space-ms) 0;
   border: none;
   border-bottom: 1px solid var(--line-subtle);
+  appearance: none;
   background: transparent;
   color: var(--ink-strong);
+  gap: var(--space-ms);
   text-align: start;
 }
 
@@ -1138,9 +1141,9 @@
 
 .s-home-row-name {
   display: flex;
+  min-width: 0;
   align-items: baseline;
   gap: var(--space-sm);
-  min-width: 0;
 }
 
 .s-offer {
@@ -1158,18 +1161,18 @@
 }
 
 .s-suggestion {
-  appearance: none;
   padding: var(--space-ms) 0;
   border: none;
   border-bottom: 1px solid var(--line-subtle);
+  appearance: none;
   background: transparent;
   color: var(--ink-strong);
   text-align: start;
 }
 
 .s-suggestion::before {
-  content: "→ ";
   color: var(--ink-muted);
+  content: "→ ";
 }
 
 .s-suggestion:hover:not(:disabled) {
@@ -1188,17 +1191,17 @@
 
 .s-settings-row {
   display: flex;
-  align-items: center;
-  gap: var(--space-ms);
   min-width: 0;
+  align-items: center;
   padding: var(--space-ms) 0;
   border-bottom: 1px solid var(--line-subtle);
+  gap: var(--space-ms);
 }
 
 .s-settings-empty {
-  margin: 0;
   padding: var(--space-ms) 0;
   border-bottom: 1px solid var(--line-subtle);
+  margin: 0;
   font-style: italic;
 }
 
@@ -1211,9 +1214,9 @@
 }
 
 .s-monogram {
-  flex: none;
   width: 2.75rem;
   height: 2.75rem;
+  flex: none;
   border: 1px solid var(--line-strong);
   text-align: center;
 }
@@ -1239,10 +1242,10 @@
 .s-secret-ask {
   display: flex;
   flex-direction: column;
-  gap: var(--space-ms);
   padding: var(--space-md);
   border: 1px solid var(--line-strong);
   background: var(--surface-page);
+  gap: var(--space-ms);
 }
 
 .s-secret-ask p {
@@ -1252,31 +1255,31 @@
 /* ---- The computer ---- */
 
 .s-computer {
-  flex: 1;
   display: flex;
-  flex-direction: column;
   min-height: 0;
+  flex: 1;
+  flex-direction: column;
 }
 
 .s-computer-head {
-  flex: none;
   display: flex;
+  flex: none;
   align-items: center;
-  gap: var(--space-sm);
   padding: var(--space-sm) var(--space-page);
   border-bottom: 1px solid var(--line-subtle);
+  gap: var(--space-sm);
 }
 
 .s-computer-waiting {
-  flex: 1;
   display: flex;
+  flex: 1;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--space-ms);
   padding: var(--space-xl);
-  text-align: center;
   color: var(--ink-muted);
+  gap: var(--space-ms);
+  text-align: center;
 }
 
 .s-computer-waiting p {
@@ -1288,25 +1291,25 @@
 }
 
 .s-frame {
-  flex: 1;
   display: block;
   width: 100%;
   min-height: 0;
+  flex: 1;
   border: none;
   background: var(--surface-page);
 }
 
 .s-device {
-  appearance: none;
   display: flex;
-  align-items: center;
-  gap: var(--space-ms);
   width: 100%;
+  align-items: center;
   padding: var(--space-ms) 0;
   border: none;
   border-bottom: 1px solid var(--line-subtle);
+  appearance: none;
   background: transparent;
   color: var(--ink-strong);
+  gap: var(--space-ms);
   text-align: start;
 }
 
@@ -1315,16 +1318,16 @@
 }
 
 .s-found {
-  appearance: none;
   display: flex;
+  width: 100%;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-ms);
-  width: 100%;
   padding: var(--space-ms);
   border: 1px solid var(--line-strong);
+  appearance: none;
   background: var(--surface-page);
   color: var(--ink-strong);
+  gap: var(--space-ms);
   text-align: start;
 }
 
@@ -1344,11 +1347,11 @@
 }
 
 .s-setup-prompt-text {
-  margin: 0;
-  max-height: 16rem;
   overflow: auto;
+  max-height: 16rem;
   padding: var(--space-ms);
   border-top: 1px solid var(--line-subtle);
+  margin: 0;
   background: var(--surface-soft);
   white-space: pre-wrap;
 }
@@ -1356,19 +1359,19 @@
 /* ---- An app's page ---- */
 
 .s-app-page {
-  flex: 1;
   display: flex;
-  flex-direction: column;
   min-height: 0;
+  flex: 1;
+  flex-direction: column;
 }
 
 .s-app-card,
 .s-app-problem {
-  flex: none;
   width: 100%;
   max-width: calc(var(--measure-page) + 2 * var(--space-page));
-  margin: 0 auto;
+  flex: none;
   padding: var(--space-md) var(--space-page) 0;
+  margin: 0 auto;
 }
 
 .s-app-card p,
@@ -1377,19 +1380,19 @@
 }
 
 .s-app-frame {
-  flex: 1;
   display: flex;
-  flex-direction: column;
   min-height: 0;
+  flex: 1;
+  flex-direction: column;
 }
 
 .s-app-bar {
-  flex: 1;
   display: flex;
+  min-width: 0;
+  flex: 1;
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-sm);
-  min-width: 0;
 }
 
 .s-app-bar-sync {
@@ -1405,21 +1408,21 @@
 
 .s-onboarding {
   display: flex;
+  max-width: var(--measure-form);
+  min-height: 100%;
   flex-direction: column;
   justify-content: center;
-  gap: var(--space-lg);
-  min-height: 100%;
-  max-width: var(--measure-form);
-  margin: 0 auto;
   padding: var(--space-xl) var(--space-lg);
+  margin: 0 auto;
+  gap: var(--space-lg);
 }
 
 .s-onboarding-head {
   display: flex;
   align-items: center;
-  gap: var(--space-sm);
   padding-bottom: var(--space-ms);
   border-bottom: 1px solid var(--ink-strong);
+  gap: var(--space-sm);
 }
 
 .s-onboarding p,
@@ -1428,13 +1431,13 @@
 }
 
 .s-back {
-  appearance: none;
   display: flex;
   align-items: center;
-  gap: var(--space-xs);
   padding: var(--space-xs) var(--space-sm);
   border: none;
+  appearance: none;
   background: transparent;
+  gap: var(--space-xs);
 }
 
 .s-back:hover {
@@ -1443,18 +1446,20 @@
 }
 
 .s-wizard-button {
-  appearance: none;
   display: flex;
+  width: 100%;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-ms);
-  width: 100%;
   padding: var(--space-ms) var(--space-md);
   border: 1px solid var(--line-strong);
+  appearance: none;
   background: var(--surface-page);
   color: var(--ink-strong);
+  gap: var(--space-ms);
   text-align: start;
-  transition: border-color var(--motion-quick), background-color var(--motion-quick);
+  transition:
+    border-color var(--motion-quick),
+    background-color var(--motion-quick);
 }
 
 .s-wizard-button:hover:not(:disabled) {
@@ -1474,28 +1479,28 @@
 }
 
 .s-wizard-button:disabled {
-  color: var(--ink-faint);
   border-color: var(--line-subtle);
   background: var(--surface-page);
+  color: var(--ink-faint);
 }
 
 .s-fold {
   display: flex;
   flex-direction: column;
-  gap: var(--space-ms);
   padding: var(--space-md);
   border: 1px solid var(--line-strong);
   border-top: none;
+  gap: var(--space-ms);
 }
 
 .s-open {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-sm);
   padding: var(--space-ms) var(--space-md);
   border: 1px solid var(--accent);
   color: var(--accent);
+  gap: var(--space-sm);
   text-decoration: none;
 }
 
@@ -1511,10 +1516,10 @@
 .s-first-app-row {
   display: flex;
   align-items: flex-start;
-  gap: var(--space-ms);
   padding: var(--space-ms) 0;
   border-top: 1px solid var(--line-subtle);
   border-bottom: 1px solid var(--line-subtle);
+  gap: var(--space-ms);
 }
 
 /* ---- The Mac app's window: its bars move the window, and the first leaves room for the traffic lights ---- */
@@ -1559,9 +1564,9 @@
 
 /* The onboarding has no bars: a strip across the window's top moves it. */
 :root[data-desktop] .s-scroll:has(> .s-onboarding)::before {
-  content: "";
   position: fixed;
-  inset: 0 0 auto;
   height: var(--space-xl);
   -webkit-app-region: drag;
+  content: "";
+  inset: 0 0 auto;
 }

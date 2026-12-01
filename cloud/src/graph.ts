@@ -29,8 +29,27 @@ type KnowledgeGraph = Awaited<ReturnType<Graph["readGraph"]>>;
 
 type Relation = KnowledgeGraph["relations"][number];
 
-const same = (a: Relation, b: Relation) =>
-  a.from === b.from && a.to === b.to && a.relationType === b.relationType;
+/** What makes a relation the same as another: its ends and its type. */
+const relationKey = (r: Relation) =>
+  JSON.stringify([r.from, r.to, r.relationType]);
+
+/** The ones of `added` that `kept` lacks, each once, in their order. */
+function newOnes<T>(
+  kept: readonly T[],
+  added: readonly T[],
+  keyOf: (item: T) => string
+) {
+  const seen = new Set(kept.map(keyOf));
+
+  return added.filter((item) => {
+    const key = keyOf(item);
+    const fresh = !seen.has(key);
+
+    seen.add(key);
+
+    return fresh;
+  });
+}
 
 const has = (text: string, query: string) =>
   text.toLowerCase().includes(query.toLowerCase());
@@ -67,11 +86,7 @@ export function objectGraph(storage: DurableObjectStorage): Graph {
     readGraph: async () => read(),
     createEntities: async (entities) =>
       change((graph) => {
-        const made = entities.filter(
-          (e, i) =>
-            !graph.entities.some((kept) => kept.name === e.name) &&
-            !entities.slice(0, i).some((earlier) => earlier.name === e.name)
-        );
+        const made = newOnes(graph.entities, entities, (e) => e.name);
 
         graph.entities.push(...made);
 
@@ -84,11 +99,7 @@ export function objectGraph(storage: DurableObjectStorage): Graph {
           entity(graph, r.to);
         }
 
-        const made = relations.filter(
-          (r, i) =>
-            !graph.relations.some((kept) => same(kept, r)) &&
-            !relations.slice(0, i).some((earlier) => same(earlier, r))
-        );
+        const made = newOnes(graph.relations, relations, relationKey);
 
         graph.relations.push(...made);
 
@@ -98,10 +109,7 @@ export function objectGraph(storage: DurableObjectStorage): Graph {
       change((graph) =>
         observations.map(({ entityName, contents }) => {
           const found = entity(graph, entityName);
-
-          const added = [...new Set(contents)].filter(
-            (fact) => !found.observations.includes(fact)
-          );
+          const added = newOnes(found.observations, contents, String);
 
           found.observations.push(...added);
 
@@ -119,16 +127,16 @@ export function objectGraph(storage: DurableObjectStorage): Graph {
 
 /** Deletes entities, and the relations that touch them. */
 function deleteNames(graph: KnowledgeGraph, names: string[]) {
-  const deleted = names.filter((name) =>
-    graph.entities.some((e) => e.name === name)
-  );
+  const kept = new Set(graph.entities.map((e) => e.name));
+  const deleted = names.filter((name) => kept.has(name));
+  const gone = new Set(names);
 
-  graph.entities = graph.entities.filter((e) => !names.includes(e.name));
+  graph.entities = graph.entities.filter((e) => !gone.has(e.name));
   graph.relations = graph.relations.filter(
-    (r) => !names.includes(r.from) && !names.includes(r.to)
+    (r) => !gone.has(r.from) && !gone.has(r.to)
   );
 
-  return { deleted, notFound: names.filter((name) => !deleted.includes(name)) };
+  return { deleted, notFound: names.filter((name) => !kept.has(name)) };
 }
 
 type Deletions = Parameters<Graph["deleteObservations"]>[0];
@@ -138,13 +146,14 @@ function deleteFacts(graph: KnowledgeGraph, deletions: Deletions) {
   let deletedCount = 0;
   const missingEntities: string[] = [];
 
+  const byName = new Map(graph.entities.map((e) => [e.name, e]));
+
   for (const { entityName, observations } of deletions) {
-    const found = graph.entities.find((e) => e.name === entityName);
+    const found = byName.get(entityName);
 
     if (found) {
-      const kept = found.observations.filter(
-        (fact) => !observations.includes(fact)
-      );
+      const dropped = new Set(observations);
+      const kept = found.observations.filter((fact) => !dropped.has(fact));
 
       deletedCount += found.observations.length - kept.length;
       found.observations = kept;

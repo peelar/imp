@@ -7,21 +7,31 @@ import { Confirm } from "../kit/layout.tsx";
 import { KeyBadge } from "./parts.tsx";
 import { useShell } from "./shell.ts";
 import type { Routine } from "./types.ts";
-import { useCall } from "./use-call.ts";
+import { runOn, useCall } from "./use-call.ts";
 
-const routineStatus = (r: Routine) =>
-  r.running
-    ? "Running now"
-    : r.asked
-      ? "Starting soon"
-      : r.paused
-        ? "Paused"
-        : r.next === ""
-          ? "Not scheduled"
-          : `Next ${r.next}`;
+function routineStatus(r: Routine) {
+  if (r.running) {
+    return "Running now";
+  }
 
-const routineLast = (r: Routine) =>
-  r.last === "" ? "Not run yet" : r.failed ? `Last run failed ${r.last}` : `Last ran ${r.last}`;
+  if (r.asked) {
+    return "Starting soon";
+  }
+
+  if (r.paused) {
+    return "Paused";
+  }
+
+  return r.next === "" ? "Not scheduled" : `Next ${r.next}`;
+}
+
+function routineLast(r: Routine) {
+  if (r.last === "") {
+    return "Not run yet";
+  }
+
+  return r.failed ? `Last run failed ${r.last}` : `Last ran ${r.last}`;
+}
 
 export function RoutineBar({ routine }: { readonly routine: Routine }) {
   const { keys, newChat } = useShell();
@@ -57,7 +67,7 @@ export function RoutineBar({ routine }: { readonly routine: Routine }) {
               disabled={busy || routine.running || routine.asked}
               keys="Meta+R"
               onPress={() => {
-                void run("routinesRun", routine.id);
+                runOn("routinesRun", run("routinesRun", routine.id));
               }}
               testId="routine-run"
               variant="ink"
@@ -69,7 +79,10 @@ export function RoutineBar({ routine }: { readonly routine: Routine }) {
             <Button
               disabled={busy}
               onPress={() => {
-                void run("routinesPause", routine.id, !routine.paused);
+                runOn(
+                  "routinesPause",
+                  run("routinesPause", routine.id, !routine.paused)
+                );
               }}
               testId="routine-pause"
               variant="secondary"
@@ -96,9 +109,12 @@ export function RoutineBar({ routine }: { readonly routine: Routine }) {
           setAsking(false);
         }}
         onConfirm={() => {
-          void run("routinesDelete", routine.id).then(() => {
+          const remove = async () => {
+            await run("routinesDelete", routine.id);
             newChat();
-          });
+          };
+
+          runOn("routinesDelete", remove());
         }}
         open={asking}
         question="Stop doing this?"

@@ -176,7 +176,7 @@ function hostControl(writeCa: (pem: string) => void) {
   /** The host names whose requests go to the host. */
   let hosts = new Set<string>();
   /** Waiting for the host's control socket: called with it. */
-  let waiters: ((ws: WebSocket) => void)[] = [];
+  const waiters = new Set<(ws: WebSocket) => void>();
 
   const configure = (ws: WebSocket, message: ToEgress) => {
     hosts = new Set(message.hosts.map((host) => host.toLowerCase()));
@@ -188,7 +188,11 @@ function hostControl(writeCa: (pem: string) => void) {
 
     ws.send(JSON.stringify({ t: "configured" } satisfies FromEgress));
 
-    for (const resolve of waiters.splice(0)) {
+    const ready = [...waiters];
+
+    waiters.clear();
+
+    for (const resolve of ready) {
       resolve(ws);
     }
   };
@@ -206,11 +210,11 @@ function hostControl(writeCa: (pem: string) => void) {
       };
 
       const timer = setTimeout(() => {
-        waiters = waiters.filter((waiter) => waiter !== done);
+        waiters.delete(done);
         resolve(undefined);
       }, ms);
 
-      waiters.push(done);
+      waiters.add(done);
     });
   };
 

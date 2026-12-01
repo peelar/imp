@@ -90,13 +90,11 @@ async function run(person: Record<string, string>, command: string) {
     error: "",
   });
 
-  const chat = await liveUntil(
+  return await liveUntil(
     "chat",
     person,
     (answer) => answer.includes("Computer: ") && answer.includes('"busy":false')
   );
-
-  return chat;
 }
 
 test("a person whose computer the owner switched off is told so, and the computer stays off", async () => {
@@ -116,10 +114,10 @@ const e2b = process.env.E2B_API_KEY;
 
 test(
   "the imp runs a command on a real computer, which rests once the day's minute is used",
+  // Each step waits for its own event, within its own bound.
   {
     skip:
       e2b === undefined && "needs E2B_API_KEY and cloud/scripts/computer.ts",
-    timeout: 8 * MINUTE,
   },
   async () => {
     const id = `e2b-${String(Date.now())}`;
@@ -150,7 +148,14 @@ test(
         ),
         /"name":"Your imp's computer"/
       );
-      assert.match(await run(person, "echo again"), /used today's 1 minute/);
+      assert.match(
+        await within(
+          MINUTE,
+          run(person, "echo again"),
+          async () => await liveUntil("chat", person, () => true)
+        ),
+        /used today's 1 minute/
+      );
       assert.equal(await pausedWithin(id, MINUTE), "paused");
     } finally {
       await killSandbox(id);
@@ -214,6 +219,7 @@ async function pausedWithin(id: string, ms: number) {
   const until = Date.now() + ms;
   let state = await sandboxState(id);
 
+  // oxlint-disable-next-line landmines/no-unsignaled-poll -- E2B announces no pause, and the Imp's own pause runs in the background: E2B's API is asked again until it says paused.
   while (state !== "paused" && Date.now() < until) {
     // oxlint-disable-next-line no-await-in-loop -- a poll: each look follows the one that found it still pausing.
     await new Promise((resolve) => {

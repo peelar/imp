@@ -21,33 +21,27 @@ export const SIZES = {
 export type Size = keyof typeof SIZES;
 
 /** A host for one test: its address, its data folder, and its log so far. */
-export type Host = { readonly url: string; readonly data: string; readonly log: () => string };
+export type Host = {
+  readonly url: string;
+  readonly data: string;
+  readonly log: () => string;
+};
 
 let ports = 8800;
 
-async function answering(url: string, child: ChildProcess) {
-  const deadline = Date.now() + 60_000;
-
-  while (Date.now() < deadline) {
-    if (child.exitCode !== null) {
-      throw new Error("The test host stopped before it answered.");
-    }
-
-    // oxlint-disable-next-line no-await-in-loop -- the host is asked again once a moment has passed.
-    const up = await fetch(url).then(
-      (response) => response.ok,
-      () => false
-    );
-
-    if (up) {
-      return;
-    }
-
-    // oxlint-disable-next-line no-await-in-loop -- a pause between asks.
-    await new Promise((resolve) => setTimeout(resolve, 250));
-  }
-
-  throw new Error(`The test host did not answer at ${url} within a minute.`);
+/** Answers once the host says it listens; throws when it stops first. */
+async function listening(child: ChildProcess) {
+  await new Promise<void>((resolve, reject) => {
+    // Keep reading after the host listens: the machine runtime shares this pipe and stops when nobody reads it.
+    child.stdout?.on("data", (chunk: Buffer) => {
+      if (chunk.toString("utf-8").includes("host on http://")) {
+        resolve();
+      }
+    });
+    child.once("exit", () => {
+      reject(new Error("The test host stopped before it answered."));
+    });
+  });
 }
 
 export async function startHost(): Promise<{ host: Host; stop: () => void }> {
@@ -56,11 +50,21 @@ export async function startHost(): Promise<{ host: Host; stop: () => void }> {
   const port = ports;
   const data = mkdtempSync(path.join(tmpdir(), "imp-walkthrough-"));
   let log = "";
-  const child = spawn(process.execPath, [path.join(ROOT, "host", "scripts", "test-host.ts")], {
-    cwd: path.join(ROOT, "host"),
-    env: { ...process.env, PORT: String(port), TEST_API_PORT: String(port + 1), TEST_DATA_DIR: data },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
+
+  const child = spawn(
+    process.execPath,
+    [path.join(ROOT, "host", "scripts", "test-host.ts")],
+    {
+      cwd: path.join(ROOT, "host"),
+      env: {
+        ...process.env,
+        PORT: String(port),
+        TEST_API_PORT: String(port + 1),
+        TEST_DATA_DIR: data,
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    }
+  );
 
   child.stdout?.on("data", (chunk: Buffer) => {
     log += chunk.toString();
@@ -71,7 +75,7 @@ export async function startHost(): Promise<{ host: Host; stop: () => void }> {
 
   const url = `http://127.0.0.1:${port}`;
 
-  await answering(`${url}/`, child);
+  await listening(child);
 
   return {
     host: { url, data, log: () => log },
@@ -82,28 +86,43 @@ export async function startHost(): Promise<{ host: Host; stop: () => void }> {
   };
 }
 
-/** Lets the page finish what it is drawing: fonts, a frame's screen, and a moment for motion to settle. */
+/**
+ * Lets the page finish what it is drawing: its fonts, and every animation and transition that ends. One the page
+ * cancels (a transition that a re-render replaces) is over too, though its `finished` rejects.
+ */
 export async function settle(page: Page) {
   await page.evaluate(async () => {
     await document.fonts.ready;
+    await Promise.allSettled(
+      document
+        .getAnimations({ subtree: true })
+        .flatMap((motion) =>
+          motion.effect?.getComputedTiming().endTime === Infinity
+            ? []
+            : [motion.finished]
+        )
+    );
   });
-  await page.waitForTimeout(400);
 }
 
-export const test = base.extend<{ host: Host; shots: (name: string, sizes?: readonly Size[]) => Promise<void> }>({
-  host: async ({}, use) => {
+export const test = base.extend<{
+  host: Host;
+  shots: (name: string, sizes?: readonly Size[]) => Promise<void>;
+}>({
+  // The page goes first, so it closes before the host it talks to stops.
+  host: async ({ page: _first }, provide) => {
     const { host, stop } = await startHost();
 
     try {
-      await use(host);
+      await provide(host);
     } finally {
       stop();
     }
   },
   // Photographs the page at each size, then goes back to the first.
-  shots: async ({ page }, use) => {
+  shots: async ({ page }, provide) => {
     mkdirSync(SHOTS, { recursive: true });
-    await use(async (name, sizes = ["wide", "mac", "phone"]) => {
+    await provide(async (name, sizes = ["wide", "mac", "phone"]) => {
       const before = page.viewportSize();
 
       for (const size of sizes) {
@@ -112,7 +131,9 @@ export const test = base.extend<{ host: Host; shots: (name: string, sizes?: read
         // oxlint-disable-next-line no-await-in-loop -- as above.
         await settle(page);
         // oxlint-disable-next-line no-await-in-loop -- as above.
-        await page.screenshot({ path: path.join(SHOTS, `${name}-${size}.png`) });
+        await page.screenshot({
+          path: path.join(SHOTS, `${name}-${size}.png`),
+        });
       }
 
       if (before) {
@@ -122,7 +143,7 @@ export const test = base.extend<{ host: Host; shots: (name: string, sizes?: read
   },
 });
 
-export { expect };
+export { expect } from "@playwright/test";
 
 /** The page's control by its test id. */
 export const id = (page: Page, testId: string) => page.getByTestId(testId);
@@ -139,6 +160,11 @@ export async function onboard(page: Page, host: Host) {
 export async function say(page: Page, words: string, prefix = "") {
   await id(page, `${prefix}composer`).fill(words);
   await id(page, `${prefix}composer`).press("Enter");
-  await expect(id(page, `${prefix}transcript`)).toContainText(words.slice(0, 20), { timeout: 15_000 });
-  await expect(id(page, prefix === "" ? "busy" : "side-busy")).toHaveCount(0, { timeout: 30_000 });
+  await expect(id(page, `${prefix}transcript`)).toContainText(
+    words.slice(0, 20),
+    { timeout: 15_000 }
+  );
+  await expect(id(page, prefix === "" ? "busy" : "side-busy")).toHaveCount(0, {
+    timeout: 30_000,
+  });
 }

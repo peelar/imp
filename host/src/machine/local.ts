@@ -57,10 +57,12 @@ export function localProvider(options: LocalProviderOptions): MachineProvider {
     async ensure(spec: MachineSpec) {
       const token = agentdToken(options.secret, `local:${spec.key}`);
 
-      const { files: list, digest } = await (files ??= runtime({
+      files ??= runtime({
         platform: process.platform === "darwin" ? "darwin" : "linux",
         arch: process.arch === "arm64" ? "arm64" : "x64",
-      }));
+      });
+
+      const { files: list, digest } = await files;
 
       const expected = healthFor(token, digest);
       let current = running.get(spec.key);

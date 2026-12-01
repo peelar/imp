@@ -21,6 +21,10 @@ const branches = (count: number) =>
 
 const probes = [
   {
+    rule: "landmines(no-silent-catch)",
+    code: "export const quiet = (work: Promise<number>) => { void work.catch(() => {}); };",
+  },
+  {
     rule: "sonarjs(cognitive-complexity)",
     code: `export const choose = (x: number) => { ${branches(16)} return -1; };`,
   },
@@ -97,36 +101,31 @@ const probes = [
   },
 ] as const;
 
+/** The files the crossings below are written in. */
+const STUDIO = "studio/studio.ts";
+const APPS = "apps/apps.ts";
+
 // The context map (boundaries.ts) must refuse each of these too: host/src's folders are the architecture only while a
 // file that crosses one the wrong way is refused. Each crossing is a set of files by their path in host/src.
 const crossings = [
   {
     crosses: "an import of another context's inner file",
-    files: [
-      ["studio/studio.ts", 'import { openAppData } from "../apps/data.ts";'],
-    ],
+    files: [[STUDIO, 'import { openAppData } from "../apps/data.ts";']],
     says: "from outside apps/, import apps/apps.ts",
   },
   {
     crosses: "an import of an inner file split over lines",
-    files: [
-      [
-        "studio/studio.ts",
-        'import type {\n  AppData,\n} from "../apps/data.ts";',
-      ],
-    ],
+    files: [[STUDIO, 'import type {\n  AppData,\n} from "../apps/data.ts";']],
     says: "studio/studio.ts imports apps/data.ts",
   },
   {
     crosses: "an inner file imported at run time",
-    files: [
-      ["studio/studio.ts", 'const data = await import("../apps/data.ts");'],
-    ],
+    files: [[STUDIO, 'const data = await import("../apps/data.ts");']],
     says: "studio/studio.ts imports apps/data.ts",
   },
   {
     crosses: "a use of a context the map does not list",
-    files: [["apps/apps.ts", 'import { studio } from "../studio/studio.ts";']],
+    files: [[APPS, 'import { studio } from "../studio/studio.ts";']],
     says: "uses studio/, which apps/ may not",
   },
   {
@@ -151,7 +150,7 @@ const crossings = [
   },
   {
     crosses: "a context reading a flag instead of being handed what it changes",
-    files: [["apps/apps.ts", 'import { openFlags } from "../flags/flags.ts";']],
+    files: [[APPS, 'import { openFlags } from "../flags/flags.ts";']],
     says: "uses flags/, which apps/ may not",
   },
   {
@@ -203,7 +202,7 @@ const crossings = [
   },
   {
     crosses: "a context using the files that put the host together",
-    files: [["apps/apps.ts", 'import { startHost } from "../host.ts";']],
+    files: [[APPS, 'import { startHost } from "../host.ts";']],
     says: "a context never uses the files that put the host together",
   },
   {
@@ -234,7 +233,7 @@ const crossings = [
   },
   {
     crosses: "a feature flag decided outside flags/flags.ts",
-    files: [["apps/apps.ts", 'import { flag } from "flags/next";']],
+    files: [[APPS, 'import { flag } from "flags/next";']],
     says: "imports flags/next, which only flags/flags.ts may",
   },
 ] as const;
@@ -281,8 +280,13 @@ console.log(
 );
 
 // docs/architecture.md must draw the map as boundaries.ts has it: a row that drifts from it is refused.
-const row = (name: string, owns: string, uses: readonly string[]) =>
-  `| \`${name}/\` | ${owns} | ${uses.map((use) => `\`${use}\``).join(", ")} |`;
+const code = (text: string) => `\`${text}\``;
+
+const row = (name: string, owns: string, uses: readonly string[]) => {
+  const folder = `${name}/`;
+
+  return `| ${code(folder)} | ${owns} | ${uses.map(code).join(", ")} |`;
+};
 
 const drawn = [...CONTEXTS].map(([name, { owns, uses }]) =>
   row(name, owns, uses)
@@ -319,46 +323,71 @@ for (const { drifts, rows, says } of [
 
 console.log("The context map refuses a drawing that drifts from it.");
 
+/** What the design check says of a space in pixels. */
+const PIXELS = "spaces in pixels";
+
 // The design system's check (design.ts) must refuse a screen that writes its own look, and leave alone what it allows.
-for (const { writes, line, says } of [
+const CSS = "shell/shell.css";
+const FONT = "sets a font";
+
+for (const { writes, file, line, says } of [
   {
     writes: "a font size",
-    line: 'text "Hi" font-size="0.9375rem"',
-    says: "sets a font size",
+    file: CSS,
+    line: "  font-size: 0.9375rem;",
+    says: FONT,
   },
   {
     writes: "a font family",
-    line: 'text "Hi" font-family="family.mono"',
-    says: "sets a font",
+    file: CSS,
+    line: '  font-family: "IBM Plex Mono";',
+    says: FONT,
+  },
+  {
+    writes: "a font of its own",
+    file: CSS,
+    line: "  font: 500 1rem serif;",
+    says: FONT,
+  },
+  {
+    writes: "a font in a style",
+    file: "shell/chat.tsx",
+    line: "<p style={{ fontSize: 14 }}>Hi</p>",
+    says: FONT,
   },
   {
     writes: "a hex colour",
-    line: 'row background-color="#2341d6"',
+    file: CSS,
+    line: "  background: #2341d6;",
     says: "writes a colour",
   },
   {
-    writes: "a system colour",
-    line: 'text "No" color="-exact-system-red"',
+    writes: "a colour in a style",
+    file: "shell/home.tsx",
+    line: '<div style={{ color: "rgb(0 0 0)" }} />',
     says: "writes a colour",
   },
   {
     writes: "a gap in pixels",
-    line: "row gap=12",
-    says: "spaces in pixels",
+    file: CSS,
+    line: "  gap: 12px;",
+    says: PIXELS,
   },
   {
     writes: "a padding in pixels",
-    line: 'column padding="8px space.md"',
-    says: "spaces in pixels",
+    file: CSS,
+    line: "  padding: 8px var(--space-md);",
+    says: PIXELS,
   },
   {
-    writes: "a computed padding in pixels",
-    line: 'row padding=(wide ? "0 24px" : "0 space.md")',
-    says: "spaces in pixels",
+    writes: "a margin in a style",
+    file: "shell/home.tsx",
+    line: "<div style={{ marginTop: 24 }} />",
+    says: PIXELS,
   },
 ]) {
   assert.ok(
-    designProblems(new Map([["apps.contract", line]])).some((problem) =>
+    designProblems(new Map([[file, line]])).some((problem) =>
       problem.includes(says)
     ),
     `The design check did not refuse ${writes}`
@@ -369,13 +398,21 @@ assert.deepEqual(
   designProblems(
     new Map([
       [
-        "apps.contract",
-        'row gap="space.sm" padding="space.xs 0" margin-bottom="-1px" margin-left="-6px"',
+        "shell/shell.css",
+        [
+          "  gap: var(--space-sm);",
+          "  padding: var(--space-xs) 0;",
+          "  margin-bottom: -1px;",
+          "  border-left: 1px solid var(--line-subtle);",
+          "  font: var(--type-mono);",
+          "  color: var(--ink-muted);",
+        ].join("\n"),
       ],
       [
-        "look.contract",
-        'style Body\n  font = "type.body"\n  font-size = "1rem"',
+        "design/look.css",
+        ".t-body {\n  font: 400 1rem/1.5 var(--family-sans);\n}",
       ],
+      ["design/tokens.css", "  --ink: #111111;"],
     ])
   ),
   []
@@ -420,4 +457,76 @@ try {
   console.log(`The lint policy rejects all ${probes.length} probes.`);
 } finally {
   rmSync(folder, { recursive: true, force: true });
+}
+
+// The Mac app's rules (electron-rules.ts) apply only in client/desktop, so their probes are written there.
+const electronProbes = [
+  {
+    rule: "imp-electron(web-preferences)",
+    code: 'import { BrowserWindow } from "electron";\nexport const w = new BrowserWindow({ webPreferences: { sandbox: false, contextIsolation: true } });',
+  },
+  {
+    rule: "imp-electron(no-sync-ipc)",
+    code: 'import { ipcRenderer } from "electron";\nexport const v: unknown = ipcRenderer.sendSync("imp");',
+  },
+  {
+    rule: "imp-electron(no-blocking-main)",
+    code: 'import { readFileSync } from "node:fs";\nexport const text = readFileSync("/tmp/x", "utf-8");',
+  },
+  {
+    rule: "imp-electron(open-external)",
+    code: 'import { shell } from "electron";\nexport const go = async (url: string) => { await shell.openExternal(url); };',
+  },
+  {
+    rule: "imp-electron(ipc-sender)",
+    code: 'import { ipcMain } from "electron";\nipcMain.handle("imp", () => 1);',
+  },
+  {
+    rule: "imp-electron(preload-bridge)",
+    code: 'import { contextBridge, ipcRenderer } from "electron";\ncontextBridge.exposeInMainWorld("imp", { ipc: ipcRenderer });',
+  },
+  {
+    rule: "imp-electron(guarded-navigation)",
+    code: 'import { BrowserWindow } from "electron";\nexport const w = new BrowserWindow({ webPreferences: { sandbox: true, contextIsolation: true } });',
+  },
+];
+
+const desktopFiles = electronProbes.map((probe, index) => {
+  const file = path.join("client", "desktop", `lint-policy-probe-${index}.ts`);
+
+  writeFileSync(file, probe.code);
+
+  return file;
+});
+
+try {
+  const result = spawnSync(
+    "pnpm",
+    ["exec", "oxlint", "--type-aware", "--format", "unix", ...desktopFiles],
+    {
+      encoding: "utf-8",
+      timeout: 60_000,
+    }
+  );
+
+  const reported = result.stdout.split("\n");
+
+  for (const [index, probe] of electronProbes.entries()) {
+    assert.ok(
+      reported.some(
+        (line) =>
+          line.startsWith(`${desktopFiles[index] ?? ""}:`) &&
+          line.endsWith(`/${probe.rule}]`)
+      ),
+      `The Mac app's rules did not reject ${probe.rule}`
+    );
+  }
+
+  console.log(
+    `The Mac app's rules reject all ${electronProbes.length} probes.`
+  );
+} finally {
+  for (const file of desktopFiles) {
+    rmSync(file, { force: true });
+  }
 }

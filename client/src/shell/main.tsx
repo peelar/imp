@@ -10,10 +10,10 @@ import { native } from "./native.ts";
 
 // The Mac app draws its own title bar: the shell's bars move the window there (shell.css).
 if (native) {
-  document.documentElement.dataset["desktop"] = "mac";
+  document.documentElement.dataset.desktop = "mac";
 }
 
-const root = document.getElementById("root");
+const root = document.querySelector("#root");
 
 if (root) {
   createRoot(root).render(

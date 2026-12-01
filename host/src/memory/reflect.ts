@@ -108,10 +108,9 @@ function readReflection(answer: string): Reflection {
       const found = remembered.check(item) ? item : undefined;
       const about = found?.about.trim() ?? "";
 
-      const facts = (found?.facts ?? [])
-        .filter(word.check)
-        .map((fact) => fact.trim())
-        .filter(Boolean);
+      const facts = (found?.facts ?? []).flatMap((fact) =>
+        word.check(fact) ? fact.trim() || [] : []
+      );
 
       const kind = word.check(found?.kind) ? found.kind.trim() : "";
 
@@ -239,7 +238,7 @@ async function apply(graph: Graph, found: Reflection): Promise<boolean> {
   let changed = 0;
 
   for (const change of changes) {
-    // oxlint-disable-next-line no-await-in-loop -- the graph rewrites its file for each change, and a later change builds on an earlier one.
+    // oxlint-disable-next-line no-await-in-loop, react-doctor/async-await-in-loop -- the graph rewrites its file for each change, and a later change builds on an earlier one.
     changed += await change();
   }
 
@@ -252,8 +251,11 @@ async function reflectOn(
   runtime: Runtime<"reflect">,
   { run, context }: { readonly run: Run; readonly context: Context }
 ) {
-  const said = await exchange(runtime, run, context);
-  const { model: ref } = await runtime.agent(context);
+  const [said, { model: ref }] = await Promise.all([
+    exchange(runtime, run, context),
+    runtime.agent(context),
+  ]);
+
   const model = ref && runtime.models.getModel(ref.provider, ref.modelId);
 
   if (!said || !model) {
@@ -290,7 +292,7 @@ export function reflection(memory: Memory) {
    * Reads one run and keeps what it taught. In the background: the conversation is not busy meanwhile, Stop leaves it
    * running, and a restart runs it again, which changes nothing twice, since the graph skips what it already holds.
    */
-  const Reflect = defineTask<Run, { phase: "reflect" }, null>({
+  const ReflectTask = defineTask<Run, { phase: "reflect" }, null>({
     name: "memory.reflect",
     version: 1,
     initial: () => ({ phase: "reflect" }),
@@ -334,7 +336,7 @@ export function reflection(memory: Memory) {
     phases: {
       start: async (task, runtime, context) => {
         await runtime.commit(async (tx) => {
-          await tx.createTask(Reflect, task.input, {
+          await tx.createTask(ReflectTask, task.input, {
             ownership: { kind: "conversation" },
             background: true,
           });
@@ -355,7 +357,7 @@ export function reflection(memory: Memory) {
   });
 
   return {
-    tasks: [StartReflect, Reflect],
+    tasks: [StartReflect, ReflectTask],
     hooks: [
       hook(GenerationTask, {
         afterRun: (run) => ({

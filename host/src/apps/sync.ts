@@ -97,12 +97,14 @@ function line(status: Status | undefined, running: boolean, now: number) {
   if (status.failingSince > 0) {
     const since = span(status.failingSince, now);
 
-    return `Sync failing${since === "just now" ? "" : ` for ${since}`}: ${status.error}`;
+    const lasting = since === "just now" ? "" : ` for ${since}`;
+
+    return `Sync failing${lasting}: ${status.error}`;
   }
 
   const ago = span(status.last, now);
 
-  return `Synced ${ago === "just now" ? ago : `${ago} ago`}`;
+  return ago === "just now" ? "Synced just now" : `Synced ${ago} ago`;
 }
 
 /** The status after a run that ended at `now`, with `error` when it failed: a failure is tried again later, twice as late each time. */
@@ -162,10 +164,11 @@ export function appSync(options: SyncOptions) {
       : undefined;
   };
 
+  const idle = (id: string) => !running.has(id) && !options.waiting(id);
+
   const due = (id: string) =>
     everyMs(id) !== undefined &&
-    !running.has(id) &&
-    !options.waiting(id) &&
+    idle(id) &&
     (statuses.get(id)?.next ?? 0) <= Date.now();
 
   /** Runs app `id`'s sync once and records how it went; the error, when it failed. */

@@ -4,6 +4,14 @@
 // focus to the message box. ⌘ held on its own for a moment shows every control's keys, until it is let go.
 import { useEffect, useRef, useState } from "react";
 
+/** The keys `aria-keyshortcuts` names other than by their code. */
+const NAMED = new Map([
+  ["Comma", ","],
+  ["Period", "."],
+  ["Escape", "Escape"],
+  ["Enter", "Enter"],
+]);
+
 /** A key as `aria-keyshortcuts` names it, by the key under the finger whatever the layout types there. */
 const keyOf = (event: KeyboardEvent) => {
   if (event.code.startsWith("Key")) {
@@ -14,12 +22,10 @@ const keyOf = (event: KeyboardEvent) => {
     return event.code.slice(5);
   }
 
-  const named: Record<string, string> = { Comma: ",", Period: ".", Escape: "Escape", Enter: "Enter" };
-
-  return named[event.code] ?? event.key;
+  return NAMED.get(event.code) ?? event.key;
 };
 
-export const chordOf = (event: KeyboardEvent) =>
+const chordOf = (event: KeyboardEvent) =>
   [
     event.ctrlKey ? "Control" : "",
     event.altKey ? "Alt" : "",
@@ -30,7 +36,8 @@ export const chordOf = (event: KeyboardEvent) =>
     .filter(Boolean)
     .join("+");
 
-const shown = (element: HTMLElement) => element.getClientRects().length > 0 && !element.closest("[inert], [hidden]");
+const shown = (element: HTMLElement) =>
+  element.getClientRects().length > 0 && !element.closest("[inert], [hidden]");
 
 /** The enabled control on screen that answers to `chord`, the first in the page's order. */
 function controlFor(chord: string) {
@@ -38,7 +45,8 @@ function controlFor(chord: string) {
 
   return [...all].find(
     (element) =>
-      element.getAttribute("aria-keyshortcuts")?.split(" ").includes(chord) === true &&
+      element.getAttribute("aria-keyshortcuts")?.split(" ").includes(chord) ===
+        true &&
       !(element instanceof HTMLButtonElement && element.disabled) &&
       shown(element)
   );
@@ -53,7 +61,10 @@ export function useKeys(focusComposer: () => void) {
   const focusNow = useRef(focusComposer);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-  focusNow.current = focusComposer;
+  // The latest `focusComposer`, for the next ⌘L.
+  useEffect(() => {
+    focusNow.current = focusComposer;
+  });
 
   useEffect(() => {
     const release = () => {
@@ -63,8 +74,16 @@ export function useKeys(focusComposer: () => void) {
 
     const down = (event: KeyboardEvent) => {
       clearTimeout(timer.current);
-      if (event.key === "Meta" && !event.shiftKey && !event.ctrlKey && !event.altKey) {
-        timer.current = setTimeout(() => setHeld(true), 400);
+
+      if (
+        event.key === "Meta" &&
+        !event.shiftKey &&
+        !event.ctrlKey &&
+        !event.altKey
+      ) {
+        timer.current = setTimeout(() => {
+          setHeld(true);
+        }, 400);
 
         return;
       }
@@ -81,7 +100,10 @@ export function useKeys(focusComposer: () => void) {
       // An open dialog takes Escape itself.
       const plain = !event.metaKey && !event.ctrlKey;
 
-      if ((plain && chord !== "Escape") || (chord === "Escape" && document.querySelector("dialog[open]"))) {
+      if (
+        (plain && chord !== "Escape") ||
+        (chord === "Escape" && document.querySelector("dialog[open]"))
+      ) {
         return;
       }
 

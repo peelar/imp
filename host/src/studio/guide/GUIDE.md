@@ -128,7 +128,16 @@ The screen is a React component, the file's default export. The shell shows it i
 
 ```tsx
 import { useState } from "react";
-import { Button, FieldRow, ListRow, Page, Text, TextField, useRead, useWrite } from "@imp/app";
+import {
+  Button,
+  FieldRow,
+  ListRow,
+  Page,
+  Text,
+  TextField,
+  useRead,
+  useWrite,
+} from "@imp/app";
 
 type Event = { id: string; title: string; day: string };
 
@@ -146,12 +155,27 @@ export default function Calendar() {
   return (
     <Page>
       <FieldRow>
-        <TextField value={title} onChange={setTitle} onSubmit={add} label="New event" placeholder="New event" />
-        <Button variant="primary" onPress={add} disabled={!title.trim()} testId="event-add">Add</Button>
+        <TextField
+          value={title}
+          onChange={setTitle}
+          onSubmit={add}
+          label="New event"
+          placeholder="New event"
+        />
+        <Button
+          variant="primary"
+          onPress={add}
+          disabled={!title.trim()}
+          testId="event-add"
+        >
+          Add
+        </Button>
       </FieldRow>
       {events.map((e) => (
         <ListRow key={e.id}>
-          <Text role="mono" tone="muted">{e.day}</Text>
+          <Text role="mono" tone="muted">
+            {e.day}
+          </Text>
           <Text role="lead">{e.title}</Text>
         </ListRow>
       ))}

@@ -21,8 +21,12 @@ export function Tricks() {
               <span className="t-label">{numbered(tricks.length)}</span>
             </div>
             {tricks.length === 0 && (
-              <p className="s-settings-empty t-body t-italic ink-muted" data-testid="tricks-empty">
-                None yet. When your imp does something in the browser you may ask for again, it keeps it here.
+              <p
+                className="s-settings-empty t-body t-italic ink-muted"
+                data-testid="tricks-empty"
+              >
+                None yet. When your imp does something in the browser you may
+                ask for again, it keeps it here.
               </p>
             )}
             {tricks.map((trick, i) => (
@@ -43,7 +47,9 @@ export function Tricks() {
                     {trick.title}
                   </span>
                   <span className="t-body ink-muted one-line">
-                    {trick.params.length === 0 ? trick.site : `${trick.site} · asks for the ${trick.params.join(" and the ")}`}
+                    {trick.params.length === 0
+                      ? trick.site
+                      : `${trick.site} · asks for the ${trick.params.join(" and the ")}`}
                   </span>
                 </span>
                 <span aria-hidden="true" className="t-mono ink-muted">

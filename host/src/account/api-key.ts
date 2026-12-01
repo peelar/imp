@@ -112,7 +112,7 @@ export async function storedApiKey(
 
 /** The person's entry, cleaned up, or why it cannot be used. */
 function parse(input: ApiSettings): KeySignIn {
-  const baseUrl = input.baseUrl.trim().replace(/\/+$/, "");
+  const baseUrl = input.baseUrl.trim().replace(/(?<!\/)\/+$/, "");
   const key = input.key.trim();
   const model = input.model.trim();
 

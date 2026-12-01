@@ -4,12 +4,15 @@
 // on the callback's port, and a host on this Mac that already does is left alone. The window keeps its own cookies,
 // apart from the shell's.
 import { BrowserWindow, type BrowserWindow as Window } from "electron";
+import { report } from "./links.ts";
 
 const CALLBACK = "http://127.0.0.1:1455/auth/callback";
 
 /** The address OpenAI came back to (\"\" when the person closed the window), and whether to open the page elsewhere. */
 export async function chatgptSignIn(parent: Window | undefined, url: string) {
-  const state = URL.canParse(url) ? (new URL(url).searchParams.get("state") ?? "") : "";
+  const state = URL.canParse(url)
+    ? (new URL(url).searchParams.get("state") ?? "")
+    : "";
 
   if (state === "" || !url.startsWith("https://auth.openai.com/")) {
     return { address: "", open: true };
@@ -21,10 +24,17 @@ export async function chatgptSignIn(parent: Window | undefined, url: string) {
     width: 520,
     height: 720,
     title: "Sign in to ChatGPT",
-    webPreferences: { partition: "persist:chatgpt", sandbox: true, contextIsolation: true },
+    webPreferences: {
+      partition: "persist:chatgpt",
+      sandbox: true,
+      contextIsolation: true,
+    },
   });
 
-  const { promise, resolve } = Promise.withResolvers<{ address: string; open: boolean }>();
+  const { promise, resolve } = Promise.withResolvers<{
+    address: string;
+    open: boolean;
+  }>();
 
   const landed = (event: { preventDefault: () => void }, address: string) => {
     if (!address.startsWith(CALLBACK)) {
@@ -32,6 +42,7 @@ export async function chatgptSignIn(parent: Window | undefined, url: string) {
     }
 
     event.preventDefault();
+
     if (new URL(address).searchParams.get("state") === state) {
       resolve({ address, open: false });
       sheet.close();
@@ -46,7 +57,12 @@ export async function chatgptSignIn(parent: Window | undefined, url: string) {
     resolve({ address: "", open: false });
   });
 
-  await sheet.loadURL(url).catch(() => undefined);
+  // Catching the redirect aborts the load that led to it, which is how the sign-in ends, not a failure.
+  await sheet.loadURL(url).catch((cause: unknown) => {
+    if (!String(cause).includes("ERR_ABORTED")) {
+      report(cause);
+    }
+  });
 
   return await promise;
 }

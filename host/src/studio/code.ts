@@ -153,11 +153,11 @@ export function storedApps({
   }
 
   const live = new Map(
-    repo
-      .filter(
-        (app) => app.impServer && existsSync(path.join(root, app.id, INSTALLED))
-      )
-      .map((app) => [app.id, app])
+    repo.flatMap((app) =>
+      app.impServer && existsSync(path.join(root, app.id, INSTALLED))
+        ? [[app.id, app] as const]
+        : []
+    )
   );
 
   const imp = impServers(repoAppsDir);

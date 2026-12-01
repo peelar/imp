@@ -77,7 +77,7 @@ export function otpKey(text: string): ReadKey {
 
   const base32 = settings.base32
     .replaceAll(/[\s-]/g, "")
-    .replace(/[=]+$/, "")
+    .replace(/(?<!=)=+$/, "")
     .toUpperCase();
 
   const { digits, period, algorithm } = settings;

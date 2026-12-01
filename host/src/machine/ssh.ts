@@ -282,8 +282,11 @@ export function sshProvider(options: SshProviderOptions): MachineProvider {
     target,
     runtimeDir,
     shell,
-    runtime: async (arch) =>
-      await (files ??= runtime({ platform: "linux", arch })),
+    runtime: async (arch) => {
+      files ??= runtime({ platform: "linux", arch });
+
+      return await files;
+    },
   };
 
   const setups = new Map<string, ReturnType<typeof setupScript>>();
@@ -406,10 +409,13 @@ function sshMachine(
   let pending: Promise<string> | undefined;
 
   /** agentd's base URL, once it answers. Calls made while one check runs share it. */
-  const ready = async () =>
-    await (pending ??= reachAgentd(remote, agentd, tunnels).finally(() => {
+  const ready = async () => {
+    pending ??= reachAgentd(remote, agentd, tunnels).finally(() => {
       pending = undefined;
-    }));
+    });
+
+    return await pending;
+  };
 
   const endpoints = async () =>
     agentdEndpoints({ url: await ready(), headers: {} }, agentd.token);
@@ -522,4 +528,4 @@ async function startAgentd(remote: Remote, agentd: AgentdSpec): Promise<void> {
   await shell.ok("Starting agentd", "sh -s", start);
 }
 
-const quote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`;
+const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;

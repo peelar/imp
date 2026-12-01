@@ -3,11 +3,8 @@ import icons from "imp:icons";
 import type { Tone } from "./text.tsx";
 
 /** An icon's name as an app or the host writes it: "check", "symbol:check" or "symbol:icon.check". */
-export const iconName = (name: string) =>
+const iconName = (name: string) =>
   name.replace(/^symbol:/, "").replace(/^icon\./, "");
-
-/** Whether Imp has an icon by this name. */
-export const hasIcon = (name: string) => iconName(name) in icons;
 
 export function Icon({
   name,
@@ -21,12 +18,14 @@ export function Icon({
   readonly className?: string;
 }) {
   // An unknown name, such as one an older app.json wrote, falls back to the apps' own icon.
-  const icon = icons[iconName(name)] ?? icons["layers"];
+  const icon = icons[iconName(name)] ?? icons.layers;
 
   return (
     <svg
       aria-hidden="true"
-      className={`k-icon${tone ? ` ink-${tone}` : ""}${className ? ` ${className}` : ""}`}
+      className={["k-icon", tone ? `ink-${tone}` : "", className]
+        .filter(Boolean)
+        .join(" ")}
       focusable="false"
       height={size}
       viewBox={icon?.viewBox ?? "0 0 256 256"}

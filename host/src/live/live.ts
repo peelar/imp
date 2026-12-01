@@ -10,11 +10,9 @@ export class Topics {
   readonly #listeners = new Map<string, Set<() => void>>();
 
   on(topic: string, listener: () => void): () => void {
-    let set = this.#listeners.get(topic);
+    const set = this.#listeners.get(topic) ?? new Set();
 
-    if (!set) {
-      this.#listeners.set(topic, (set = new Set()));
-    }
+    this.#listeners.set(topic, set);
 
     set.add(listener);
 

@@ -130,9 +130,9 @@ export async function sendAppRequest(
   const headers = new Map([
     ["user-agent", `Imp app ${request.app}`],
     // By lowercase name, so the app's own User-Agent replaces the host's.
-    ...Object.entries(request.headers)
-      .filter(([name]) => !DROPPED.test(name))
-      .map(([name, value]) => [name.toLowerCase(), value] as const),
+    ...Object.entries(request.headers).flatMap(([name, value]) =>
+      DROPPED.test(name) ? [] : [[name.toLowerCase(), value] as const]
+    ),
   ]);
 
   headers.set("host", hostname);

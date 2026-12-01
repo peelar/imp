@@ -6,17 +6,33 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { _electron as electron, type ElectronApplication, type Page } from "@playwright/test";
-import { expect, id, ROOT, say, settle, SHOTS, startHost, test } from "./fixtures.ts";
+import {
+  _electron as electron,
+  type ElectronApplication,
+  type Page,
+} from "@playwright/test";
+import {
+  expect,
+  id,
+  ROOT,
+  say,
+  settle,
+  SHOTS,
+  startHost,
+  test,
+} from "./fixtures.ts";
 
-test.skip(process.platform !== "darwin", "The Mac app's walkthrough runs on macOS.");
+test.skip(
+  process.platform !== "darwin",
+  "The Mac app's walkthrough runs on macOS."
+);
 
 /** Shoots the whole window as macOS draws it, its title bar and traffic lights included, with screencapture. */
 const shot = async (app: ElectronApplication, page: Page, name: string) => {
   await settle(page);
 
   const bounds = await app.evaluate(({ BrowserWindow }) => {
-    const window = BrowserWindow.getAllWindows()[0];
+    const [window] = BrowserWindow.getAllWindows();
 
     window?.focus();
 
@@ -36,17 +52,23 @@ const shot = async (app: ElectronApplication, page: Page, name: string) => {
 };
 
 /** Resizes the app's window, as a person drags it. */
-const resize = async (app: ElectronApplication, width: number, height: number) => {
-  await app.evaluate(({ BrowserWindow }, size) => {
-    BrowserWindow.getAllWindows()[0]?.setSize(size.width, size.height);
-  }, { width, height });
+const resize = async (
+  app: ElectronApplication,
+  width: number,
+  height: number
+) => {
+  await app.evaluate(
+    ({ BrowserWindow }, size) => {
+      BrowserWindow.getAllWindows()[0]?.setSize(size.width, size.height);
+    },
+    { width, height }
+  );
 };
 
 test("the Mac app: onboarding, its places, a meeting, and an app the imp changes", async () => {
-  test.setTimeout(240_000);
-
   const { host, stop } = await startHost();
   const data = mkdtempSync(path.join(tmpdir(), "imp-mac-"));
+
   const app = await electron.launch({
     args: [path.join(ROOT, "client", "desktop", "out")],
     env: { ...process.env, IMP_HOST: host.url, IMP_AGENT: "1", IMP_DATA: data },
@@ -88,21 +110,28 @@ test("the Mac app: onboarding, its places, a meeting, and an app the imp changes
     await resize(app, 1280, 800);
     await id(page, "meeting-stop").click();
     await expect(id(page, "meeting-bar")).toHaveCount(0, { timeout: 15_000 });
-    await expect(id(page, "transcript")).toContainText("release notes", { timeout: 15_000 });
+    await expect(id(page, "transcript")).toContainText("release notes", {
+      timeout: 15_000,
+    });
     await expect(id(page, "busy")).toHaveCount(0, { timeout: 30_000 });
     await shot(app, page, "meeting-thread");
 
     // The imp changes GitHub's heading: a preview, then Save, Undo's question and Manage.
     await id(page, "tab-github").click();
+
     const ask = async (words: string) => {
       await say(page, words, "side-");
     };
 
     await ask("app code: github");
-    await ask("run: perl -pi -e s/Nothing.needs.you/All_caught_up/ apps/github/app.tsx");
+    await ask(
+      "run: perl -pi -e s/Nothing.needs.you/All_caught_up/ apps/github/app.tsx"
+    );
     await ask("preview app: github");
     await expect(id(page, "preview-save")).toBeVisible({ timeout: 60_000 });
-    await expect(page.frameLocator("[data-testid=app-frame]").getByText("All_caught_up")).toBeVisible({ timeout: 20_000 });
+    await expect(
+      page.frameLocator("[data-testid=app-frame]").getByText("All_caught_up")
+    ).toBeVisible({ timeout: 20_000 });
     await shot(app, page, "github-preview");
     await id(page, "preview-save").click();
     await expect(id(page, "undo-save")).toBeVisible({ timeout: 30_000 });

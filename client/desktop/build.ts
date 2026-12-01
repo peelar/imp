@@ -8,7 +8,15 @@
 // The main process and the preload are bundled with esbuild, Electron left out (it is the runtime). The Swift helper
 // (helper/*.swift) is compiled with swiftc into helper/build/ImpHelper.
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { build } from "esbuild";
@@ -50,24 +58,39 @@ async function bundle(version: string) {
   );
 }
 
-/** The Swift helper, for both of a Mac's architectures; nothing where there is no swiftc. */
+/** The Swift helper, for both of a Mac's architectures; "" where there is no swiftc. */
 function helper() {
   if (process.platform !== "darwin") {
-    return undefined;
+    return "";
   }
 
   const built = path.join(HELPER, "build");
-  const sources = readdirSync(HELPER)
-    .filter((name) => name.endsWith(".swift"))
-    .map((name) => path.join(HELPER, name));
+
+  const sources = readdirSync(HELPER).flatMap((name) =>
+    name.endsWith(".swift") ? [path.join(HELPER, name)] : []
+  );
+
   const slices = ["arm64", "x86_64"].map((arch) => {
     const out = path.join(built, `ImpHelper-${arch}`);
 
     mkdirSync(built, { recursive: true });
-    execFileSync("xcrun", ["swiftc", "-O", "-target", `${arch}-apple-macos13.0`, "-o", out, ...sources], { stdio: "inherit" });
+    execFileSync(
+      "xcrun",
+      [
+        "swiftc",
+        "-O",
+        "-target",
+        `${arch}-apple-macos13.0`,
+        "-o",
+        out,
+        ...sources,
+      ],
+      { stdio: "inherit" }
+    );
 
     return out;
   });
+
   const file = path.join(built, "ImpHelper");
 
   execFileSync("lipo", ["-create", "-output", file, ...slices]);
@@ -77,15 +100,41 @@ function helper() {
 
 /** The app's icon, as macOS takes it, from the 1024-point icon. */
 function icon() {
-  const set = path.join(mkdtempSync(path.join(tmpdir(), "imp-icon-")), "Imp.iconset");
-  const source = path.join(CLIENT, "public", "assets", "icons", "app", "icon-1024.png");
+  const set = path.join(
+    mkdtempSync(path.join(tmpdir(), "imp-icon-")),
+    "Imp.iconset"
+  );
+
+  const source = path.join(
+    CLIENT,
+    "public",
+    "assets",
+    "icons",
+    "app",
+    "icon-1024.png"
+  );
 
   mkdirSync(set);
+
   for (const size of [16, 32, 128, 256, 512]) {
     for (const scale of [1, 2]) {
-      const name = scale === 1 ? `icon_${size}x${size}.png` : `icon_${size}x${size}@2x.png`;
+      const name =
+        scale === 1
+          ? `icon_${size}x${size}.png`
+          : `icon_${size}x${size}@2x.png`;
 
-      execFileSync("sips", ["-z", String(size * scale), String(size * scale), source, "--out", path.join(set, name)], { stdio: "ignore" });
+      execFileSync(
+        "sips",
+        [
+          "-z",
+          String(size * scale),
+          String(size * scale),
+          source,
+          "--out",
+          path.join(set, name),
+        ],
+        { stdio: "ignore" }
+      );
     }
   }
 
@@ -107,10 +156,14 @@ async function pack(version: string, out: string) {
     throw new Error("Build the shell first: node scripts/build.ts.");
   }
 
-  cpSync(dist, path.join(OUT, "renderer"), { recursive: true, filter: (file) => !file.endsWith(".map") });
+  cpSync(dist, path.join(OUT, "renderer"), {
+    recursive: true,
+    filter: (file) => !file.endsWith(".map"),
+  });
 
   const helperFile = helper();
   const { packager } = await import("@electron/packager");
+
   const [made] = await packager({
     dir: OUT,
     out,
@@ -121,15 +174,19 @@ async function pack(version: string, out: string) {
     appVersion: version,
     appBundleId: "dev.imp.app",
     appCategoryType: "public.app-category.productivity",
-    icon: icon(),
+    // The .icns for macOS before 26, and Imp.icon (Icon Composer), which macOS 26 draws in its own light.
+    icon: [icon(), path.join(DESKTOP, "Imp.icon")],
     overwrite: true,
     asar: true,
     prune: false,
     extraResource: helperFile ? [helperFile] : [],
     extendInfo: {
-      NSMicrophoneUsageDescription: "Imp listens when you dictate a message, and records your side of a meeting you ask it to.",
-      NSSpeechRecognitionUsageDescription: "Imp turns what you dictate, and the meetings you record, into words on this Mac.",
-      NSAudioCaptureUsageDescription: "Imp records the other side of a meeting you ask it to, from what this Mac plays.",
+      NSMicrophoneUsageDescription:
+        "Imp listens when you dictate a message, and records your side of a meeting you ask it to.",
+      NSSpeechRecognitionUsageDescription:
+        "Imp turns what you dictate, and the meetings you record, into words on this Mac.",
+      NSAudioCaptureUsageDescription:
+        "Imp records the other side of a meeting you ask it to, from what this Mac plays.",
       LSMinimumSystemVersion: "13.0",
     },
   });
@@ -141,11 +198,18 @@ async function pack(version: string, out: string) {
   const app = path.join(out, "Imp.app");
 
   rmSync(app, { recursive: true, force: true });
-  cpSync(path.join(made, "Imp.app"), app, { recursive: true, verbatimSymlinks: true });
+  cpSync(path.join(made, "Imp.app"), app, {
+    recursive: true,
+    verbatimSymlinks: true,
+  });
   rmSync(made, { recursive: true, force: true });
   // Ad-hoc: no Apple Developer ID. curl does not quarantine what it downloads, so the installer's copy opens. The
   // helpers and frameworks inside are signed before the app that holds them.
-  execFileSync("codesign", ["--force", "--deep", "--sign", "-", "--timestamp=none", app], { stdio: "inherit" });
+  execFileSync(
+    "codesign",
+    ["--force", "--deep", "--sign", "-", "--timestamp=none", app],
+    { stdio: "inherit" }
+  );
 
   return app;
 }
@@ -153,6 +217,7 @@ async function pack(version: string, out: string) {
 const [flag, version = "0.0.0", out = ""] = process.argv.slice(2);
 
 await bundle(version);
+
 if (flag === "--package") {
   console.log(await pack(version, path.resolve(out)));
 } else if (process.platform === "darwin") {

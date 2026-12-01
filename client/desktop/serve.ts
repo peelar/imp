@@ -8,28 +8,37 @@ import path from "node:path";
 import { net, protocol } from "electron";
 import { sessionHeader } from "./cloud.ts";
 
-export const SCHEME = "app";
+const SCHEME = "app";
 export const ORIGIN = `${SCHEME}://imp`;
 
-const TYPES: Record<string, string> = {
-  ".html": "text/html; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".json": "application/json",
-  ".webmanifest": "application/manifest+json",
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".svg": "image/svg+xml",
-  ".ttf": "font/ttf",
-  ".woff2": "font/woff2",
-  ".txt": "text/plain; charset=utf-8",
-  ".map": "application/json",
-};
+const TYPES = new Map([
+  [".html", "text/html; charset=utf-8"],
+  [".js", "text/javascript; charset=utf-8"],
+  [".css", "text/css; charset=utf-8"],
+  [".json", "application/json"],
+  [".webmanifest", "application/manifest+json"],
+  [".png", "image/png"],
+  [".jpg", "image/jpeg"],
+  [".svg", "image/svg+xml"],
+  [".ttf", "font/ttf"],
+  [".woff2", "font/woff2"],
+  [".txt", "text/plain; charset=utf-8"],
+  [".map", "application/json"],
+]);
 
 /** Must run before the app is ready: `app:` is a standard, secure scheme that may fetch and stream. */
 export function registerScheme() {
   protocol.registerSchemesAsPrivileged([
-    { scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } },
+    {
+      scheme: SCHEME,
+      privileges: {
+        standard: true,
+        secure: true,
+        supportFetchAPI: true,
+        stream: true,
+        corsEnabled: true,
+      },
+    },
   ]);
 }
 
@@ -50,7 +59,8 @@ async function rendererFile(dir: string, pathname: string) {
 
     return new Response(body, {
       headers: {
-        "content-type": TYPES[path.extname(file)] ?? "application/octet-stream",
+        "content-type":
+          TYPES.get(path.extname(file)) ?? "application/octet-stream",
         "access-control-allow-origin": "*",
       },
     });
@@ -75,11 +85,14 @@ async function toHost(host: string, request: Request, url: URL) {
     }
   }
 
-  for (const [name, value] of Object.entries(sessionHeader(host))) {
+  for (const [name, value] of Object.entries(await sessionHeader(host))) {
     headers.set(name, value);
   }
 
-  const body = request.method === "GET" || request.method === "HEAD" ? undefined : await request.arrayBuffer();
+  const body =
+    request.method === "GET" || request.method === "HEAD"
+      ? undefined
+      : await request.arrayBuffer();
 
   try {
     return await net.fetch(`${host}${url.pathname}${url.search}`, {
@@ -90,7 +103,10 @@ async function toHost(host: string, request: Request, url: URL) {
       signal: request.signal,
     });
   } catch (cause) {
-    return Response.json({ error: `The host could not be reached: ${String(cause)}` }, { status: 502 });
+    return Response.json(
+      { error: `The host could not be reached: ${String(cause)}` },
+      { status: 502 }
+    );
   }
 }
 
@@ -102,6 +118,8 @@ export function serveApp(dir: string, host: () => string) {
       return new Response("not found", { status: 404 });
     }
 
-    return url.pathname.startsWith("/api/") ? await toHost(host(), request, url) : await rendererFile(dir, url.pathname);
+    return url.pathname.startsWith("/api/")
+      ? await toHost(host(), request, url)
+      : await rendererFile(dir, url.pathname);
   });
 }

@@ -19,6 +19,9 @@ import {
 export const TOPIC = "chat";
 const SHOWN = 80;
 
+/** The icon of a step that has none of its own. */
+const SPARKLES = "symbol:icon.sparkles";
+
 /**
  * One row of the transcript. `role` is "user", "assistant" (Markdown in `text`), "activity" (a tool call: `title`,
  * `detail`, `icon`, and `failed` when it errored, with a title that says so and `text` the error), "error" (the model
@@ -129,12 +132,7 @@ const KNOWN = new Map<string, readonly [string, string, string, string]>([
   ],
   [
     "preview_app",
-    [
-      "Built a preview",
-      "Couldn't build a preview",
-      "symbol:icon.sparkles",
-      "app",
-    ],
+    ["Built a preview", "Couldn't build a preview", SPARKLES, "app"],
   ],
   [
     "find_actions",
@@ -196,7 +194,7 @@ const described = (command: string) => {
 
 /** A command that drives agent-browser, in words: the tricks the imp learns and runs, and the pages it uses. */
 function browserStep(command: string) {
-  const icon = "symbol:icon.sparkles";
+  const icon = SPARKLES;
   const [, saved] = /\bflow\s+save\s+(\S+)/.exec(command) ?? [];
 
   if (saved !== undefined) {
@@ -263,7 +261,7 @@ function describeTool({ name, args, apps }: ToolUse) {
       title,
       failedTitle: `${title} failed`,
       detail: "",
-      icon: "symbol:icon.sparkles",
+      icon: SPARKLES,
     };
   }
 

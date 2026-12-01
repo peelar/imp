@@ -1,13 +1,40 @@
 // What the shell and an app's frame say to each other over postMessage. The frame is sandboxed without an origin of its
 // own, so this is its only way out: the shell checks every message against these shapes and answers only its own frame.
+import {
+  arr,
+  bool,
+  compile,
+  int,
+  lit,
+  map,
+  nul,
+  num,
+  obj,
+  opt,
+  recursive,
+  type Static,
+  str,
+  union,
+  unknown,
+} from "@earendil-works/pi-schema";
 import type { Json, Reply } from "../kit/data.tsx";
 
 /** From the frame. */
 export type FrameMessage =
   | { readonly type: "ready" }
-  | { readonly type: "read"; readonly id: number; readonly name: string; readonly args: Json[] }
+  | {
+      readonly type: "read";
+      readonly id: number;
+      readonly name: string;
+      readonly args: Json[];
+    }
   | { readonly type: "unread"; readonly id: number }
-  | { readonly type: "write"; readonly id: number; readonly name: string; readonly args: Json[] }
+  | {
+      readonly type: "write";
+      readonly id: number;
+      readonly name: string;
+      readonly args: Json[];
+    }
   | { readonly type: "open"; readonly url: string }
   | { readonly type: "failed"; readonly why: string };
 
@@ -26,102 +53,115 @@ export type ShellMessage =
   | { readonly type: "unanswered"; readonly id: number; readonly why: string }
   | { readonly type: "reply"; readonly id: number; readonly reply: Reply };
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+export const isText = (value: unknown): value is string =>
+  typeof value === "string";
 
-const isText = (value: unknown): value is string => typeof value === "string";
+/** A value as JSON carries it: what an app may send as an operation's arguments, and what a read answers. */
+const json = recursive<Json>("json", (self) =>
+  union([nul(), bool(), num(), str(), arr(self), map(self)])
+);
 
-const isId = (value: unknown): value is number =>
-  typeof value === "number" && Number.isSafeInteger(value);
+/** Whether a value is JSON: what the host's answers are, parsed. */
+export const isJson = compile(json).check;
 
-/** Whether a value crosses as JSON does: what an app may send as an operation's arguments. */
-export function isJson(value: unknown, depth = 0): value is Json {
-  if (depth > 32) {
-    return false;
-  }
+/** Whether a value is a list of JSON values: a call's or a read's arguments. */
+export const isJsonList = compile(arr(json)).check;
 
-  if (value === null || ["boolean", "string"].includes(typeof value)) {
-    return true;
-  }
+const id = int({
+  minimum: Number.MIN_SAFE_INTEGER,
+  maximum: Number.MAX_SAFE_INTEGER,
+});
 
-  if (typeof value === "number") {
-    return Number.isFinite(value);
-  }
+/** An operation's name, as an app's server.ts declares it. */
+const name = str({ pattern: "^[A-Za-z][A-Za-z0-9_]{0,63}$" });
 
-  if (Array.isArray(value)) {
-    return value.every((item) => isJson(item, depth + 1));
-  }
+// A message may carry fields it does not need; the shell and the frame read only those they know.
+const extra = { open: true } as const;
 
-  return isRecord(value) && Object.values(value).every((item) => isJson(item, depth + 1));
-}
+const fromFrame = union([
+  obj({ type: lit("ready") }, extra),
+  obj({ type: lit("read"), id, name, args: arr(json) }, extra),
+  obj({ type: lit("write"), id, name, args: arr(json) }, extra),
+  obj({ type: lit("unread"), id }, extra),
+  obj({ type: lit("open"), url: str({ pattern: "^https?://" }) }, extra),
+  obj({ type: lit("failed"), why: str() }, extra),
+]);
 
-const isName = (value: unknown): value is string =>
-  isText(value) && /^[a-z]\w{0,63}$/i.test(value);
-
-/** A message from an app's frame, checked; undefined for anything else. */
-export function frameMessage(data: unknown): FrameMessage | undefined {
-  if (!isRecord(data)) {
-    return undefined;
-  }
-
-  const { type, id, name, args, url, why } = data;
-  const call = isId(id) && isName(name) && Array.isArray(args) && args.every((arg) => isJson(arg));
-
-  if (type === "ready") {
-    return { type };
-  }
-
-  if ((type === "read" || type === "write") && call) {
-    // SAFETY: `call` checked each argument is JSON.
-    return { type, id, name, args: args as Json[] };
-  }
-
-  if (type === "unread" && isId(id)) {
-    return { type, id };
-  }
-
-  if (type === "open" && isText(url) && /^https?:\/\//.test(url)) {
-    return { type, url };
-  }
-
-  if (type === "failed" && isText(why)) {
-    return { type, why: why.slice(0, 2000) };
-  }
-
-  return undefined;
-}
-
-/** A message from the shell, checked; undefined for anything else. */
-export function shellMessage(data: unknown): ShellMessage | undefined {
-  if (!isRecord(data)) {
-    return undefined;
-  }
-
-  const { type, id, code, scheme, assets, value, why, reply } = data;
-
-  if (type === "load" && isText(code) && isText(scheme) && isText(assets)) {
-    return { type, code, scheme, assets };
-  }
-
-  if (type === "scheme" && isText(scheme)) {
-    return { type, scheme };
-  }
-
-  if (type === "answer" && isId(id) && isJson(value)) {
-    return { type, id, value };
-  }
-
-  if (type === "unanswered" && isId(id) && isText(why)) {
-    return { type, id, why };
-  }
-
-  if (type === "reply" && isId(id) && isRecord(reply)) {
-    return {
-      type,
+const fromShell = union([
+  obj({ type: lit("load"), code: str(), scheme: str(), assets: str() }, extra),
+  obj({ type: lit("scheme"), scheme: str() }, extra),
+  obj({ type: lit("answer"), id, value: json }, extra),
+  obj({ type: lit("unanswered"), id, why: str() }, extra),
+  obj(
+    {
+      type: lit("reply"),
       id,
-      reply: { ok: reply["ok"] === true, error: isText(reply["error"]) ? reply["error"] : "" },
+      reply: obj({ ok: opt(unknown()), error: opt(unknown()) }, extra),
+    },
+    extra
+  ),
+]);
+
+/** Whether a message is one the frame may send. */
+export const isFromFrame = compile(fromFrame).check;
+
+/** Whether a message is one the shell may send. */
+export const isFromShell = compile(fromShell).check;
+
+/** What the shell reads of a message from an app's frame. */
+export function frameMessage(message: Static<typeof fromFrame>): FrameMessage {
+  if (message.type === "ready") {
+    return { type: message.type };
+  }
+
+  if (message.type === "read" || message.type === "write") {
+    return {
+      type: message.type,
+      id: message.id,
+      name: message.name,
+      args: [...message.args],
     };
   }
 
-  return undefined;
+  if (message.type === "unread") {
+    return { type: message.type, id: message.id };
+  }
+
+  if (message.type === "open") {
+    return { type: message.type, url: message.url };
+  }
+
+  return { type: message.type, why: message.why.slice(0, 2000) };
+}
+
+/** What the frame reads of a message from the shell. */
+export function shellMessage(message: Static<typeof fromShell>): ShellMessage {
+  if (message.type === "load") {
+    return {
+      type: message.type,
+      code: message.code,
+      scheme: message.scheme,
+      assets: message.assets,
+    };
+  }
+
+  if (message.type === "scheme") {
+    return { type: message.type, scheme: message.scheme };
+  }
+
+  if (message.type === "answer") {
+    return { type: message.type, id: message.id, value: message.value };
+  }
+
+  if (message.type === "unanswered") {
+    return { type: message.type, id: message.id, why: message.why };
+  }
+
+  const { ok, error } = message.reply;
+
+  return {
+    type: message.type,
+    id: message.id,
+    reply: { ok: ok === true, error: isText(error) ? error : "" },
+  };
 }

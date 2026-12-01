@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, before, test } from "node:test";
+import type { Json } from "../../sdk/app.ts";
 import {
   base,
   call,
@@ -15,6 +16,7 @@ import {
   rows,
   startTestHost,
   stopTestHost,
+  textOf,
 } from "./harness.ts";
 
 /** Whether the onboarding still shows the person their first app; it rides on the account stream. */
@@ -66,9 +68,11 @@ test("Todos from the app directory is the person's own, like an app the imp buil
 test("an app's screen is the version of its app.tsx the host keeps, which the shell loads by name", async () => {
   const screens = async () =>
     new Map(rows(await first("apps")).map((app) => [app.id, app.screen]));
+
   const before = await screens();
-  const script = async (version: unknown) =>
-    await (await fetch(`${base}/api/screen/todos?v=${String(version)}`)).text();
+
+  const script = async (version: Json | undefined) =>
+    await (await fetch(`${base}/api/screen/todos?v=${textOf(version)}`)).text();
 
   assert.match(await script(before.get("todos")), /todo-draft/);
 

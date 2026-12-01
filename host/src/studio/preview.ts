@@ -48,7 +48,7 @@ export function requireImpServer(files: AppFiles, imp: AppFiles | undefined) {
  * Throws when the screen names an operation server.ts lacks, or uses a read as a write or a write as a read: the
  * screen's `useRead("<name>")` and `useWrite("<name>")` (client/src/kit) each name one of the app's operations.
  */
-export function requireScreenOperations(
+function requireScreenOperations(
   id: string,
   screen: string,
   manifest: Manifest
@@ -81,7 +81,7 @@ export function requireScreenOperations(
 
 /** Whether data that had the migrations `had` reaches `schema` by adding migrations: none of its own changed. */
 const leadsTo = (had: readonly string[], schema: readonly string[]) =>
-  had.every((sql, i) => schema[i] === sql);
+  had.length <= schema.length && had.every((sql, i) => schema[i] === sql);
 
 export function appPreview(options: PreviewOptions) {
   const { gateway, workspace, folders, screens } = options;
@@ -122,8 +122,10 @@ export function appPreview(options: PreviewOptions) {
    * the live data.
    */
   const check = async (app: ReturnType<typeof appInfo>) => {
-    const previous = await manifestOf(app.id, "draft");
-    const manifest = await gateway.trial(app, "live");
+    const [previous, manifest] = await Promise.all([
+      manifestOf(app.id, "draft"),
+      gateway.trial(app, "live"),
+    ]);
 
     await requireSavedMigrations(app.id, manifest);
 

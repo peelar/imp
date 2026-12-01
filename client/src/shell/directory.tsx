@@ -5,7 +5,7 @@ import { Button } from "../kit/controls.tsx";
 import { Icon } from "../kit/icon.tsx";
 import { numbered, SettingsPage } from "./parts.tsx";
 import { useShell } from "./shell.ts";
-import { useCall } from "./use-call.ts";
+import { runOn, useCall } from "./use-call.ts";
 
 type DirectoryApp = {
   readonly id: string;
@@ -27,29 +27,131 @@ const DIRECTORY: readonly DirectoryApp[] = [
     symbol: "todos",
     shipped: true,
   },
-  { id: "habits", name: "Habits", description: "A streak for each habit, ticked off once a day.", repo: "https://github.com/imp-apps/habits", symbol: "star", shipped: false },
-  { id: "reading", name: "Reading list", description: "Books and articles to read, with a note on each one you finish.", repo: "https://github.com/imp-apps/reading", symbol: "book", shipped: false },
-  { id: "runs", name: "Runs", description: "Distance and pace for every run, and how the month adds up.", repo: "https://github.com/marta/imp-runs", symbol: "chart", shipped: false },
-  { id: "places", name: "Places", description: "Places to go, each pinned with who told you about it.", repo: "https://github.com/imp-apps/places", symbol: "pin", shipped: false },
-  { id: "people", name: "People", description: "Who you met, where, and what to ask them next time.", repo: "https://github.com/kuba/imp-people", symbol: "people", shipped: false },
-  { id: "journal", name: "Journal", description: "A line a day. Your imp can write it for you from your chats.", repo: "https://github.com/imp-apps/journal", symbol: "pencil", shipped: false },
+  {
+    id: "habits",
+    name: "Habits",
+    description: "A streak for each habit, ticked off once a day.",
+    repo: "https://github.com/imp-apps/habits",
+    symbol: "star",
+    shipped: false,
+  },
+  {
+    id: "reading",
+    name: "Reading list",
+    description:
+      "Books and articles to read, with a note on each one you finish.",
+    repo: "https://github.com/imp-apps/reading",
+    symbol: "book",
+    shipped: false,
+  },
+  {
+    id: "runs",
+    name: "Runs",
+    description: "Distance and pace for every run, and how the month adds up.",
+    repo: "https://github.com/marta/imp-runs",
+    symbol: "chart",
+    shipped: false,
+  },
+  {
+    id: "places",
+    name: "Places",
+    description: "Places to go, each pinned with who told you about it.",
+    repo: "https://github.com/imp-apps/places",
+    symbol: "pin",
+    shipped: false,
+  },
+  {
+    id: "people",
+    name: "People",
+    description: "Who you met, where, and what to ask them next time.",
+    repo: "https://github.com/kuba/imp-people",
+    symbol: "people",
+    shipped: false,
+  },
+  {
+    id: "journal",
+    name: "Journal",
+    description: "A line a day. Your imp can write it for you from your chats.",
+    repo: "https://github.com/imp-apps/journal",
+    symbol: "pencil",
+    shipped: false,
+  },
 ];
 
 /** A link to a GitHub repository as its path ("owner/app"), or "" for any other text. */
-export const repoPath = (link: string) =>
-  link.includes(" ")
-    ? ""
-    : link.startsWith("https://github.com/")
-      ? link.slice(19)
-      : link.startsWith("github.com/")
-        ? link.slice(11)
-        : "";
+function repoPath(link: string) {
+  if (link.includes(" ")) {
+    return "";
+  }
+
+  if (link.startsWith("https://github.com/")) {
+    return link.slice(19);
+  }
+
+  return link.startsWith("github.com/") ? link.slice(11) : "";
+}
 
 const repoLink = (link: string) =>
-  repoPath(link).split("/").filter(Boolean).length >= 2 ? `https://github.com/${repoPath(link)}` : "";
+  repoPath(link).split("/").filter(Boolean).length >= 2
+    ? `https://github.com/${repoPath(link)}`
+    : "";
 
 /** What the person asks for when they install an app from GitHub, in their own words. */
-const installAsk = (repo: string) => `Install the app from github.com/${repoPath(repo)} so I can try it.`;
+const installAsk = (repo: string) =>
+  `Install the app from github.com/${repoPath(repo)} so I can try it.`;
+
+/** One app in the directory: Open once it is installed, Install before. */
+function DirectoryRow({
+  entry,
+  installed,
+  busy,
+  onInstall,
+}: {
+  readonly entry: (typeof DIRECTORY)[number];
+  readonly installed: boolean;
+  readonly busy: boolean;
+  readonly onInstall: () => void;
+}) {
+  const { go } = useShell();
+
+  return (
+    <div className="s-settings-row" data-testid={`directory-${entry.id}`}>
+      <span aria-hidden="true" className="s-symbol-box">
+        <Icon name={entry.symbol} size={18} />
+      </span>
+      <div className="s-stack s-gap-xxs s-grow">
+        <span className="t-heading" data-testid={`directory-name-${entry.id}`}>
+          {entry.name}
+        </span>
+        <span className="t-body ink-muted">{entry.description}</span>
+        <span className="t-mono ink-muted one-line">
+          {repoPath(entry.repo)}
+        </span>
+      </div>
+      {installed ? (
+        <Button
+          label={`Open ${entry.name}`}
+          onPress={() => {
+            go(entry.id);
+          }}
+          testId={`directory-open-${entry.id}`}
+        >
+          Open
+        </Button>
+      ) : (
+        <Button
+          disabled={busy}
+          label={`Install ${entry.name}`}
+          onPress={onInstall}
+          testId={`directory-install-${entry.id}`}
+          variant="accent"
+        >
+          Install
+        </Button>
+      )}
+    </div>
+  );
+}
 
 export function Directory() {
   const { apps, composer, go } = useShell();
@@ -60,7 +162,16 @@ export function Directory() {
 
   const install = (target: string) => {
     go("chat");
-    void composer.send("", installAsk(target));
+    runOn("chatSend", composer.send("", installAsk(target)));
+  };
+
+  // An app Imp ships installs at once, and opens.
+  const installShipped = async (id: string) => {
+    const reply = await add("appsInstall", id);
+
+    if (reply?.ok) {
+      go(id);
+    }
   };
 
   return (
@@ -84,6 +195,10 @@ export function Directory() {
                   setLink(event.target.value);
                 }}
                 onKeyDown={(event) => {
+                  if (event.nativeEvent.isComposing) {
+                    return;
+                  }
+
                   if (event.key === "Enter" && repo && !busy) {
                     install(repo);
                     setLink("");
@@ -106,8 +221,12 @@ export function Directory() {
               </Button>
             </div>
             {link.trim() !== "" && repo === "" && (
-              <p className="t-small ink-danger" data-testid="directory-link-error">
-                That isn&apos;t a link to a GitHub repository. It looks like github.com/owner/app.
+              <p
+                className="t-small ink-danger"
+                data-testid="directory-link-error"
+              >
+                That isn&apos;t a link to a GitHub repository. It looks like
+                github.com/owner/app.
               </p>
             )}
           </section>
@@ -120,43 +239,19 @@ export function Directory() {
               const installed = apps.some((app) => app.id === entry.id);
 
               return (
-                <div className="s-settings-row" data-testid={`directory-${entry.id}`} key={entry.id}>
-                  <span aria-hidden="true" className="s-symbol-box">
-                    <Icon name={entry.symbol} size={18} />
-                  </span>
-                  <div className="s-stack s-gap-xxs s-grow">
-                    <span className="t-heading" data-testid={`directory-name-${entry.id}`}>
-                      {entry.name}
-                    </span>
-                    <span className="t-body ink-muted">{entry.description}</span>
-                    <span className="t-mono ink-muted one-line">{repoPath(entry.repo)}</span>
-                  </div>
-                  {installed ? (
-                    <Button label={`Open ${entry.name}`} onPress={() => go(entry.id)} testId={`directory-open-${entry.id}`}>
-                      Open
-                    </Button>
-                  ) : (
-                    <Button
-                      disabled={busy}
-                      label={`Install ${entry.name}`}
-                      onPress={() => {
-                        if (entry.shipped) {
-                          void add("appsInstall", entry.id).then((reply) => {
-                            if (reply?.ok) {
-                              go(entry.id);
-                            }
-                          });
-                        } else {
-                          install(entry.repo);
-                        }
-                      }}
-                      testId={`directory-install-${entry.id}`}
-                      variant="accent"
-                    >
-                      Install
-                    </Button>
-                  )}
-                </div>
+                <DirectoryRow
+                  busy={busy}
+                  entry={entry}
+                  onInstall={() => {
+                    if (entry.shipped) {
+                      runOn("appsInstall", installShipped(entry.id));
+                    } else {
+                      install(entry.repo);
+                    }
+                  }}
+                  installed={installed}
+                  key={entry.id}
+                />
               );
             })}
           </section>

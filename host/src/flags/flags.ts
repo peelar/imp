@@ -129,9 +129,9 @@ async function decideFlags(
     })
   );
 
-  options.log(
-    `flags: ${decided.map(({ key, on }) => `${key} ${on ? "on" : "off"}`).join(", ")}`
-  );
+  const states = decided.map(({ key, on }) => `${key} ${on ? "on" : "off"}`);
+
+  options.log(`flags: ${states.join(", ")}`);
 
   return new Set(decided.flatMap(({ key, on }) => (on ? [key] : [])));
 }

@@ -1,7 +1,7 @@
 // The GitHub app's default screen. It is yours to change: ask your imp for another one. The data under it (server.ts)
 // is Imp's. It reads `inbox` and writes `done`, `snooze` and `restore`; `showOrg`, `unshowOrg`, `hideRepo` and
 // `unhideRepo` change the saved filters, which mark items `hidden`. This screen leaves hidden items out.
-import { useState } from "react";
+import { startTransition, useState } from "react";
 import {
   Empty,
   IconButton,
@@ -57,13 +57,22 @@ const FILTERS = [
   { id: "done", label: "Done" },
 ];
 
-const KINDS: Record<string, string> = {
-  pr: "PR",
-  issue: "Issue",
-  ci: "CI",
-  discussion: "Talk",
-  release: "Release",
-};
+const KINDS = new Map([
+  ["pr", "PR"],
+  ["issue", "Issue"],
+  ["ci", "CI"],
+  ["discussion", "Talk"],
+  ["release", "Release"],
+]);
+
+/** What each filter from Inbox to Notifications asks of an item in the inbox. */
+const NARROWS = new Map<string, (item: Item) => boolean>([
+  ["inbox", () => true],
+  ["review", (item) => item.review],
+  ["mine", (item) => item.mine],
+  ["assigned", (item) => item.assigned],
+  ["notified", (item) => item.notified],
+]);
 
 /** Whether an item is under a filter: the four between Inbox and Snoozed narrow the inbox. */
 function under(item: Item, filter: string) {
@@ -71,14 +80,7 @@ function under(item: Item, filter: string) {
     return item.status === filter;
   }
 
-  return (
-    item.status === "inbox" &&
-    (filter === "inbox" ||
-      (filter === "review" && item.review) ||
-      (filter === "mine" && item.mine) ||
-      (filter === "assigned" && item.assigned) ||
-      (filter === "notified" && item.notified))
-  );
+  return item.status === "inbox" && (NARROWS.get(filter)?.(item) ?? false);
 }
 
 const matches = (item: Item, q: string) =>
@@ -91,13 +93,12 @@ function ItemRow({ item }: { item: Item }) {
   const done = useWrite("done");
   const snooze = useWrite("snooze");
   const restore = useWrite("restore");
-  const where = `${item.repo}${item.number > 0 ? ` #${item.number}` : ""}`;
-  const by =
-    item.until !== ""
-      ? `Snoozed until ${item.until}`
-      : item.author !== ""
-        ? `${item.author} · ${item.day}`
-        : item.day;
+  const where = item.number > 0 ? `${item.repo} #${item.number}` : item.repo;
+
+  const written =
+    item.author === "" ? item.day : `${item.author} · ${item.day}`;
+
+  const by = item.until === "" ? written : `Snoozed until ${item.until}`;
 
   return (
     <ListRow
@@ -109,13 +110,21 @@ function ItemRow({ item }: { item: Item }) {
             <IconButton
               icon="check"
               label={`Done: ${item.title}`}
-              onPress={() => void done(item.key)}
+              onPress={() => {
+                startTransition(async () => {
+                  await done(item.key);
+                });
+              }}
               testId={`github-done-${item.key}`}
             />
             <IconButton
               icon="moon"
               label={`Snooze until tomorrow: ${item.title}`}
-              onPress={() => void snooze(item.key, 1)}
+              onPress={() => {
+                startTransition(async () => {
+                  await snooze(item.key, 1);
+                });
+              }}
               testId={`github-snooze-${item.key}`}
             />
           </>
@@ -123,7 +132,11 @@ function ItemRow({ item }: { item: Item }) {
           <IconButton
             icon="back"
             label={`Back to the inbox: ${item.title}`}
-            onPress={() => void restore(item.key)}
+            onPress={() => {
+              startTransition(async () => {
+                await restore(item.key);
+              });
+            }}
             testId={`github-restore-${item.key}`}
           />
         )
@@ -131,7 +144,7 @@ function ItemRow({ item }: { item: Item }) {
     >
       <Stack gap="xs">
         <Text role="label" tone={item.unread ? "accent" : "muted"}>
-          {KINDS[item.kind] ?? "Other"}
+          {KINDS.get(item.kind) ?? "Other"}
         </Text>
         {item.draft && (
           <Text role="label" tone="faint">
@@ -170,6 +183,7 @@ export default function GitHub() {
   const reviews = waiting.filter((item) => item.review).length;
   const unread = waiting.filter((item) => item.unread).length;
   const synced = inbox?.synced ?? false;
+  const cleared = q === "" ? "All clear" : "Nothing matches";
 
   return (
     <Page gap="lg">
@@ -216,11 +230,11 @@ export default function GitHub() {
       ) : (
         <Empty
           testId="github-empty"
-          title={!synced ? "Not synced yet" : q !== "" ? "Nothing matches" : "All clear"}
+          title={synced ? cleared : "Not synced yet"}
         >
-          {!synced
-            ? "What needs you shows here once the app syncs. It reads GitHub as you, once GitHub is connected."
-            : "Ask your imp in Chat to review, reply or merge: it acts on GitHub for you."}
+          {synced
+            ? "Ask your imp in Chat to review, reply or merge: it acts on GitHub for you."
+            : "What needs you shows here once the app syncs. It reads GitHub as you, once GitHub is connected."}
         </Empty>
       )}
     </Page>

@@ -24,7 +24,13 @@ function PlaceEntry({
   readonly onPress: () => void;
 }) {
   return (
-    <button aria-pressed={selected} className="s-place" data-testid={`${id}-entry`} onClick={onPress} type="button">
+    <button
+      aria-pressed={selected}
+      className="s-place"
+      data-testid={`${id}-entry`}
+      onClick={onPress}
+      type="button"
+    >
       <Icon name={symbol} size={15} />
       <span className="t-body s-grow">{label}</span>
       {count > 0 && (
@@ -71,7 +77,11 @@ function ChatEntry({
       >
         <span className="t-body one-line">{conversation.title}</span>
         {conversation.working && (
-          <Mark label="Imp at work" pulse testId={`${prefix}conversation-working-${index}`} />
+          <Mark
+            label="Imp at work"
+            pulse
+            testId={`${prefix}conversation-working-${index}`}
+          />
         )}
       </button>
       <button
@@ -79,9 +89,11 @@ function ChatEntry({
         className="s-chat-entry-act"
         data-testid={`${prefix}conversation-${verb.toLowerCase()}-${index}`}
         onClick={() => {
-          send(verb === "Archive" ? "chatArchive" : "chatRestore", conversation.id);
+          send(
+            verb === "Archive" ? "chatArchive" : "chatRestore",
+            conversation.id
+          );
         }}
-        title={verb}
         type="button"
       >
         <Icon name={verb === "Archive" ? "archive" : "restore"} size={14} />
@@ -112,11 +124,29 @@ function ThreadEntry({
   readonly onPress: () => void;
 }) {
   return (
-    <button aria-pressed={selected} className="s-thread" data-testid={`${prefix}${kind}-${index}`} onClick={onPress} type="button">
+    <button
+      aria-pressed={selected}
+      className="s-thread"
+      data-testid={`${prefix}${kind}-${index}`}
+      onClick={onPress}
+      type="button"
+    >
       <span className="t-body one-line">{title}</span>
       <span className="t-small ink-muted one-line s-grow">{label}</span>
-      {working && <Mark label="Imp at work" pulse testId={`${prefix}${kind}-working-${index}`} />}
-      {ready && <Mark label="Ready for you" testId={`${prefix}${kind}-ready-${index}`} tone="ink" />}
+      {working && (
+        <Mark
+          label="Imp at work"
+          pulse
+          testId={`${prefix}${kind}-working-${index}`}
+        />
+      )}
+      {ready && (
+        <Mark
+          label="Ready for you"
+          testId={`${prefix}${kind}-ready-${index}`}
+          tone="ink"
+        />
+      )}
     </button>
   );
 }
@@ -124,7 +154,11 @@ function ThreadEntry({
 function Threads({ prefix }: { readonly prefix: string }) {
   const { chat, account, apps, place, showChat, showRoutine } = useShell();
   const { routines } = account;
-  const working = chat.threads.filter((t) => t.state === "working").length + routines.filter((r) => r.running).length;
+
+  const working =
+    chat.threads.filter((t) => t.state === "working").length +
+    routines.filter((r) => r.running).length;
+
   const at = (id: string) => place.page === "chat" && id === chat.current;
 
   if (chat.threads.length + routines.length === 0) {
@@ -133,7 +167,9 @@ function Threads({ prefix }: { readonly prefix: string }) {
 
   return (
     <div className="s-sidebar-group" data-testid={`${prefix}threads`}>
-      <h2 className="t-label s-sidebar-heading">{working > 0 ? `Threads (${working} working)` : "Threads"}</h2>
+      <h2 className="t-label s-sidebar-heading">
+        {working > 0 ? `Threads (${working} working)` : "Threads"}
+      </h2>
       {routines.map((r, i) => (
         <ThreadEntry
           index={i}
@@ -182,7 +218,13 @@ function Fold({
   readonly testId: string;
 }) {
   return (
-    <button aria-expanded={open} className="s-fold-button" data-testid={testId} onClick={onToggle} type="button">
+    <button
+      aria-expanded={open}
+      className="s-fold-button"
+      data-testid={testId}
+      onClick={onToggle}
+      type="button"
+    >
       <span aria-hidden="true" className="t-mono s-fold-sign">
         {open ? "−" : "+"}
       </span>
@@ -204,11 +246,19 @@ function Recent({ prefix }: { readonly prefix: string }) {
     <div className="s-sidebar-group">
       <h2 className="t-label s-sidebar-heading">Recent</h2>
       {conversations.slice(0, 3).map((c, i) => (
-        <ChatEntry conversation={c} index={i} key={c.id} prefix={prefix} verb="Archive" />
+        <ChatEntry
+          conversation={c}
+          index={i}
+          key={c.id}
+          prefix={prefix}
+          verb="Archive"
+        />
       ))}
       {conversations.length > 3 && (
         <Fold
-          label={olderOpen ? "Hide older" : `Older (${conversations.length - 3})`}
+          label={
+            olderOpen ? "Hide older" : `Older (${conversations.length - 3})`
+          }
           onToggle={() => {
             setOlderOpen(!olderOpen);
           }}
@@ -217,9 +267,17 @@ function Recent({ prefix }: { readonly prefix: string }) {
         />
       )}
       {olderOpen &&
-        conversations.slice(3).map((c, i) => (
-          <ChatEntry conversation={c} index={i + 3} key={c.id} prefix={prefix} verb="Archive" />
-        ))}
+        conversations
+          .slice(3)
+          .map((c, i) => (
+            <ChatEntry
+              conversation={c}
+              index={i + 3}
+              key={c.id}
+              prefix={prefix}
+              verb="Archive"
+            />
+          ))}
     </div>
   );
 }
@@ -245,7 +303,13 @@ function Archived({ prefix }: { readonly prefix: string }) {
       {open && (
         <div className="s-archived-list">
           {chat.archived.map((c, i) => (
-            <ChatEntry conversation={c} index={i} key={c.id} prefix={`${prefix}archived-`} verb="Restore" />
+            <ChatEntry
+              conversation={c}
+              index={i}
+              key={c.id}
+              prefix={`${prefix}archived-`}
+              verb="Restore"
+            />
           ))}
         </div>
       )}
@@ -254,9 +318,30 @@ function Archived({ prefix }: { readonly prefix: string }) {
 }
 
 /** The sidebar's places and conversations; `children` are the apps on a wide window, between them. */
-export function Sidebar({ prefix, children }: { readonly prefix: string; readonly children?: ReactNode }) {
-  const { chat, account, place, inCloud, directoryOn, keyboard, newChat, goHome, go } = useShell();
-  const atHome = place.page === "chat" && chat.messages.length === 0 && !chat.busy && chat.routine === "";
+export function Sidebar({
+  prefix,
+  children,
+}: {
+  readonly prefix: string;
+  readonly children?: ReactNode;
+}) {
+  const {
+    chat,
+    account,
+    place,
+    inCloud,
+    directoryOn,
+    keyboard,
+    newChat,
+    goHome,
+    go,
+  } = useShell();
+
+  const atHome =
+    place.page === "chat" &&
+    chat.messages.length === 0 &&
+    !chat.busy &&
+    chat.routine === "";
 
   return (
     <div className="s-sidebar-body" data-testid={`${prefix}sidebar`}>
@@ -271,12 +356,22 @@ export function Sidebar({ prefix, children }: { readonly prefix: string; readonl
           <Icon name="compose" size={15} />
           <span className="t-body s-grow">New chat</span>
           {keyboard && (
-            <span aria-hidden="true" className="t-key" data-testid={`${prefix}chat-new-keys`}>
+            <span
+              aria-hidden="true"
+              className="t-key"
+              data-testid={`${prefix}chat-new-keys`}
+            >
               ⌘N
             </span>
           )}
         </button>
-        <PlaceEntry id={`${prefix}home`} label="Home" onPress={goHome} selected={atHome} symbol="home" />
+        <PlaceEntry
+          id={`${prefix}home`}
+          label="Home"
+          onPress={goHome}
+          selected={atHome}
+          symbol="home"
+        />
         {!inCloud && (
           <PlaceEntry
             count={account.tricks.length}

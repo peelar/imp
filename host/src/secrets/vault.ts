@@ -65,6 +65,9 @@ const fields = compile(
   obj({ data: obj({ data: map(str()) }, { open: true }) }, { open: true })
 );
 
+/** Where the vault mints a token with the egress policy. */
+const MINT = "auth/token/create/imp-egress";
+
 const pathOf = (name: string) => `imp/${name}`;
 
 export function openVault(options: VaultOptions) {
@@ -129,7 +132,7 @@ export function openVault(options: VaultOptions) {
     },
     /** A new token that can only read values, valid for an hour unless renewed. */
     egressToken: async (): Promise<{ token: string; accessor: string }> => {
-      const what = "auth/token/create/imp-egress";
+      const what = MINT;
       const answer = await server.request("POST", what, {});
       const { auth } = answered(newToken, answer ?? "", what);
 
@@ -145,17 +148,9 @@ export function openVault(options: VaultOptions) {
     read: async (name: string): Promise<Readonly<Record<string, string>>> => {
       const what = `secret/data/${pathOf(name)}`;
 
-      const answer = await server.request(
-        "POST",
-        "auth/token/create/imp-egress",
-        {}
-      );
+      const answer = await server.request("POST", MINT, {});
 
-      const { auth } = answered(
-        newToken,
-        answer ?? "",
-        "auth/token/create/imp-egress"
-      );
+      const { auth } = answered(newToken, answer ?? "", MINT);
 
       try {
         await server.ready();

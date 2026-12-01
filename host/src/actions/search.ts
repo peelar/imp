@@ -104,14 +104,17 @@ export async function findActions(options: ActionsOptions, query: string) {
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean);
 
-  const found = settled
-    .flatMap((result) => (result.status === "fulfilled" ? result.value : []))
-    .flatMap(({ action, words: about }) => {
-      const haystack = about.join(" ").toLowerCase();
-      const score = words.filter((word) => haystack.includes(word)).length;
+  const scored = ({ action, words: about }: Found) => {
+    const haystack = about.join(" ").toLowerCase();
+    const score = words.filter((word) => haystack.includes(word)).length;
 
-      return words.length === 0 || score > 0 ? [{ score, action }] : [];
-    })
+    return words.length === 0 || score > 0 ? [{ score, action }] : [];
+  };
+
+  const found = settled
+    .flatMap((result) =>
+      result.status === "fulfilled" ? result.value.flatMap(scored) : []
+    )
     .toSorted((a, b) => b.score - a.score);
 
   return {

@@ -14,22 +14,32 @@ export type Json =
 /** What a write answers: whether it was done, and why not. */
 export type Reply = { readonly ok: boolean; readonly error: string };
 
+/** Who follows a read: `answer` hears each answer, `failed` why it stopped. */
+export type ReadListener = {
+  readonly answer: (value: Json) => void;
+  readonly failed: (why: string) => void;
+};
+
 export type AppData = {
-  /** Follows a read: `answer` with each answer, `failed` with why it stopped. Answers how to stop following it. */
+  /** Follows a read for `listener`. Answers how to stop following it. */
   readonly read: (
     name: string,
     args: readonly Json[],
-    answer: (value: Json) => void,
-    failed: (why: string) => void
+    listener: ReadListener
   ) => () => void;
   readonly write: (name: string, args: readonly Json[]) => Promise<Reply>;
 };
 
+/** What a read that never started answers to stop it, and what reports a read's failure where no screen listens. */
+const stopNothing = () => {
+  // There is nothing to stop or to tell.
+};
+
 const NO_DATA: AppData = {
-  read: (_name, _args, _answer, failed) => {
+  read: (_name, _args, { failed }) => {
     failed("This screen has no app to read.");
 
-    return () => undefined;
+    return stopNothing;
   },
   write: async () =>
     await Promise.resolve({ ok: false, error: "This screen has no app." }),
@@ -48,7 +58,7 @@ export const useOpenLink = () => useContext(OpenLinkContext);
 const ErrorContext = createContext<{
   readonly error: string;
   readonly report: (why: string) => void;
-}>({ error: "", report: () => undefined });
+}>({ error: "", report: stopNothing });
 
 export { ErrorContext as ReadErrorContext };
 
@@ -57,31 +67,41 @@ export function useReadError() {
 }
 
 /** A read, live: undefined until the first answer, then each answer the host sends after a write. */
-export function useRead<T = Json>(name: string, ...args: Json[]): T | undefined {
+export function useRead<T = Json>(
+  name: string,
+  ...args: Json[]
+): T | undefined {
   const data = useContext(DataContext);
   const { report } = useContext(ErrorContext);
-  const [value, setValue] = useState<{ readonly of: string; readonly answer: Json }>();
+
+  const [value, setValue] = useState<{
+    readonly of: string;
+    readonly answer: Json;
+  }>();
+
   const key = JSON.stringify([name, args]);
   // The read the effect follows: a new one only when its name or arguments change, not with every render's array.
   const asked = useRef({ name, args });
 
-  asked.current = { name, args };
+  // Runs before the effect below, so it follows the read this render asked for.
+  useEffect(() => {
+    asked.current = { name, args };
+  });
 
   useEffect(() => {
     const { name: following, args: given } = asked.current;
 
-    return data.read(
-      following,
-      given,
-      (answer) => {
+    return data.read(following, given, {
+      answer: (answer) => {
         report("");
         setValue({ of: key, answer });
       },
-      report
-    );
+      failed: report,
+    });
   }, [data, key, report]);
 
   // SAFETY: the screen names the shape its read answers; the kit cannot check an app's own types.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- an app's answer is JSON the kit cannot check against the screen's own type.
   return value?.of === key ? (value.answer as T) : undefined;
 }
 
@@ -93,7 +113,10 @@ export function useWrite(name: string) {
     try {
       return await data.write(name, args);
     } catch (cause) {
-      return { ok: false, error: cause instanceof Error ? cause.message : String(cause) };
+      return {
+        ok: false,
+        error: cause instanceof Error ? cause.message : String(cause),
+      };
     }
   };
 }

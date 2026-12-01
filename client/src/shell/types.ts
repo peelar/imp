@@ -16,10 +16,14 @@ export type ChatMessage = {
   readonly images: readonly string[];
 };
 
-export type ChatSummary = { readonly id: string; readonly title: string; readonly working: boolean };
+export type ChatSummary = {
+  readonly id: string;
+  readonly title: string;
+  readonly working: boolean;
+};
 
 /** A row's thread: `state` is "working", "ready" (its work ended and the person has not opened it) or "idle". */
-export type RowThread = {
+type RowThread = {
   readonly id: string;
   readonly app: string;
   readonly row: string;
@@ -69,12 +73,16 @@ export type Computer = {
   readonly containerProblem: string;
   readonly cloudAvailable: boolean;
   readonly sizes: readonly { readonly id: string; readonly label: string }[];
-  readonly devices: readonly { readonly id: string; readonly name: string; readonly problem: string }[];
+  readonly devices: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly problem: string;
+  }[];
   readonly tailnetError: string;
   readonly setupPrompt: string;
 };
 
-export type MemoryEntry = {
+type MemoryEntry = {
   readonly id: string;
   readonly title: string;
   readonly kind: string;
@@ -82,9 +90,18 @@ export type MemoryEntry = {
   readonly links: readonly string[];
 };
 
-export type Memory = { readonly name: string; readonly location: string; readonly entries: readonly MemoryEntry[] };
+type Memory = {
+  readonly name: string;
+  readonly location: string;
+  readonly entries: readonly MemoryEntry[];
+};
 
-export type SecretService = { readonly id: string; readonly label: string; readonly hosts: string; readonly env: string };
+type SecretService = {
+  readonly id: string;
+  readonly label: string;
+  readonly hosts: string;
+  readonly env: string;
+};
 
 export type Secret = {
   readonly name: string;
@@ -117,7 +134,7 @@ export type SecretRequest = {
   readonly detail: string;
 };
 
-export type SecretUse = {
+type SecretUse = {
   readonly id: string;
   readonly secret: string;
   readonly what: string;
@@ -126,7 +143,7 @@ export type SecretUse = {
   readonly when: string;
 };
 
-export type Secrets = {
+type Secrets = {
   /** "starting", "ready" or "failed". */
   readonly status: string;
   readonly error: string;
@@ -136,7 +153,7 @@ export type Secrets = {
   readonly services: readonly SecretService[];
 };
 
-export type Backup = {
+type Backup = {
   readonly git: boolean;
   /** "off", "starting" or "on". */
   readonly status: string;
@@ -167,7 +184,12 @@ export type McpServer = {
   readonly error: string;
 };
 
-export type Trick = { readonly name: string; readonly title: string; readonly site: string; readonly params: readonly string[] };
+type Trick = {
+  readonly name: string;
+  readonly title: string;
+  readonly site: string;
+  readonly params: readonly string[];
+};
 
 export type Routine = {
   readonly id: string;
@@ -193,7 +215,7 @@ export type Notice = {
   readonly at: number;
 };
 
-export type Flag = {
+type Flag = {
   readonly key: string;
   readonly label: string;
   readonly description: string;
@@ -201,7 +223,12 @@ export type Flag = {
   readonly next: boolean;
 };
 
-export type SharedApp = { readonly id: string; readonly name: string; readonly symbol: string; readonly shared: boolean };
+type SharedApp = {
+  readonly id: string;
+  readonly name: string;
+  readonly symbol: string;
+  readonly shared: boolean;
+};
 
 export type MacFolder = { readonly name: string; readonly path: string };
 
@@ -229,7 +256,10 @@ export type Account = {
   readonly model: string;
   readonly models: readonly string[];
   readonly computer: Computer;
-  readonly mac: { readonly folders: readonly MacFolder[]; readonly requests: readonly MacRequest[] };
+  readonly mac: {
+    readonly folders: readonly MacFolder[];
+    readonly requests: readonly MacRequest[];
+  };
   readonly memory: Memory;
   readonly secrets: Secrets;
   readonly backup: Backup;

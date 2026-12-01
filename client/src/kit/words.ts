@@ -5,7 +5,8 @@ export function plural(n: number, noun: string, many = `${noun}s`) {
   return `${n} ${n === 1 ? noun : many}`;
 }
 
-const day = (at: Date) => new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime();
+const day = (at: Date) =>
+  new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime();
 
 /** "Today 14:05", "Yesterday", "12 Nov", or "12 Nov 2025" for another year. */
 export function when(at: string | number | Date) {

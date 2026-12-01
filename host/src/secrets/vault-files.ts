@@ -117,8 +117,8 @@ initialize "imp" {
 
 /** Two different free ports. */
 async function twoPorts(): Promise<Ports> {
-  const api = await freePort();
-  let cluster = await freePort();
+  const [api, first] = await Promise.all([freePort(), freePort()]);
+  let cluster = first;
 
   while (cluster === api) {
     // oxlint-disable-next-line no-await-in-loop -- another port is asked for only when the last answer repeats the first.

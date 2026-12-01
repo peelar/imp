@@ -10,6 +10,7 @@ import { clientFile } from "../src/static.ts";
 const dir = mkdtempSync(path.join(tmpdir(), "imp-static-"));
 
 mkdirSync(path.join(dir, "assets"));
+
 mkdirSync(path.join(dir, "build"));
 
 writeFileSync(

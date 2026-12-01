@@ -82,6 +82,9 @@ function fakeGitHub() {
   return { answers, fetch };
 }
 
+/** A value a query binds. */
+type SqlValue = string | number | null;
+
 function appWith(fetch: AppContext["fetch"]): AppContext {
   const sql = new DatabaseSync(":memory:");
 
@@ -89,7 +92,7 @@ function appWith(fetch: AppContext["fetch"]): AppContext {
     sql.exec(migration);
   }
 
-  const run = (query: string, params: readonly (string | number | null)[]) => {
+  const run = (query: string, params: readonly SqlValue[]) => {
     const { changes, lastInsertRowid } = sql.prepare(query).run(...params);
 
     return {
@@ -103,11 +106,11 @@ function appWith(fetch: AppContext["fetch"]): AppContext {
     caller: "owner",
     fetch,
     db: {
-      all: async <T>(query: string, ...params: (string | number | null)[]) =>
+      all: async <T>(query: string, ...params: SqlValue[]) =>
         // SAFETY: each query's columns are the row type the app names.
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- node:sqlite types rows as records of values.
         sql.prepare(query).all(...params) as T[],
-      get: async <T>(query: string, ...params: (string | number | null)[]) =>
+      get: async <T>(query: string, ...params: SqlValue[]) =>
         // SAFETY: as for `all`.
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- node:sqlite types rows as records of values.
         (sql.prepare(query).get(...params) ?? null) as T | null,

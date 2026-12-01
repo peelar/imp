@@ -36,11 +36,8 @@ const ROLE: Record<TextRole, string> = {
   code: "t-code",
 };
 
-export const roleClass = (role: TextRole) => ROLE[role];
-
-/** The element a heading level or a block of text takes. */
-const tagOf = (level: number | undefined) =>
-  level === 1 ? "h1" : level === 2 ? "h2" : level === 3 ? "h3" : "p";
+/** The element each heading level takes. */
+const HEADING = { 1: "h1", 2: "h2", 3: "h3" } as const;
 
 export function Text({
   children,
@@ -61,7 +58,9 @@ export function Text({
   readonly level?: 1 | 2 | 3;
   readonly testId?: string;
 }) {
-  const Tag = tagOf(level);
+  // A block of text without a level is a paragraph.
+  const Tag = level === undefined ? "p" : HEADING[level];
+
   const classes = [
     "k-text",
     ROLE[role],
@@ -97,7 +96,7 @@ export function Headline({
   readonly level?: 1 | 2 | 3;
   readonly testId?: string;
 }) {
-  const Tag = level === 1 ? "h1" : level === 2 ? "h2" : "h3";
+  const Tag = HEADING[level];
 
   return (
     <Tag className={`k-headline k-headline-${size}`} data-testid={testId}>

@@ -112,12 +112,15 @@ export function described(stored: StoredSecret): Described | undefined {
 }
 
 /** A host as written, or the host of an address: "https://www.example.com/api" is "www.example.com". */
-export const hostName = (written: string) =>
-  written
+export function hostName(written: string) {
+  const [host = ""] = written
     .trim()
     .toLowerCase()
     .replace(/^[a-z][a-z0-9+.-]*:\/\//, "")
-    .replace(/[/?#].*$/, "");
+    .split(/[/?#]/u, 1);
+
+  return host;
+}
 
 /** Where a key the owner describes themselves goes: the hosts, header and variable they named. */
 function ownPlacement(name: string, input: KeyInput): Placed {
@@ -176,8 +179,10 @@ function placement(
 
 /** Why a key cannot go there: another secret already uses one of its variables, or one of its hosts' headers. */
 function conflict(others: readonly Described[], { rules, env }: Placement) {
+  const mine = new Set(env);
+
   for (const other of others) {
-    const shared = other.env.find((name) => env.includes(name));
+    const shared = other.env.find((name) => mine.has(name));
 
     if (shared) {
       return `${other.name} already uses ${shared}.`;

@@ -9,6 +9,9 @@ import { type Described, HOST, NAME, type Refused } from "./descriptions.ts";
 import { otpKey, otpLink, totp } from "./otp.ts";
 import type { Vault } from "./vault.ts";
 
+/** The fields a sign-in typed into, in words: "username and password". */
+const FIELDS = new Intl.ListFormat("en");
+
 /** What the owner fills in for a login in Settings. */
 export type LoginInput = {
   /** Empty: named after the site. */
@@ -161,8 +164,10 @@ export async function signIn(
   login: Described,
   { vault, machine, used }: SignInOptions
 ) {
-  const running = await machine();
-  const stored = await vault.read(login.name);
+  const [running, stored] = await Promise.all([
+    machine(),
+    vault.read(login.name),
+  ]);
 
   const filled = await fillLogin(await running.chrome(), {
     site: login.site,
@@ -195,7 +200,7 @@ export async function signIn(
     return filled.error;
   }
 
-  const typed = new Intl.ListFormat("en").format(filled.typed);
+  const typed = FIELDS.format(filled.typed);
 
   return `Typed the ${typed} on ${filled.url} and pressed Enter. The page is now ${filled.after || "loading"}. If it asks for more on the next page, call sign_in again; you never see what was typed.`;
 }

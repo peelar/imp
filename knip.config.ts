@@ -2,24 +2,30 @@ import type { KnipConfig } from "knip";
 
 // Unused files, exports and dependencies (pnpm lint:knip). Knip finds a workspace's entries in its package.json
 // scripts; these are the files that start in other ways.
+/** Each workspace's scripts, which run by hand or from its package.json. */
+const SCRIPTS = "scripts/*.ts";
+
 export default {
   workspaces: {
     ".": {
-      // The SDK is what an app's server.ts imports, so its exports are its API.
-      entry: ["scripts/*.ts", "sdk/app.ts"],
-      project: ["scripts/*.ts", "sdk/*.ts", "*.config.ts"],
-      // Ultracite's anti-slop oxlint plugin imports it without listing it.
-      ignoreDependencies: ["@oxlint/plugins"],
+      // The SDK is what an app's server.ts and app.tsx import, so its exports are its API.
+      entry: [SCRIPTS, "sdk/app.ts", "sdk/kit.ts"],
+      project: [SCRIPTS, "sdk/*.ts", "*.config.ts", "*.config.mjs"],
+      // Ultracite's Stylelint config names its property order by package, and asks for the SCSS and Less syntaxes only
+      // when a project has those files.
+      // sdk/kit.ts declares the kit's React types for the agent's apps, against the client's React.
+      ignoreDependencies: ["stylelint-config-idiomatic-order", "react"],
+      ignoreUnresolved: ["postcss-scss", "postcss-less"],
     },
     host: {
       // host/machine/ and the bridge client are copied to the agent's machine and run there (src/machine/runtime.ts).
       entry: [
-        "scripts/*.ts",
+        SCRIPTS,
         "test/*.test.ts",
         "machine/*.ts",
         "src/machine/bridge-client.ts",
       ],
-      project: ["src/**/*.ts", "scripts/*.ts", "test/*.ts", "machine/*.ts"],
+      project: ["src/**/*.ts", SCRIPTS, "test/*.ts", "machine/*.ts"],
       // The agent's template, which imports the SDK from the agent's workspace.
       ignore: ["src/studio/guide/starter/**"],
       // The egress tests make a certificate with the system's openssl.
@@ -27,18 +33,32 @@ export default {
     },
     cloud: {
       // Alchemy loads the stack, and the stack names the Worker's file. scripts/shipped.ts is run by hand.
-      entry: [
-        "alchemy.run.ts",
-        "src/worker.ts",
-        "scripts/*.ts",
-        "test/*.test.ts",
-      ],
-      project: ["*.ts", "src/**/*.ts", "scripts/*.ts", "test/*.ts"],
+      entry: ["alchemy.run.ts", "src/worker.ts", SCRIPTS, "test/*.test.ts"],
+      project: ["*.ts", "src/**/*.ts", SCRIPTS, "test/*.ts"],
     },
     client: {
-      // The shell's data module and each app's server code, which Exact and the host load.
-      entry: ["app.ts", "apps/*/server.ts"],
-      project: ["apps/*/server.ts"],
+      // The two pages the build bundles (the shell and an app's frame), each app's screen and server code, which the
+      // host builds and runs, the Mac app's main process and preload, and the walkthrough.
+      entry: [
+        "src/shell/main.tsx",
+        "src/frame/runtime.tsx",
+        // The app kit: what an app's screen imports as @imp/app, which the frame hands it at run time.
+        "src/kit/kit.ts",
+        "apps/*/app.tsx",
+        "apps/*/server.ts",
+        "desktop/main.ts",
+        "desktop/preload.ts",
+        "walkthrough/*.spec.ts",
+      ],
+      project: [
+        "src/**/*.{ts,tsx}",
+        "apps/*/*.{ts,tsx}",
+        "scripts/*.ts",
+        "desktop/*.ts",
+        "walkthrough/*.ts",
+      ],
+      // macOS's own tools, which the Mac app's build and the Mac walkthrough run.
+      ignoreBinaries: ["lipo", "sips", "iconutil", "screencapture"],
     },
   },
 } satisfies KnipConfig;

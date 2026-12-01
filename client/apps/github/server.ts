@@ -116,9 +116,10 @@ async function get(app: AppContext, pathAndQuery: string) {
   if (answer.status !== 200) {
     const message = text(rec(safeJson(answer.body)).message);
 
-    throw new Error(
-      `GitHub answered ${answer.status} to ${pathAndQuery.split("?")[0] ?? ""}${message ? `: ${message}` : ""}`
-    );
+    const [asked = ""] = pathAndQuery.split("?");
+    const why = message ? `: ${message}` : "";
+
+    throw new Error(`GitHub answered ${answer.status} to ${asked}${why}`);
   }
 
   return safeJson(answer.body);
@@ -314,13 +315,10 @@ function whyOf(row: Row) {
 
 /** The person's saved filters: the owners to show (none: every owner) and the repositories to hide, lowercase. */
 async function filtersOf(app: AppContext) {
-  const orgs = await app.db.all<{ org: string }>(
-    "SELECT org FROM orgs ORDER BY org"
-  );
-
-  const hidden = await app.db.all<{ repo: string }>(
-    "SELECT repo FROM hidden_repos ORDER BY repo"
-  );
+  const [orgs, hidden] = await Promise.all([
+    app.db.all<{ org: string }>("SELECT org FROM orgs ORDER BY org"),
+    app.db.all<{ repo: string }>("SELECT repo FROM hidden_repos ORDER BY repo"),
+  ]);
 
   return {
     orgs: orgs.map((row) => row.org),

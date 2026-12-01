@@ -9,7 +9,10 @@
           "glass": false,
           "fill-specializations": [
             { "value": { "solid": "srgb:0.05098,0.05098,0.05098,1.00000" } },
-            { "appearance": "dark", "value": { "solid": "srgb:0.96078,0.95686,0.94118,1.00000" } }
+            {
+              "appearance": "dark",
+              "value": { "solid": "srgb:0.96078,0.95686,0.94118,1.00000" }
+            }
           ],
           "position": { "scale": 0.74, "translation-in-points": [0, 26] }
         }

@@ -165,9 +165,11 @@ export async function writeKnownHosts(
   file: string,
   device: TailnetDevice
 ): Promise<void> {
-  const lines = device.hostKeys
-    .map((key) => key.trim())
-    .filter((key) => key !== "" && !/[\r\n]/.test(key));
+  const lines = device.hostKeys.flatMap((written) => {
+    const key = written.trim();
+
+    return key !== "" && !/[\r\n]/.test(key) ? [key] : [];
+  });
 
   await writeFile(
     file,

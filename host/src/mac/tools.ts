@@ -83,10 +83,13 @@ function size(bytes: number) {
 }
 
 /** What the imp reads of the Mac's answer to a request. */
+/** What the imp is told when the Mac's answer is not one it reads. */
+const UNREAD = "Your Mac answered something Imp does not read.";
+
 function said(op: MacOp, value: MacValue): string {
   if (op === "list") {
     if (!listed.check(value)) {
-      return "Your Mac answered something Imp does not read.";
+      return UNREAD;
     }
 
     const lines = value.entries.map((entry) =>
@@ -99,13 +102,11 @@ function said(op: MacOp, value: MacValue): string {
   }
 
   if (op === "read") {
-    return read.check(value)
-      ? value.text
-      : "Your Mac answered something Imp does not read.";
+    return read.check(value) ? value.text : UNREAD;
   }
 
   if (!placed.check(value)) {
-    return "Your Mac answered something Imp does not read.";
+    return UNREAD;
   }
 
   const done = {

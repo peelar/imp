@@ -146,8 +146,11 @@ export async function findContainerRuntime(): Promise<ContainerRuntime> {
 }
 
 /** The container's name: one per host and machine key, so two hosts on one machine never share a container. */
-const containerName = (secret: string, key: string) =>
-  `imp-${createHash("sha256").update(`${secret}:${key}`).digest("hex").slice(0, 12)}`;
+function containerName(secret: string, key: string) {
+  const hash = createHash("sha256").update(`${secret}:${key}`).digest("hex");
+
+  return `imp-${hash.slice(0, 12)}`;
+}
 
 /** Runs as root before the setup: the agent's user, with its home on the volume and sudo, as on any computer. */
 const PRELUDE = `set -e
@@ -157,7 +160,10 @@ chown ${USER}:${USER} ${HOME}
 echo '${USER} ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/${USER}
 `;
 
-const quote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`;
+/** `exec` that hands the command its input. */
+const EXEC = ["exec", "--interactive"] as const;
+
+const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 
 /** What the provider was told for an image: the setup to run, and the container's share of this machine. */
 type Prepared = {
@@ -269,7 +275,7 @@ async function setUp(box: Box, setup: Prepared["setup"]) {
   if (marker.stdout.trim() !== setup.digest) {
     await engine.ok(
       "The machine setup",
-      ["exec", "--interactive", "--user", "0", name, "bash", "-s"],
+      [...EXEC, "--user", "0", name, "bash", "-s"],
       PRELUDE + setup.script
     );
   }
@@ -285,7 +291,7 @@ async function agentd(box: Box, port: number): Promise<string> {
     return url;
   }
 
-  const exec = ["exec", "--interactive", "--user", USER, box.name];
+  const exec = [...EXEC, "--user", USER, box.name];
 
   await box.engine.ok(
     "Installing the machine runtime",
@@ -355,7 +361,7 @@ async function relay(
   const server = createServer((socket) => {
     const child = spawn(
       box.engine.cli.command,
-      ["exec", "--interactive", box.name, "node", "-e", RELAY, String(port)],
+      [...EXEC, box.name, "node", "-e", RELAY, String(port)],
       { stdio: ["pipe", "pipe", "ignore"] }
     );
 
@@ -389,11 +395,15 @@ function containerMachine(box: Box, size: MachineSize) {
   let pending: Promise<string> | undefined;
 
   /** agentd's base URL, with the container started and agentd answering. Calls made while one runs share it. */
-  const ready = async () =>
-    await (pending ??= (async () =>
-      await agentd(box, await up(box, size)))().finally(() => {
-      pending = undefined;
-    }));
+  const ready = async () => {
+    pending ??= up(box, size)
+      .then(async (started) => await agentd(box, started))
+      .finally(() => {
+        pending = undefined;
+      });
+
+    return await pending;
+  };
 
   const endpoints = async () =>
     agentdEndpoints({ url: await ready(), headers: {} }, box.token);
@@ -474,11 +484,14 @@ export function containerProvider(
     key,
     token: agentdToken(options.secret, `container:${key}`),
     // The container runs the CPU of the machine it is on.
-    runtime: async () =>
-      await (files ??= runtime({
+    runtime: async () => {
+      files ??= runtime({
         platform: "linux",
         arch: process.arch === "arm64" ? "arm64" : "x64",
-      })),
+      });
+
+      return await files;
+    },
   });
 
   return {

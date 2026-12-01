@@ -9,46 +9,46 @@
  */
 
 @font-face {
+  font-display: block;
   font-family: "Instrument Serif";
+  font-weight: 400;
   src: url("/assets/fonts/InstrumentSerif-Regular.ttf") format("truetype");
-  font-weight: 400;
-  font-display: block;
 }
 
 @font-face {
+  font-display: block;
   font-family: "Pinyon Script";
+  font-weight: 400;
   src: url("/assets/fonts/PinyonScript-Regular.ttf") format("truetype");
-  font-weight: 400;
-  font-display: block;
 }
 
 @font-face {
+  font-display: block;
   font-family: "Instrument Sans";
+  font-weight: 400 700;
   src: url("/assets/fonts/InstrumentSans.ttf") format("truetype");
-  font-weight: 400 700;
-  font-display: block;
 }
 
 @font-face {
+  font-display: block;
   font-family: "Instrument Sans";
-  src: url("/assets/fonts/InstrumentSans-Italic.ttf") format("truetype");
-  font-weight: 400 700;
   font-style: italic;
-  font-display: block;
+  font-weight: 400 700;
+  src: url("/assets/fonts/InstrumentSans-Italic.ttf") format("truetype");
 }
 
 @font-face {
+  font-display: block;
   font-family: "IBM Plex Mono";
-  src: url("/assets/fonts/IBMPlexMono-Regular.ttf") format("truetype");
   font-weight: 400;
-  font-display: block;
+  src: url("/assets/fonts/IBMPlexMono-Regular.ttf") format("truetype");
 }
 
 @font-face {
-  font-family: "IBM Plex Mono";
-  src: url("/assets/fonts/IBMPlexMono-Medium.ttf") format("truetype");
-  font-weight: 500;
   font-display: block;
+  font-family: "IBM Plex Mono";
+  font-weight: 500;
+  src: url("/assets/fonts/IBMPlexMono-Medium.ttf") format("truetype");
 }
 
 :root {
@@ -60,13 +60,13 @@
   --fill-preview: light-dark(#2341d6, #3550e0);
 
   /* Ink: text, what is secondary, what is unavailable, and text on a filled surface. */
-  --ink-strong: light-dark(#111111, #f2f2f0);
+  --ink-strong: light-dark(#111, #f2f2f0);
   --ink-muted: light-dark(#6b6b6b, #9b9b97);
   --ink-faint: light-dark(#a3a3a3, #64645f);
-  --ink-on-fill: #ffffff;
+  --ink-on-fill: #fff;
 
   /* Surfaces and lines. */
-  --surface-page: light-dark(#ffffff, #0d0d0d);
+  --surface-page: light-dark(#fff, #0d0d0d);
   --surface-soft: light-dark(#f3f3f1, #1b1b1a);
   --line-subtle: light-dark(#e4e4e1, #262625);
   --line-strong: light-dark(#c9c9c5, #3d3d3a);
@@ -81,7 +81,7 @@
   --ink-success: light-dark(#2aa84a, #30d158);
 
   /* The families, with what each falls back to before its file loads. */
-  --family-display: "Instrument Serif", "Iowan Old Style", Georgia, serif;
+  --family-display: "Instrument Serif", "Iowan Old Style", georgia, serif;
   --family-text: "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
   --family-script: "Pinyon Script", "Snell Roundhand", serif;
   --family-mono: "IBM Plex Mono", ui-monospace, monospace;
@@ -109,6 +109,7 @@
   --space-lg: 24px;
   --space-xl: 32px;
   --space-xxl: 48px;
+
   /* An app's page edge: the apps' column is --measure-page wide inside it, centered. */
   --space-page: 20px;
 
@@ -116,13 +117,20 @@
   --measure-form: 28rem;
   --measure-note: 34rem;
   --measure-page: 46rem;
+
   /* A wide window's columns: the sidebar beside every page, and the chat beside an app. */
   --measure-sidebar: 17rem;
   --measure-chat: 23rem;
+
   /* How tall the bar across the top of each of those columns is, so their rules meet. */
   --measure-bar: 3.5rem;
+
+  /* The small icon a chat's activity line starts with (chat.tsx); its reason lines up after it. */
+  --measure-icon-sm: 13px;
+
   /* Where the Mac app's first bar starts, right of the window's traffic lights. */
   --measure-traffic-lights: 6rem;
+
   /* The control sizes: a symbol button in a bar, and the composer's send. */
   --measure-control: 2rem;
   --measure-icon-button: 2.125rem;

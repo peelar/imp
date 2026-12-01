@@ -2,12 +2,42 @@
 // stdout: meetings and dictation, which only macOS's own frameworks do. Where there is no helper (a checkout on Linux,
 // or one not built yet) every request fails plainly, and the shell offers neither.
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { access } from "node:fs/promises";
 import path from "node:path";
 import { createInterface } from "node:readline";
+import {
+  arr,
+  bool,
+  compile,
+  int,
+  map,
+  nul,
+  num,
+  obj,
+  opt,
+  recursive,
+  str,
+  union,
+} from "@earendil-works/pi-schema";
 import { app } from "electron";
+import type { Json } from "../../sdk/app.ts";
 
-type Pending = { readonly resolve: (value: unknown) => void; readonly reject: (error: Error) => void };
+const json = recursive<Json>("json", (self) =>
+  union([nul(), bool(), num(), str(), arr(self), map(self)])
+);
+
+/** A line from the helper: an event it sends on its own, or its answer to a request. */
+const fromHelper = compile(
+  union([
+    obj({ event: str(), value: json }),
+    obj({ id: int(), ok: bool(), value: opt(json), error: opt(str()) }),
+  ])
+);
+
+type Pending = {
+  readonly resolve: (value: Json) => void;
+  readonly reject: (error: Error) => void;
+};
 
 /** Where the built helper is: in the app's Resources, or helper/build in a checkout. */
 const helperPath = () =>
@@ -15,25 +45,38 @@ const helperPath = () =>
     ? path.join(process.resourcesPath, "ImpHelper")
     : path.join(import.meta.dirname, "..", "helper", "build", "ImpHelper");
 
+/** Whether `file` is there; the helper is built only on a Mac. */
+async function present(file: string) {
+  try {
+    await access(file);
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export class Helper {
   #child: ChildProcessWithoutNullStreams | undefined;
   #next = 0;
   readonly #pending = new Map<number, Pending>();
-  readonly #listeners = new Map<string, Set<(value: unknown) => void>>();
+  readonly #listeners = new Map<string, Set<(value: Json) => void>>();
 
   /** Whether there is a helper to ask. */
   get available() {
     return this.#child !== undefined;
   }
 
-  start(data: string, agent: boolean) {
+  async start(data: string, agent: boolean) {
     const file = helperPath();
 
-    if (process.platform !== "darwin" || !existsSync(file)) {
+    if (process.platform !== "darwin" || !(await present(file))) {
       return;
     }
 
-    const child = spawn(file, [data], { env: { ...process.env, IMP_HELPER_AGENT: agent ? "1" : "" } });
+    const child = spawn(file, [data], {
+      env: { ...process.env, IMP_HELPER_AGENT: agent ? "1" : "" },
+    });
 
     this.#child = child;
     createInterface({ input: child.stdout }).on("line", (line) => {
@@ -44,53 +87,49 @@ export class Helper {
     });
     child.on("exit", () => {
       this.#child = undefined;
+
       for (const waiting of this.#pending.values()) {
         waiting.reject(new Error("The helper stopped."));
       }
+
       this.#pending.clear();
     });
   }
 
   #line(line: string) {
-    let message: unknown;
+    let parsed: unknown;
 
     try {
-      message = JSON.parse(line);
+      parsed = JSON.parse(line);
     } catch {
       return;
     }
 
-    if (typeof message !== "object" || message === null) {
+    if (!fromHelper.check(parsed)) {
       return;
     }
 
-    if ("event" in message && typeof message.event === "string") {
-      const value = "value" in message ? message.value : undefined;
-
-      for (const listener of this.#listeners.get(message.event) ?? []) {
-        listener(value);
+    if ("event" in parsed) {
+      for (const listener of this.#listeners.get(parsed.event) ?? []) {
+        listener(parsed.value);
       }
 
       return;
     }
 
-    const id = "id" in message ? message.id : undefined;
-    const waiting = typeof id === "number" ? this.#pending.get(id) : undefined;
+    const waiting = this.#pending.get(parsed.id);
 
-    if (!waiting || typeof id !== "number") {
-      return;
-    }
+    this.#pending.delete(parsed.id);
 
-    this.#pending.delete(id);
-    if ("ok" in message && message.ok === true) {
-      waiting.resolve("value" in message ? message.value : undefined);
+    if (parsed.ok) {
+      waiting?.resolve(parsed.value ?? null);
     } else {
-      waiting.reject(new Error("error" in message && typeof message.error === "string" ? message.error : "The helper refused."));
+      waiting?.reject(new Error(parsed.error ?? "The helper refused."));
     }
   }
 
-  /** Asks the helper to do `op`, such as \"meeting.start\", and answers what it answers. */
-  async ask(op: string, args: Record<string, unknown> = {}): Promise<unknown> {
+  /** Asks the helper to do `op`, such as "meeting.start", and answers what it answers. */
+  async ask(op: string, args: Readonly<Record<string, Json>> = {}) {
     const child = this.#child;
 
     if (!child) {
@@ -100,7 +139,7 @@ export class Helper {
     this.#next += 1;
 
     const id = this.#next;
-    const { promise, resolve, reject } = Promise.withResolvers<unknown>();
+    const { promise, resolve, reject } = Promise.withResolvers<Json>();
 
     this.#pending.set(id, { resolve, reject });
     child.stdin.write(`${JSON.stringify({ ...args, id, op })}\n`);
@@ -108,8 +147,8 @@ export class Helper {
     return await promise;
   }
 
-  /** Follows an event the helper sends on its own, such as \"meeting\" or \"heard\". */
-  on(event: string, listener: (value: unknown) => void) {
+  /** Follows an event the helper sends on its own, such as "meeting" or "heard". */
+  on(event: string, listener: (value: Json) => void) {
     const all = this.#listeners.get(event) ?? new Set();
 
     all.add(listener);

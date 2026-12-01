@@ -2,41 +2,60 @@
 // top of the page while a call is noticed, recorded or transcribed, and the sidebar's Record a meeting. Once the
 // transcript is written it goes to the host, which gives it to the imp in a conversation of its own, and the Mac lets
 // it go.
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../kit/controls.tsx";
 import { Icon } from "../kit/icon.tsx";
 import { call } from "./live.ts";
-import { type Meeting, native } from "./native.ts";
+import { nothingToUndo } from "./env.ts";
+import { type Meeting, type Native, native } from "./native.ts";
 import type { Reply } from "./types.ts";
+import { runOn } from "./use-call.ts";
 
 /** Whether the bar shows: a call to answer, a recording, a transcription, or one that failed. */
 export const meetingShown = (m: Meeting | undefined) =>
-  m !== undefined && m.available && ["offered", "recording", "transcribing", "failed"].includes(m.phase);
+  m !== undefined &&
+  m.available &&
+  ["offered", "recording", "transcribing", "failed"].includes(m.phase);
 
-const headline = (m: Meeting) =>
-  m.phase === "offered"
-    ? `${m.app} call. Transcribe it?`
-    : m.phase === "recording"
-      ? `Recording ${m.title}`
-      : m.phase === "transcribing"
-        ? `Transcribing ${m.title}`
-        : "The meeting couldn't be transcribed";
+function headline(m: Meeting) {
+  if (m.phase === "offered") {
+    return `${m.app} call. Transcribe it?`;
+  }
 
-const line = (m: Meeting) =>
-  m.phase === "offered"
-    ? "Imp records both sides on this Mac, transcribes them here and hands your imp the transcript. Tell the others you're recording."
-    : m.phase === "recording"
-      ? m.note || "On this Mac. Tell the others you're recording."
-      : m.phase === "transcribing"
-        ? "On this Mac. Your imp gets the transcript in a thread of its own."
-        : m.error;
+  if (m.phase === "recording") {
+    return `Recording ${m.title}`;
+  }
+
+  return m.phase === "transcribing"
+    ? `Transcribing ${m.title}`
+    : "The meeting couldn't be transcribed";
+}
+
+function line(m: Meeting) {
+  if (m.phase === "offered") {
+    return "Imp records both sides on this Mac, transcribes them here and hands your imp the transcript. Tell the others you're recording.";
+  }
+
+  if (m.phase === "recording") {
+    return m.note || "On this Mac. Tell the others you're recording.";
+  }
+
+  return m.phase === "transcribing"
+    ? "On this Mac. Your imp gets the transcript in a thread of its own."
+    : m.error;
+}
 
 const twoDigits = (n: number) => String(n).padStart(2, "0");
 
 /** A meeting as the host takes it (`chatMeeting`): its title, when it began, how many minutes, and its transcript. */
-export function handOver(m: Meeting) {
+function handOver(m: Meeting) {
   const start = new Date(m.startedAt);
-  const day = start.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
+  const day = start.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
 
   return {
     title: m.title,
@@ -55,51 +74,98 @@ export function useMeeting(signedIn: boolean, opened: () => void) {
   const handed = useRef("");
   const told = useRef(opened);
 
-  told.current = opened;
+  // The latest `opened`, for a transcript handed over after this render.
+  useEffect(() => {
+    told.current = opened;
+  });
 
   useEffect(() => {
-    if (!native || !signedIn) {
-      return undefined;
+    const mac = native;
+
+    if (!mac || !signedIn) {
+      return nothingToUndo;
     }
 
-    void native.meeting().then(setMeeting);
-    void native.meetingDo("watch", "on").then(setMeeting);
+    let current = true;
 
-    return native.onMeeting(setMeeting);
+    // How the meeting stands now, and once the Mac watches for calls: each shown as it arrives.
+    const show = async (asked: Promise<Meeting>) => {
+      const now = await asked;
+
+      if (current) {
+        setMeeting(now);
+      }
+    };
+
+    runOn("meeting", show(mac.meeting()));
+    runOn("meeting watch", show(mac.meetingDo("watch", "on")));
+
+    const stop = mac.onMeeting(setMeeting);
+
+    return () => {
+      current = false;
+      stop();
+    };
   }, [signedIn]);
 
-  useEffect(() => {
-    if (!native || !meeting || meeting.phase !== "done" || meeting.transcript === "" || handed.current === meeting.id) {
+  /** Hands a written transcript to the host, then lets the Mac forget it and opens its conversation. */
+  const deliver = useCallback(async (done: Meeting, mac: Native) => {
+    const reply = await call<Reply>("chatMeeting", [handOver(done)]);
+
+    if (!reply.ok) {
+      handed.current = "";
+
       return;
     }
 
-    handed.current = meeting.id;
-    void call<Reply>("chatMeeting", [handOver(meeting)]).then(async (reply) => {
-      if (reply.ok && native) {
-        setMeeting(await native.meetingDo("forget", ""));
-        told.current();
-      } else {
-        handed.current = "";
-      }
-    });
-  }, [meeting]);
+    setMeeting(await mac.meetingDo("forget", ""));
+    told.current();
+  }, []);
+
+  useEffect(() => {
+    const ready =
+      meeting?.phase === "done" &&
+      meeting.transcript !== "" &&
+      handed.current !== meeting.id;
+
+    if (native && meeting && ready) {
+      handed.current = meeting.id;
+      runOn("chatMeeting", deliver(meeting, native));
+    }
+  }, [meeting, deliver]);
 
   return meeting;
 }
 
 const act = (op: string, value = "") => {
-  void native?.meetingDo(op, value);
+  if (native) {
+    runOn(`meeting ${op}`, native.meetingDo(op, value));
+  }
 };
 
 export function MeetingBar({ meeting }: { readonly meeting: Meeting }) {
-  const live = meeting.phase === "recording" || meeting.phase === "transcribing";
-  const tone = meeting.phase === "recording" || meeting.phase === "failed" ? "danger" : "accent";
+  const live =
+    meeting.phase === "recording" || meeting.phase === "transcribing";
+
+  const tone =
+    meeting.phase === "recording" || meeting.phase === "failed"
+      ? "danger"
+      : "accent";
 
   return (
-    <div className={`s-meeting-bar${meeting.phase === "failed" ? " s-failed" : ""}`} data-testid="meeting-bar" role="status">
-      <span aria-hidden="true" className={`k-mark k-mark-8 k-mark-${tone}${live ? " pulses" : ""}`} />
+    <output
+      className={`s-meeting-bar${meeting.phase === "failed" ? " s-failed" : ""}`}
+      data-testid="meeting-bar"
+    >
+      <span
+        aria-hidden="true"
+        className={`k-mark k-mark-8 k-mark-${tone}${live ? " pulses" : ""}`}
+      />
       <div className="s-stack s-gap-xxs s-grow">
-        <span className="t-label ink-strong one-line" data-testid="meeting-headline">
+        <span
+          className="t-label ink-strong one-line"
+          data-testid="meeting-headline"
+        >
           {headline(meeting)}
         </span>
         <span className="t-small ink-muted one-line" data-testid="meeting-line">
@@ -108,32 +174,63 @@ export function MeetingBar({ meeting }: { readonly meeting: Meeting }) {
       </div>
       {meeting.phase === "offered" && (
         <>
-          <Button onPress={() => act("dismiss")} testId="meeting-dismiss" variant="quiet">
+          <Button
+            onPress={() => {
+              act("dismiss");
+            }}
+            testId="meeting-dismiss"
+            variant="quiet"
+          >
             Not now
           </Button>
-          <Button onPress={() => act("start")} testId="meeting-record" variant="primary">
+          <Button
+            onPress={() => {
+              act("start");
+            }}
+            testId="meeting-record"
+            variant="primary"
+          >
             Transcribe
           </Button>
         </>
       )}
       {meeting.phase === "recording" && (
-        <Button onPress={() => act("stop")} testId="meeting-stop" variant="danger">
+        <Button
+          onPress={() => {
+            act("stop");
+          }}
+          testId="meeting-stop"
+          variant="danger"
+        >
           Stop and transcribe
         </Button>
       )}
       {meeting.phase === "failed" && (
-        <Button onPress={() => act("forget")} testId="meeting-dismiss" variant="quiet">
+        <Button
+          onPress={() => {
+            act("forget");
+          }}
+          testId="meeting-dismiss"
+          variant="quiet"
+        >
           Dismiss
         </Button>
       )}
-    </div>
+    </output>
   );
 }
 
 /** The sidebar's way to record a meeting no call app announced. */
 export function MeetingEntry({ prefix }: { readonly prefix: string }) {
   return (
-    <button className="s-place" data-testid={`${prefix}meeting-start`} onClick={() => act("start")} type="button">
+    <button
+      className="s-place"
+      data-testid={`${prefix}meeting-start`}
+      onClick={() => {
+        act("start");
+      }}
+      type="button"
+    >
       <Icon name="microphone" size={15} />
       <span className="t-body s-grow">Record a meeting</span>
     </button>

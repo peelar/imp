@@ -70,7 +70,8 @@ test("a reply the imp finishes and a key it asks for are notices that say what t
   const [reply] = await noticesWhen((list) => list.length === 1);
   const current = await first("chat");
 
-  assert.ok(isRow(reply) && isRow(current));
+  assert.ok(isRow(reply));
+  assert.ok(isRow(current));
   assert.deepEqual(told(reply), {
     kind: "reply",
     title: "Please reply: **Booked** the 9:41 to Kraków.",
@@ -121,7 +122,8 @@ test("a routine's run is a notice of what it found, and a run that found nothing
   const [quiet, trains] = await routinesNow();
   const before = await noticesWhen(() => true);
 
-  assert.ok(isRow(quiet) && isRow(trains));
+  assert.ok(isRow(quiet));
+  assert.ok(isRow(trains));
   assert.deepEqual(await call("routinesRun", [quiet.id ?? ""]), done);
   assert.deepEqual(await call("routinesRun", [trains.id ?? ""]), done);
 

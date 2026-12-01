@@ -4,10 +4,10 @@
 // build to whoever has signed in, and sends every other request under /api to the signed-in person's own Imp object.
 // Every request runs it before the build's files, so the shell itself is only for people signed in.
 import { auth, type AuthEnv, MAC_PAGE } from "./auth.ts";
-import { ACCOUNT_HEADER, EMAIL_HEADER, Imp } from "./imp.ts";
+import { ACCOUNT_HEADER, EMAIL_HEADER, type Imp } from "./imp.ts";
 import { landing, macPage } from "./landing.ts";
 
-export { Imp };
+export { Imp } from "./imp.ts";
 
 type Env = AuthEnv & {
   readonly IMP: DurableObjectNamespace<Imp>;
@@ -47,7 +47,8 @@ async function shellFile(request: Request, assets: Fetcher | undefined) {
  * sends no cookie, and a font crosses origins only where the server allows it. They are the open shell's own files,
  * the same for everyone, and nothing personal.
  */
-const PUBLIC_FILES = /^\/(?:assets\/(?:fonts|art|icons)\/|build\/|frame\.html$)/;
+const PUBLIC_FILES =
+  /^\/(?:assets\/(?:fonts|art|icons)\/|build\/|frame\.html$)/;
 
 /** A public file, readable from an app's frame. A response a binding answered has fixed headers, so it is copied. */
 async function publicFile(request: Request, assets: Fetcher) {
@@ -57,6 +58,7 @@ async function publicFile(request: Request, assets: Fetcher) {
   const answer = await assets.fetch(
     url.pathname === "/frame.html" ? new URL("/frame", url) : request
   );
+
   const file = new Response(answer.body, answer);
 
   file.headers.set("access-control-allow-origin", "*");

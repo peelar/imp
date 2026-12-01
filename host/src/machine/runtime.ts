@@ -257,7 +257,7 @@ export async function healthy(
       signal: signal ?? null,
     });
 
-    return (await response.text()) === expected;
+    return response.ok && (await response.text()) === expected;
   } catch {
     return false;
   }

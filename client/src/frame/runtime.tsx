@@ -3,31 +3,43 @@
 // script; the frame runs it and renders its default export, and every read, write and link goes back over the bridge.
 import * as React from "react";
 import * as jsx from "react/jsx-runtime";
-import { Component, type ReactNode, useCallback, useMemo, useState } from "react";
+import { Component, useCallback, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { type AppData, DataContext, type Json, OpenLinkContext, ReadErrorContext, type Reply } from "../kit/data.tsx";
+import {
+  type AppData,
+  DataContext,
+  OpenLinkContext,
+  type ReadListener,
+  ReadErrorContext,
+  type Reply,
+} from "../kit/data.tsx";
 import { kit } from "../kit/kit.ts";
 import { artSource, Callout } from "../kit/layout.tsx";
 import "../design/tokens.css";
 import "../design/look.css";
 import "../kit/kit.css";
 import "./frame.css";
-import { type FrameMessage, shellMessage } from "./bridge.ts";
+import {
+  type FrameMessage,
+  isFromShell,
+  isText,
+  shellMessage,
+} from "./bridge.ts";
 
 const say = (message: FrameMessage) => {
   window.parent.postMessage(message, "*");
 };
 
 let next = 0;
-const reads = new Map<number, { readonly answer: (value: Json) => void; readonly failed: (why: string) => void }>();
+const reads = new Map<number, ReadListener>();
 const writes = new Map<number, (reply: Reply) => void>();
 
 const data: AppData = {
-  read(name, args, answer, failed) {
+  read(name, args, listener) {
     next += 1;
     const id = next;
 
-    reads.set(id, { answer, failed });
+    reads.set(id, listener);
     say({ type: "read", id, name, args: [...args] });
 
     return () => {
@@ -47,22 +59,24 @@ const openLink = (url: string) => {
   say({ type: "open", url });
 };
 
-window.addEventListener("imp:open", (event) => {
-  if (event instanceof CustomEvent && typeof event.detail === "string") {
-    openLink(event.detail);
-  }
-});
-
 /** A screen that throws as it renders says what went wrong, in place of the screen, and tells the shell. */
-class Boundary extends Component<{ readonly children: ReactNode }, { readonly error: string }> {
-  override state = { error: "" };
+type BoundaryProps = {
+  readonly children: React.JSX.Element;
+  readonly onFailed: (why: string) => void;
+};
+
+class Boundary extends Component<BoundaryProps, { readonly error: string }> {
+  constructor(props: BoundaryProps) {
+    super(props);
+    this.state = { error: "" };
+  }
 
   static getDerivedStateFromError(cause: unknown) {
     return { error: cause instanceof Error ? cause.message : String(cause) };
   }
 
   override componentDidCatch(cause: unknown) {
-    say({ type: "failed", why: cause instanceof Error ? cause.message : String(cause) });
+    this.props.onFailed(cause instanceof Error ? cause.message : String(cause));
   }
 
   override render() {
@@ -81,9 +95,11 @@ class Boundary extends Component<{ readonly children: ReactNode }, { readonly er
 
 function Screen({ view }: { readonly view: React.ComponentType }) {
   const [error, setError] = useState("");
+
   const report = useCallback((why: string) => {
     setError(why);
   }, []);
+
   const errors = useMemo(() => ({ error, report }), [error, report]);
   const View = view;
 
@@ -91,7 +107,11 @@ function Screen({ view }: { readonly view: React.ComponentType }) {
     <DataContext value={data}>
       <OpenLinkContext value={openLink}>
         <ReadErrorContext value={errors}>
-          <Boundary>
+          <Boundary
+            onFailed={(why) => {
+              say({ type: "failed", why });
+            }}
+          >
             <View />
           </Boundary>
         </ReadErrorContext>
@@ -103,52 +123,79 @@ function Screen({ view }: { readonly view: React.ComponentType }) {
 const runtime = { React, jsx, kit };
 const root = createRoot(document.querySelector("#root") ?? document.body);
 
+/** Whether the screen's script left a module of exports: it defines `__impScreen` as one (host/src/studio/screens.ts). */
+const isModule = (
+  exported: unknown
+): exported is { readonly default: unknown } =>
+  typeof exported === "object" && exported !== null && "default" in exported;
+
+/** Whether a screen's default export is a component: a function exported as a screen's default is the one its file declares. */
+const isScreen = (exported: unknown): exported is React.ComponentType =>
+  typeof exported === "function";
+
 /** Renders the default export the screen's script put on `__impScreen`. */
 function show() {
-  const exported: unknown = Reflect.get(globalThis, "__impScreen");
-  const view: unknown = typeof exported === "object" && exported !== null ? Reflect.get(exported, "default") : undefined;
+  const exported = "__impScreen" in window ? window.__impScreen : undefined;
+  const view = isModule(exported) ? exported.default : undefined;
 
-  if (typeof view !== "function") {
+  if (!isScreen(view)) {
     say({ type: "failed", why: "app.tsx has no default export to show." });
 
     return;
   }
 
-  // SAFETY: a function exported as a screen's default is the component the screen's file declares.
-  root.render(<Screen view={view as React.ComponentType} />);
+  root.render(<Screen view={view} />);
 }
 
 /** Runs the screen's script, which the host built and the shell sent, as a script of the frame's own. */
-function load(code: string) {
+async function load(code: string) {
   Reflect.set(globalThis, "__impRuntime", runtime);
 
   const script = document.createElement("script");
-  const url = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
 
-  script.src = url;
-  script.addEventListener("load", () => {
+  const url = URL.createObjectURL(
+    new Blob([code], { type: "text/javascript" })
+  );
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      script.addEventListener("load", () => {
+        resolve();
+      });
+      script.addEventListener("error", () => {
+        reject(new Error("The screen's script did not load."));
+      });
+      script.src = url;
+      document.head.append(script);
+    });
+  } finally {
     URL.revokeObjectURL(url);
-    show();
-  });
-  script.addEventListener("error", () => {
-    say({ type: "failed", why: "The screen's script did not load." });
-  });
-  document.head.append(script);
+  }
+
+  show();
 }
 
-window.addEventListener("message", (event) => {
+/** Answers the shell: a screen to load, the colour scheme, and the answers to the screen's reads and writes. */
+function hear(event: MessageEvent) {
   if (event.source !== window.parent) {
     return;
   }
 
-  const message = shellMessage(event.data);
+  const message = isFromShell(event.data)
+    ? shellMessage(event.data)
+    : undefined;
 
   if (message?.type === "load") {
-    document.documentElement.dataset["scheme"] = message.scheme;
+    document.documentElement.dataset.scheme = message.scheme;
     artSource.base = message.assets;
-    load(message.code);
+    load(message.code).catch((cause: unknown) => {
+      say({
+        type: "failed",
+        why: cause instanceof Error ? cause.message : String(cause),
+      });
+    });
   } else if (message?.type === "scheme") {
-    document.documentElement.dataset["scheme"] = message.scheme;
+    document.documentElement.dataset.scheme = message.scheme;
   } else if (message?.type === "answer") {
     reads.get(message.id)?.answer(message.value);
   } else if (message?.type === "unanswered") {
@@ -157,6 +204,17 @@ window.addEventListener("message", (event) => {
     writes.get(message.id)?.(message.reply);
     writes.delete(message.id);
   }
-});
+}
 
-say({ type: "ready" });
+/** Starts the frame: listens to the shell and to the kit's links, and tells the shell it is ready. */
+function start() {
+  window.addEventListener("imp:open", (event) => {
+    if (event instanceof CustomEvent && isText(event.detail)) {
+      openLink(event.detail);
+    }
+  });
+  window.addEventListener("message", hear);
+  say({ type: "ready" });
+}
+
+start();

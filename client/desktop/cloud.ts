@@ -3,8 +3,9 @@
 // browser, and polling then gets a session token. The token is kept encrypted by the Keychain (Electron's
 // safeStorage), with the origin it is for, and goes in an Authorization header only to that origin (serve.ts), so
 // another host never sees it and the page never holds it. A self-hosted host needs none, and is sent none.
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { compile, obj, opt, type Static, str } from "@earendil-works/pi-schema";
 import { app, net, safeStorage } from "electron";
 
 const MAC_CLIENT = "imp-mac";
@@ -12,83 +13,118 @@ const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
 
 const sessionFile = () => path.join(app.getPath("userData"), "cloud-session");
 
+const sessionSchema = compile(obj({ origin: str(), token: str() }));
+
 type Session = { readonly origin: string; readonly token: string };
 
-let kept: Session | undefined;
+/** What the cloud's device steps answer; each field only where that step and outcome give it. */
+const deviceSchema = obj(
+  {
+    device_code: opt(str()),
+    user_code: opt(str()),
+    verification_uri_complete: opt(str()),
+    access_token: opt(str()),
+    error: opt(str()),
+  },
+  { open: true }
+);
 
-function readSession(): Session | undefined {
+const deviceAnswer = compile(deviceSchema);
+
+type DeviceAnswer = Static<typeof deviceSchema>;
+
+/** The session, once read from the Keychain; undefined before it is read, null when there is none. */
+let kept: Session | null | undefined;
+
+async function readSession() {
   try {
-    const value: unknown = JSON.parse(safeStorage.decryptString(readFileSync(sessionFile())));
+    const { result } = await safeStorage.decryptStringAsync(
+      await readFile(sessionFile())
+    );
 
-    if (
-      typeof value === "object" &&
-      value !== null &&
-      "origin" in value &&
-      "token" in value &&
-      typeof value.origin === "string" &&
-      typeof value.token === "string"
-    ) {
-      return { origin: value.origin, token: value.token };
-    }
+    const value: unknown = JSON.parse(result);
+
+    return sessionSchema.check(value) ? value : null;
   } catch {
     // None kept, or one this Mac can't read: the cloud refuses, and the person signs in again.
+    return null;
   }
-
-  return undefined;
 }
 
 /** The Authorization header for a request to `origin`: the session kept for it, and none for any other. */
-export function sessionHeader(origin: string): Record<string, string> {
-  kept ??= readSession();
+export async function sessionHeader(
+  origin: string
+): Promise<Record<string, string>> {
+  kept ??= await readSession();
 
-  return kept && kept.origin === origin ? { authorization: `Bearer ${kept.token}` } : {};
+  return kept?.origin === origin
+    ? { authorization: `Bearer ${kept.token}` }
+    : {};
 }
 
-function keep(session: Session) {
+async function keep(session: Session) {
   kept = session;
-  if (safeStorage.isEncryptionAvailable()) {
-    writeFileSync(sessionFile(), safeStorage.encryptString(JSON.stringify(session)), { mode: 0o600 });
+
+  if (await safeStorage.isAsyncEncryptionAvailable()) {
+    await writeFile(
+      sessionFile(),
+      await safeStorage.encryptStringAsync(JSON.stringify(session)),
+      { mode: 0o600 }
+    );
   }
 }
 
-export function forgetSession() {
-  kept = undefined;
-  rmSync(sessionFile(), { force: true });
+export async function forgetSession() {
+  kept = null;
+  await rm(sessionFile(), { force: true });
 }
 
-async function ask(origin: string, step: string, body: object) {
+type DeviceRequest = {
+  readonly client_id: string;
+  readonly grant_type?: string;
+  readonly device_code?: string;
+};
+
+async function ask(origin: string, step: string, body: DeviceRequest) {
   const response = await net.fetch(`${origin}/api/auth/${step}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(30_000),
   });
-  const reply: unknown = await response.json().catch(() => ({}));
 
-  return { status: response.status, reply: typeof reply === "object" && reply !== null ? reply : {} };
+  const reply: unknown = await response.json().catch(() => null);
+  const empty: DeviceAnswer = {};
+
+  return {
+    status: response.status,
+    reply: deviceAnswer.check(reply) ? reply : empty,
+  };
 }
-
-const text = (reply: object, key: string) => {
-  const value: unknown = key in reply ? Reflect.get(reply, key) : undefined;
-
-  return typeof value === "string" ? value : "";
-};
 
 /** The secret half of the code the person is allowing, while they are; it never leaves the main process. */
 let deviceCode = "";
 
 /** A new code to show, and the cloud's page that allows it. */
 export async function cloudSignIn(origin: string) {
-  const failed = { code: "", url: "", error: "Imp's cloud couldn't start signing in. Try again." };
+  const failed = {
+    code: "",
+    url: "",
+    error: "Imp's cloud couldn't start signing in. Try again.",
+  };
 
   try {
-    const { status, reply } = await ask(origin, "device/code", { client_id: MAC_CLIENT });
-    const url = text(reply, "verification_uri_complete");
-    const code = text(reply, "user_code");
+    const { status, reply } = await ask(origin, "device/code", {
+      client_id: MAC_CLIENT,
+    });
 
-    deviceCode = text(reply, "device_code");
+    const { user_code: code = "", verification_uri_complete: url = "" } = reply;
 
-    return status === 200 && deviceCode !== "" && code !== "" && url.startsWith(`${origin}/`)
+    deviceCode = reply.device_code ?? "";
+
+    const usable = status === 200 && deviceCode !== "" && code !== "";
+
+    return usable && url.startsWith(`${origin}/`)
       ? { code, url, error: "" }
       : failed;
   } catch {
@@ -96,10 +132,10 @@ export async function cloudSignIn(origin: string) {
   }
 }
 
-const ENDED: Record<string, string> = {
-  access_denied: "This Mac wasn't allowed. Sign in again to allow it.",
-  expired_token: "That code ran out. Sign in again for a new one.",
-};
+const ENDED = new Map([
+  ["access_denied", "This Mac wasn't allowed. Sign in again to allow it."],
+  ["expired_token", "That code ran out. Sign in again for a new one."],
+]);
 
 /** Whether the person has allowed the code yet: "waiting", "in" (the session is kept), or "ended" with why. */
 export async function cloudPoll(origin: string) {
@@ -113,11 +149,11 @@ export async function cloudPoll(origin: string) {
       grant_type: DEVICE_GRANT,
       device_code: deviceCode,
     });
-    const token = text(reply, "access_token");
-    const error = text(reply, "error");
+
+    const { access_token: token = "", error = "" } = reply;
 
     if (status === 200 && token !== "") {
-      keep({ origin, token });
+      await keep({ origin, token });
       deviceCode = "";
 
       return { status: "in", error: "" };
@@ -129,7 +165,11 @@ export async function cloudPoll(origin: string) {
 
     deviceCode = "";
 
-    return { status: "ended", error: ENDED[error] ?? "Imp's cloud couldn't sign this Mac in. Try again." };
+    return {
+      status: "ended",
+      error:
+        ENDED.get(error) ?? "Imp's cloud couldn't sign this Mac in. Try again.",
+    };
   } catch {
     return { status: "waiting", error: "" };
   }

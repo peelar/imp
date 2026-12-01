@@ -4,7 +4,7 @@
 // git repositories in the host's data directory. Both ride on the account stream.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import type { Json } from "../../sdk/app.ts";
@@ -12,7 +12,6 @@ import {
   call,
   dataDir,
   done,
-  first,
   isRow,
   type Row,
   startTestHost,

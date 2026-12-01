@@ -54,7 +54,7 @@ export async function rememberFacts(
   const [result] = await graph.addObservations([
     {
       entityName: about,
-      contents: facts.map((fact) => fact.trim()).filter(Boolean),
+      contents: facts.flatMap((fact) => fact.trim() || []),
     },
   ]);
 

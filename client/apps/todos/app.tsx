@@ -1,6 +1,6 @@
 // The Todos app's screen. It reads `list` and writes `add`, `setDone`, `rename` and `remove`, the operations in
 // server.ts, through the app kit.
-import { useState } from "react";
+import { startTransition, useState } from "react";
 import {
   Button,
   Checkbox,
@@ -22,8 +22,25 @@ import {
 
 type Todo = { id: string; title: string; done: boolean };
 
-function TodoRow({ todo }: { todo: Todo }) {
+/** A todo's check: ticking it marks the todo done, unticking it marks it open again. */
+function DoneBox({ todo }: { todo: Todo }) {
   const setDone = useWrite("setDone");
+
+  return (
+    <Checkbox
+      checked={todo.done}
+      onChange={(done) => {
+        startTransition(async () => {
+          await setDone(todo.id, done);
+        });
+      }}
+      label={todo.title}
+      testId={`todo-done-${todo.id}`}
+    />
+  );
+}
+
+function TodoRow({ todo }: { todo: Todo }) {
   const rename = useWrite("rename");
   const remove = useWrite("remove");
   const [draft, setDraft] = useState<string | undefined>(undefined);
@@ -32,7 +49,9 @@ function TodoRow({ todo }: { todo: Todo }) {
     const title = draft?.trim() ?? "";
 
     if (title) {
-      void rename(todo.id, title);
+      startTransition(async () => {
+        await rename(todo.id, title);
+      });
       setDraft(undefined);
     }
   };
@@ -40,18 +59,15 @@ function TodoRow({ todo }: { todo: Todo }) {
   if (draft !== undefined) {
     return (
       <ListRow>
-        <Checkbox
-          checked={todo.done}
-          onChange={(done) => void setDone(todo.id, done)}
-          label={todo.title}
-          testId={`todo-done-${todo.id}`}
-        />
+        <DoneBox todo={todo} />
         <Stack grow>
           <TextField
             value={draft}
             onChange={setDraft}
             onSubmit={save}
-            onCancel={() => setDraft(undefined)}
+            onCancel={() => {
+              setDraft(undefined);
+            }}
             label={`Rename ${todo.title}`}
             autoFocus
             testId={`todo-rename-${todo.id}`}
@@ -67,7 +83,9 @@ function TodoRow({ todo }: { todo: Todo }) {
         </Button>
         <Button
           variant="quiet"
-          onPress={() => setDraft(undefined)}
+          onPress={() => {
+            setDraft(undefined);
+          }}
           testId={`todo-rename-cancel-${todo.id}`}
         >
           Cancel
@@ -83,24 +101,25 @@ function TodoRow({ todo }: { todo: Todo }) {
           <IconButton
             icon="pencil"
             label={`Rename ${todo.title}`}
-            onPress={() => setDraft(todo.title)}
+            onPress={() => {
+              setDraft(todo.title);
+            }}
             testId={`todo-edit-${todo.id}`}
           />
           <IconButton
             icon="delete"
             label={`Delete ${todo.title}`}
-            onPress={() => void remove(todo.id)}
+            onPress={() => {
+              startTransition(async () => {
+                await remove(todo.id);
+              });
+            }}
             testId={`todo-delete-${todo.id}`}
           />
         </>
       }
     >
-      <Checkbox
-        checked={todo.done}
-        onChange={(done) => void setDone(todo.id, done)}
-        label={todo.title}
-        testId={`todo-done-${todo.id}`}
-      />
+      <DoneBox todo={todo} />
       <Text
         role="lead"
         tone={todo.done ? "muted" : "strong"}
@@ -121,8 +140,12 @@ export default function Todos() {
   const done = list.filter((todo) => todo.done);
 
   const submit = () => {
-    if (draft.trim()) {
-      void add(draft.trim());
+    const title = draft.trim();
+
+    if (title) {
+      startTransition(async () => {
+        await add(title);
+      });
       setDraft("");
     }
   };

@@ -26,7 +26,11 @@ export function KeyBadge({
   readonly at: "end" | "start" | "tab" | "inline";
 }) {
   return (
-    <span aria-hidden="true" className={`t-key s-key-${at}`} data-testid={`keys-${chord}`}>
+    <span
+      aria-hidden="true"
+      className={`t-key s-key-${at}`}
+      data-testid={`keys-${chord}`}
+    >
       {keysOf(chord)}
     </span>
   );
@@ -34,7 +38,9 @@ export function KeyBadge({
 
 /** Copies text to the clipboard. */
 export const copyText = (text: string) => {
-  void navigator.clipboard.writeText(text);
+  navigator.clipboard.writeText(text).catch((cause: unknown) => {
+    console.warn("copy:", cause);
+  });
 };
 
 /** Opens a web address in the person's browser: the default browser in the Mac app, a new tab on the web. */
@@ -64,7 +70,10 @@ export function DeviceCode({
   return (
     <div className="s-stack s-gap-ms" data-testid={`${prefix}waiting`}>
       <div className="k-field-row">
-        <span className="t-code s-grow s-select-all" data-testid={`${prefix}code`}>
+        <span
+          className="t-code s-grow s-select-all"
+          data-testid={`${prefix}code`}
+        >
           {code}
         </span>
         <Button
@@ -106,8 +115,14 @@ export function OpenButton({
       href={url}
       onClick={(event) => {
         event.preventDefault();
+
         if (!disabled) {
-          (onPress ?? (() => openURL(url)))();
+          (
+            onPress ??
+            (() => {
+              openURL(url);
+            })
+          )();
         }
       }}
       rel="noreferrer"
@@ -120,7 +135,13 @@ export function OpenButton({
 }
 
 /** A wizard screen's question, and one short line under it. */
-export function WizardTitle({ title, note }: { readonly title: string; readonly note: string }) {
+export function WizardTitle({
+  title,
+  note,
+}: {
+  readonly title: string;
+  readonly note: string;
+}) {
   return (
     <div className="s-stack s-gap-xs">
       <h2 className="t-title">{title}</h2>
@@ -213,7 +234,13 @@ export function SettingsPage({
 }
 
 /** One thing in a section: its name, what it is under it, and its actions at its end. */
-export function SettingsRow({ children, testId }: { readonly children?: ReactNode; readonly testId?: string }) {
+export function SettingsRow({
+  children,
+  testId,
+}: {
+  readonly children?: ReactNode;
+  readonly testId?: string;
+}) {
   return (
     <div className="s-settings-row" data-testid={testId}>
       {children}
@@ -222,7 +249,13 @@ export function SettingsRow({ children, testId }: { readonly children?: ReactNod
 }
 
 /** A section with no rows yet, or still loading them. */
-export function SettingsEmpty({ message, testId }: { readonly message: string; readonly testId?: string }) {
+export function SettingsEmpty({
+  message,
+  testId,
+}: {
+  readonly message: string;
+  readonly testId?: string;
+}) {
   return (
     <p className="s-settings-empty t-body ink-muted" data-testid={testId}>
       {message}
@@ -231,7 +264,13 @@ export function SettingsEmpty({ message, testId }: { readonly message: string; r
 }
 
 /** What adds to a section or changes it, below its rows. */
-export function SettingsFoot({ children, testId }: { readonly children?: ReactNode; readonly testId?: string }) {
+export function SettingsFoot({
+  children,
+  testId,
+}: {
+  readonly children?: ReactNode;
+  readonly testId?: string;
+}) {
   return (
     <div className="s-stack s-gap-sm s-settings-foot" data-testid={testId}>
       {children}
@@ -240,7 +279,13 @@ export function SettingsFoot({ children, testId }: { readonly children?: ReactNo
 }
 
 /** Why a section's last action failed, under its rows; nothing when it didn't. */
-export function SettingsError({ message, testId }: { readonly message: string; readonly testId?: string }) {
+export function SettingsError({
+  message,
+  testId,
+}: {
+  readonly message: string;
+  readonly testId?: string;
+}) {
   return message ? (
     <div className="s-settings-foot">
       <ErrorNote message={message} testId={testId} />
@@ -249,4 +294,4 @@ export function SettingsError({ message, testId }: { readonly message: string; r
 }
 
 /** "No. 03": a count as the catalogue numbers it. */
-export const numbered = (n: number) => `No. ${n < 10 ? `0${n}` : n}`;
+export const numbered = (n: number) => `No. ${String(n).padStart(2, "0")}`;

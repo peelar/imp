@@ -4,9 +4,22 @@
 // serves dist/ (host/src/static.ts), Imp's cloud deploys it, and the Mac app carries it (desktop/build.ts).
 //
 // `--watch` builds again on every change, unminified, for development.
-import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
-import { type BuildOptions, build, context, type Metafile, type Plugin } from "esbuild";
+import {
+  type BuildOptions,
+  build,
+  context,
+  type Metafile,
+  type Plugin,
+} from "esbuild";
 
 const CLIENT = path.resolve(import.meta.dirname, "..");
 const DIST = path.join(CLIENT, "dist");
@@ -32,7 +45,9 @@ const icons: Plugin = {
       const all: Record<string, { viewBox: string; d: string }> = {};
 
       // Each icon is one path (Phosphor's fill style, and Imp's own mark).
-      for (const file of readdirSync(ICONS).filter((name) => name.endsWith(".svg"))) {
+      for (const file of readdirSync(ICONS).filter((name) =>
+        name.endsWith(".svg")
+      )) {
         const svg = readFileSync(path.join(ICONS, file), "utf-8");
 
         all[file.slice(0, -4)] = {
@@ -68,6 +83,7 @@ function outputsOf(meta: Metafile, entry: string) {
   const files = Object.entries(meta.outputs).flatMap(([file, output]) =>
     output.entryPoint === entry ? [file, output.cssBundle ?? ""] : []
   );
+
   const under = (ext: string) =>
     path.relative(DIST, files.find((file) => file.endsWith(ext)) ?? "");
 
@@ -125,7 +141,11 @@ const options: BuildOptions = {
   metafile: true,
   // The fonts and art stay files under /assets, which the stylesheets name.
   external: ["/assets/*"],
-  define: { "process.env.NODE_ENV": JSON.stringify(watch ? "development" : "production") },
+  define: {
+    "process.env.NODE_ENV": JSON.stringify(
+      watch ? "development" : "production"
+    ),
+  },
   logLevel: "info",
   plugins: [
     icons,
@@ -146,7 +166,9 @@ const options: BuildOptions = {
 };
 
 rmSync(DIST, { recursive: true, force: true });
+
 mkdirSync(DIST, { recursive: true });
+
 cpSync(path.join(CLIENT, "public"), DIST, { recursive: true });
 
 if (watch) {

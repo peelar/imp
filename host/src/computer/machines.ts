@@ -6,9 +6,7 @@ import type { OwnComputers } from "./own.ts";
 import {
   containerProvider,
   daemonCommand,
-  e2bKeyProblem,
   e2bProvider,
-  findContainerRuntime,
   type Machine,
   machineImage,
   type MachineProvider,
@@ -20,12 +18,12 @@ import {
 const MACHINE_KEY = "owner:local";
 
 /** The container CLI on this machine whose engine answers, or why there is none. */
-export const containerRuntime = findContainerRuntime;
+export { findContainerRuntime as containerRuntime } from "../machine/machine.ts";
 
 export type { ContainerRuntime } from "../machine/machine.ts";
 
 /** Why the cloud computer does not take an API key; "" when it does. */
-export const cloudKeyProblem = e2bKeyProblem;
+export { e2bKeyProblem as cloudKeyProblem } from "../machine/machine.ts";
 
 /** Signs in to one of the owner's computers and checks it can be the agent's: its home directory, or why not. */
 export const probeOwn = async (own: OwnComputers, dnsName: string) =>
@@ -214,14 +212,14 @@ export function machineRunner(first: MachinePlan, changed: () => void) {
       }
 
       return machine;
-    } catch (error_) {
+    } catch (error) {
       slot.machine = undefined;
 
       if (slot === current) {
-        set("failed", explain(error_));
+        set("failed", explain(error));
       }
 
-      throw error_;
+      throw error;
     }
   }
 

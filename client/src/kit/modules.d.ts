@@ -5,6 +5,7 @@ declare module "imp:icons" {
   const icons: Readonly<
     Record<string, { readonly viewBox: string; readonly d: string } | undefined>
   >;
+
   export default icons;
 }
 

@@ -3,18 +3,30 @@
 import { useState } from "react";
 import { Button } from "../kit/controls.tsx";
 import { Icon } from "../kit/icon.tsx";
-import { Callout, Confirm, Dialog, ErrorNote, Waiting } from "../kit/layout.tsx";
+import {
+  Callout,
+  Confirm,
+  Dialog,
+  ErrorNote,
+  Waiting,
+} from "../kit/layout.tsx";
 import { AppFrame } from "./app-frame.tsx";
 import { DeviceCode, KeyBadge, keysOf } from "./parts.tsx";
 import { useShell } from "./shell.ts";
 import type { AppTile } from "./types.ts";
-import { send, useCall } from "./use-call.ts";
+import { runOn, send, useCall } from "./use-call.ts";
 
 /**
  * Connecting GitHub, until it is on: the button, then GitHub's code to enter on its sign-in page, and why the last try
  * failed. Settings shows it, and so do an app's page and the imp's request in the chat, in the same look.
  */
-export function GithubSignIn({ note, prefix }: { readonly note: string; readonly prefix: string }) {
+export function GithubSignIn({
+  note,
+  prefix,
+}: {
+  readonly note: string;
+  readonly prefix: string;
+}) {
   const { github } = useShell();
   const [connect, connecting] = useCall();
 
@@ -22,7 +34,12 @@ export function GithubSignIn({ note, prefix }: { readonly note: string; readonly
     <div className="s-stack s-gap-ms">
       {github.status === "waiting" && (
         <div className="s-stack s-gap-sm">
-          <DeviceCode code={github.code} prefix={`${prefix}github-`} site="GitHub" url={github.url} />
+          <DeviceCode
+            code={github.code}
+            prefix={`${prefix}github-`}
+            site="GitHub"
+            url={github.url}
+          />
           <div>
             <Button
               onPress={() => {
@@ -36,14 +53,18 @@ export function GithubSignIn({ note, prefix }: { readonly note: string; readonly
           </div>
         </div>
       )}
-      {github.status === "starting" && <Waiting testId={`${prefix}github-starting`}>Asking GitHub for a code…</Waiting>}
+      {github.status === "starting" && (
+        <Waiting testId={`${prefix}github-starting`}>
+          Asking GitHub for a code…
+        </Waiting>
+      )}
       {github.status !== "waiting" && github.status !== "starting" && (
         <div className="s-stack s-gap-ms s-start">
           {note !== "" && <p className="t-body ink-muted">{note}</p>}
           <Button
             disabled={connecting.pending}
             onPress={() => {
-              void connect("connectionsConnect");
+              runOn("connectionsConnect", connect("connectionsConnect"));
             }}
             testId={`${prefix}github-connect`}
             variant="primary"
@@ -52,7 +73,9 @@ export function GithubSignIn({ note, prefix }: { readonly note: string; readonly
           </Button>
         </div>
       )}
-      {github.error !== "" && <ErrorNote message={github.error} testId={`${prefix}github-error`} />}
+      {github.error !== "" && (
+        <ErrorNote message={github.error} testId={`${prefix}github-error`} />
+      )}
     </div>
   );
 }
@@ -118,14 +141,27 @@ export function AppPage({ app }: { readonly app: AppTile }) {
 }
 
 /** What is done with an app less often than using it: how its sync went, Sync now, and Uninstall, which asks first. */
-function ManageApp({ app, open, onClose }: { readonly app: AppTile; readonly open: boolean; readonly onClose: () => void }) {
+function ManageApp({
+  app,
+  open,
+  onClose,
+}: {
+  readonly app: AppTile;
+  readonly open: boolean;
+  readonly onClose: () => void;
+}) {
   const { go } = useShell();
   const [uninstall, uninstalling] = useCall();
   const [asking, setAsking] = useState(false);
 
   return (
     <>
-      <Dialog label={`Manage ${app.name}`} onClose={onClose} open={open && !asking} testId="manage">
+      <Dialog
+        label={`Manage ${app.name}`}
+        onClose={onClose}
+        open={open && !asking}
+        testId="manage"
+      >
         <div className="k-dialog-body">
           <h2 className="t-title">{`Manage ${app.name}`}</h2>
           <p className="t-body ink-muted">{app.description}</p>
@@ -133,7 +169,7 @@ function ManageApp({ app, open, onClose }: { readonly app: AppTile; readonly ope
         {app.sync !== "" && app.needs === "" && (
           <div className="s-manage-sync">
             <span
-              className={`t-small wrap-anywhere s-grow ${app.sync.startsWith("Sync failing") ? "ink-danger" : "ink-muted"}`}
+              className={`t-small s-grow wrap-anywhere ${app.sync.startsWith("Sync failing") ? "ink-danger" : "ink-muted"}`}
               data-testid="sync-status"
             >
               {app.sync}
@@ -165,7 +201,11 @@ function ManageApp({ app, open, onClose }: { readonly app: AppTile; readonly ope
           >
             Uninstall
           </Button>
-          <Button onPress={onClose} testId={`manage-close-${app.id}`} variant="secondary">
+          <Button
+            onPress={onClose}
+            testId={`manage-close-${app.id}`}
+            variant="secondary"
+          >
             Done
           </Button>
         </div>
@@ -177,12 +217,16 @@ function ManageApp({ app, open, onClose }: { readonly app: AppTile; readonly ope
           setAsking(false);
         }}
         onConfirm={() => {
-          void uninstall("appsUninstall", app.id).then((reply) => {
+          const remove = async () => {
+            const reply = await uninstall("appsUninstall", app.id);
+
             if (reply?.ok) {
               onClose();
               go("chat");
             }
-          });
+          };
+
+          runOn("appsUninstall", remove());
         }}
         open={open && asking}
         question={`Uninstall ${app.name}?`}
@@ -192,12 +236,18 @@ function ManageApp({ app, open, onClose }: { readonly app: AppTile; readonly ope
   );
 }
 
+/** What undoing the last save does, by what it undoes. */
+const UNDO = new Map([
+  ["remove", "This removes the app and its data."],
+  [
+    "data",
+    "The app goes back to its previous version, and its data to how it was before that save: changes since are lost.",
+  ],
+]);
+
 const undoMessage = (undo: string) =>
-  undo === "remove"
-    ? "This removes the app and its data."
-    : undo === "data"
-      ? "The app goes back to its previous version, and its data to how it was before that save: changes since are lost."
-      : "The app goes back to its previous version. Its data stays.";
+  UNDO.get(undo) ??
+  "The app goes back to its previous version. Its data stays.";
 
 /**
  * An app's controls, in its page's one bar beside its title. While the app shows a preview, the bar says so and offers
@@ -207,6 +257,8 @@ const undoMessage = (undo: string) =>
 export function AppBar({ app }: { readonly app: AppTile }) {
   const { wide, keys } = useShell();
   const [dialog, setDialog] = useState<"" | "undo" | "manage">("");
+  // How the app's sync went shows on a wide window, for a saved app that needs nothing from the person.
+  const syncShown = wide && !app.draft && app.sync !== "" && app.needs === "";
 
   return (
     <div className="s-app-bar" data-testid="app-bar">
@@ -217,7 +269,7 @@ export function AppBar({ app }: { readonly app: AppTile }) {
         </span>
       )}
       <span className="s-app-bar-sync">
-        {wide && !app.draft && app.sync !== "" && app.needs === "" && (
+        {syncShown && (
           <span
             className={`t-small one-line ${app.sync.startsWith("Sync failing") ? "ink-danger" : "ink-muted"}`}
             data-testid="sync-bar"
@@ -235,7 +287,6 @@ export function AppBar({ app }: { readonly app: AppTile }) {
             onClick={() => {
               send("appsDiscard", app.id);
             }}
-            title="Back to the saved version"
             type="button"
           >
             <Icon name="back" size={15} />
@@ -256,13 +307,16 @@ export function AppBar({ app }: { readonly app: AppTile }) {
       )}
       {!app.draft && app.undo !== "" && (
         <button
-          aria-label={app.undo === "remove" ? "Undo the save: remove the app" : "Back to the version before the last save"}
+          aria-label={
+            app.undo === "remove"
+              ? "Undo the save: remove the app"
+              : "Back to the version before the last save"
+          }
           className="k-icon-button k-boxed"
           data-testid="undo-save"
           onClick={() => {
             setDialog("undo");
           }}
-          title="Undo the last save"
           type="button"
         >
           <Icon name="back" size={15} />
@@ -275,7 +329,6 @@ export function AppBar({ app }: { readonly app: AppTile }) {
         onClick={() => {
           setDialog("manage");
         }}
-        title={`Manage ${app.name}`}
         type="button"
       >
         <Icon name="settings" size={15} />
@@ -340,16 +393,28 @@ export function AppTab({
         go(name);
       }}
       role="tab"
-      title={label}
       type="button"
     >
       <Icon name={symbol} size={side ? 15 : 19} />
-      <span aria-hidden="true" className={side ? "t-body one-line s-grow" : "t-label"}>
+      <span
+        aria-hidden="true"
+        className={side ? "t-body one-line s-grow" : "t-label"}
+      >
         {label}
       </span>
-      {side && draft && <span aria-hidden="true" className="k-mark k-mark-7 k-mark-accent" data-testid={`${prefix}tab-${name}-mark`} />}
+      {side && draft && (
+        <span
+          aria-hidden="true"
+          className="k-mark k-mark-7 k-mark-accent"
+          data-testid={`${prefix}tab-${name}-mark`}
+        />
+      )}
       {keys && chord !== "" && side && (
-        <span aria-hidden="true" className="t-key" data-testid={`keys-${chord}`}>
+        <span
+          aria-hidden="true"
+          className="t-key"
+          data-testid={`keys-${chord}`}
+        >
           {keysOf(chord)}
         </span>
       )}
@@ -362,5 +427,5 @@ export function AppTab({
 export const tabChord = (name: string, tabs: readonly string[]) => {
   const at = tabs.indexOf(name);
 
-  return at >= 0 && at < 9 ? `Meta+${at + 1}` : "";
+  return at !== -1 && at < 9 ? `Meta+${at + 1}` : "";
 };

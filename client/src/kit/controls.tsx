@@ -139,7 +139,6 @@ export function IconButton({
       data-testid={testId}
       disabled={disabled}
       onClick={onPress}
-      title={label}
       type="button"
     >
       <Icon name={icon} size={boxed ? 15 : 14} />
@@ -208,7 +207,11 @@ export function TextField({
         onChange(event.target.value);
       }}
       onKeyDown={(event) => {
-        if (event.key === "Enter" && !event.nativeEvent.isComposing && onSubmit) {
+        if (
+          event.key === "Enter" &&
+          !event.nativeEvent.isComposing &&
+          onSubmit
+        ) {
           event.preventDefault();
           onSubmit();
         } else if (event.key === "Escape" && onCancel) {
@@ -277,24 +280,6 @@ export function FieldRow({ children }: { readonly children?: ReactNode }) {
   return <div className="k-field-row">{children}</div>;
 }
 
-/** A field with its name above it, as the onboarding's API key form has them. */
-export function LabeledField({
-  label,
-  children,
-}: {
-  readonly label: string;
-  readonly children?: ReactNode;
-}) {
-  const id = useId();
-
-  return (
-    <div className="k-labeled" id={id}>
-      <span className="t-label">{label}</span>
-      {children}
-    </div>
-  );
-}
-
 export function Checkbox({
   checked,
   onChange,
@@ -307,19 +292,19 @@ export function Checkbox({
   readonly testId?: string;
 }) {
   return (
-    <button
-      aria-checked={checked}
-      aria-label={label}
-      className="k-check"
-      data-testid={testId}
-      onClick={() => {
-        onChange(!checked);
-      }}
-      role="checkbox"
-      type="button"
-    >
+    <label className="k-check">
+      <input
+        aria-label={label}
+        checked={checked}
+        className="k-check-input"
+        data-testid={testId}
+        onChange={(event) => {
+          onChange(event.target.checked);
+        }}
+        type="checkbox"
+      />
       {checked && <Icon name="check" size={12} />}
-    </button>
+    </label>
   );
 }
 
@@ -353,8 +338,11 @@ export function Switch({
 
 type Option = string | { readonly value: string; readonly label: string };
 
+/** Whether an option is only its value, which is also its label. */
+const isBare = (option: Option): option is string => typeof option === "string";
+
 const optionOf = (option: Option) =>
-  typeof option === "string" ? { value: option, label: option } : option;
+  isBare(option) ? { value: option, label: option } : option;
 
 export function Select({
   value,
@@ -379,11 +367,15 @@ export function Select({
       }}
       value={value}
     >
-      {options.map(optionOf).map((option) => (
-        <option key={option.value} value={option.value}>
-          {option.label}
-        </option>
-      ))}
+      {options.map((given) => {
+        const option = optionOf(given);
+
+        return (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        );
+      })}
     </select>
   );
 }
@@ -398,29 +390,37 @@ export function Segmented({
   testId,
 }: {
   readonly value: string;
-  readonly options: readonly { readonly value: string; readonly label: string }[];
+  readonly options: readonly {
+    readonly value: string;
+    readonly label: string;
+  }[];
   readonly onChange: (value: string) => void;
   readonly label: string;
   readonly disabled?: boolean;
   readonly testId?: string;
 }) {
+  const group = useId();
+
   return (
     <div aria-label={label} className="k-segmented" role="radiogroup">
       {options.map((option) => (
-        <button
-          aria-checked={option.value === value}
-          className="k-segment t-control"
-          data-testid={testId ? `${testId}-${option.value}` : undefined}
-          disabled={disabled}
-          key={option.value}
-          onClick={() => {
-            onChange(option.value);
-          }}
-          role="radio"
-          type="button"
-        >
+        <label className="k-segment t-control" key={option.value}>
+          <input
+            checked={option.value === value}
+            className="k-choice-input"
+            data-testid={testId ? `${testId}-${option.value}` : undefined}
+            disabled={disabled}
+            name={group}
+            // A press on the chosen option chooses it again, as a press on any other does.
+            onClick={() => {
+              onChange(option.value);
+            }}
+            readOnly
+            type="radio"
+            value={option.value}
+          />
           {option.label}
-        </button>
+        </label>
       ))}
     </div>
   );
@@ -445,7 +445,7 @@ export function Tabs({
   readonly testId?: string;
 }) {
   return (
-    <div aria-label={label} className="k-tabs" role="group">
+    <fieldset aria-label={label} className="k-tabs">
       {tabs.map((tab) => (
         <button
           aria-pressed={tab.id === value}
@@ -463,6 +463,6 @@ export function Tabs({
           )}
         </button>
       ))}
-    </div>
+    </fieldset>
   );
 }

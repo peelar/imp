@@ -187,11 +187,11 @@ export type FacetAppsOptions = {
 /** The installed apps, on facets of the Imp object. */
 export function facetApps({ ctx, loader, topics }: FacetAppsOptions) {
   const installed = () => {
-    const ids = ctx.storage.kv.get<string[]>(INSTALLED) ?? FIRST;
+    const ids = new Set(ctx.storage.kv.get<string[]>(INSTALLED) ?? FIRST);
 
     return new Map(
       offered.flatMap((app) =>
-        ids.includes(app.id) ? [[app.id, app] as const] : []
+        ids.has(app.id) ? [[app.id, app] as const] : []
       )
     );
   };

@@ -155,7 +155,7 @@ function readAppJson(text: string, id: string) {
  * The screen of a version kept from before screens were React (an app.contract and no app.tsx): it still runs, and says
  * so, until the imp writes the app's screen again. Its data and operations are untouched.
  */
-export const OLD_SCREEN = `import { Callout, Page, Text } from "@imp/app";
+const OLD_SCREEN = `import { Callout, Page, Text } from "@imp/app";
 
 export default function Screen() {
   return (
@@ -185,9 +185,9 @@ export function readApps(dir: string): AppInfo[] {
     return [];
   }
 
-  return readdirSync(dir, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) =>
-      appInfo(readAppFiles(path.join(dir, entry.name)), entry.name)
-    );
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+    entry.isDirectory()
+      ? [appInfo(readAppFiles(path.join(dir, entry.name)), entry.name)]
+      : []
+  );
 }

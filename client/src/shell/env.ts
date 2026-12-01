@@ -1,20 +1,40 @@
 // What the shell reads of the window it is in: its width, whether motion is reduced, the pointer, the focus, the
 // clock, and the appearance the person chose, which the page and every app's frame take.
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { native } from "./native.ts";
 
-function useMedia(query: string) {
-  const list = globalThis.matchMedia(query);
+/** Each media query the shell asks, matched once and kept. */
+const lists = new Map<string, MediaQueryList>();
 
+function mediaList(query: string) {
+  let list = lists.get(query);
+
+  if (!list) {
+    list = globalThis.matchMedia(query);
+    lists.set(query, list);
+  }
+
+  return list;
+}
+
+function useMedia(query: string) {
   return useSyncExternalStore(
     (changed) => {
+      const list = mediaList(query);
+
       list.addEventListener("change", changed);
 
       return () => {
         list.removeEventListener("change", changed);
       };
     },
-    () => list.matches
+    () => mediaList(query).matches
   );
 }
 
@@ -75,15 +95,17 @@ const SCHEME = "imp.scheme";
 const isScheme = (value: unknown): value is Scheme =>
   value === "system" || value === "light" || value === "dark";
 
-const saved = localStorage.getItem(SCHEME);
+const saved =
+  typeof localStorage === "undefined" ? null : localStorage.getItem(SCHEME);
+
 let scheme: Scheme = isScheme(saved) ? saved : "system";
 const schemeListeners = new Set<() => void>();
 
 const applyScheme = () => {
   if (scheme === "system") {
-    delete document.documentElement.dataset["scheme"];
+    delete document.documentElement.dataset.scheme;
   } else {
-    document.documentElement.dataset["scheme"] = scheme;
+    document.documentElement.dataset.scheme = scheme;
   }
 };
 
@@ -93,6 +115,7 @@ export function setScheme(next: Scheme) {
   scheme = next;
   localStorage.setItem(SCHEME, next);
   applyScheme();
+
   for (const listener of schemeListeners) {
     listener();
   }
@@ -117,33 +140,50 @@ export function useShownScheme(): "light" | "dark" {
   const chosen = useScheme();
   const dark = useMedia("(prefers-color-scheme: dark)");
 
-  return chosen === "system" ? (dark ? "dark" : "light") : chosen;
+  const system = dark ? "dark" : "light";
+
+  return chosen === "system" ? system : chosen;
 }
 
 /** A value kept in this browser, or this Mac app, across visits, such as the first app being built. */
 export function usePersisted(key: string, initial: boolean) {
   const [value, setValue] = useState(() => {
-    const kept = localStorage.getItem(`imp.${key}`);
+    const kept =
+      typeof localStorage === "undefined"
+        ? null
+        : localStorage.getItem(`imp.${key}`);
 
     return kept === null ? initial : kept === "true";
   });
 
-  const set = (next: boolean) => {
-    localStorage.setItem(`imp.${key}`, String(next));
-    setValue(next);
-  };
+  const set = useCallback(
+    (next: boolean) => {
+      localStorage.setItem(`imp.${key}`, String(next));
+      setValue(next);
+    },
+    [key]
+  );
 
   return [value, set] as const;
 }
+
+/** An effect's cleanup when it set nothing up, such as a hook switched off. */
+export const nothingToUndo = () => {
+  // Nothing was set up, so there is nothing to undo.
+};
 
 /** Runs `tick` every `ms` while `on`, whatever `tick` closes over now. */
 export function useEvery(on: boolean, ms: number, tick: () => void) {
   const latest = useRef(tick);
 
-  latest.current = tick;
+  // The latest `tick`, for the next time the timer fires.
+  useEffect(() => {
+    latest.current = tick;
+  });
+
   useEffect(() => {
     if (!on) {
-      return undefined;
+      return nothingToUndo;
     }
 
     const timer = setInterval(() => {

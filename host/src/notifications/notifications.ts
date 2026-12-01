@@ -55,7 +55,7 @@ function bodyOf(text: string) {
       line
         .replace(/^\s*(?:#+|>|[-*+]|\d+\.)\s+/, "")
         .replaceAll(/[*_`]+/g, "")
-        .replaceAll(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+        .replaceAll(/\[([^[\]]*)\]\([^)]*\)/g, "$1")
         .trim()
     )
     .filter((line) => line !== "")
@@ -145,9 +145,10 @@ function followRequests({ secrets }: NotificationsOptions, post: Post) {
   return () => {
     const { requests, services } = secrets.state();
 
+    const labels = new Map(services.map((s) => [s.id, s.label]));
+
     for (const request of requests.filter((r) => !asked.has(r.id))) {
-      const label =
-        services.find((s) => s.id === request.service)?.label ?? request.name;
+      const label = labels.get(request.service) ?? request.name;
 
       post({
         kind: "key",

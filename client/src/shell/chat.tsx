@@ -1,6 +1,12 @@
 // The chat: a conversation's transcript, and the composer that writes to it, with images and dictation. The chat's page
 // shows them full width; the panel beside an app shows them `compact`, as the same conversation.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Icon } from "../kit/icon.tsx";
@@ -9,32 +15,50 @@ import { call } from "./live.ts";
 import { KeyBadge, openURL } from "./parts.tsx";
 import { useShell } from "./shell.ts";
 import type { ChatMessage } from "./types.ts";
-import { send } from "./use-call.ts";
+import { runOn, send } from "./use-call.ts";
 
 const MARKDOWN_PLUGINS = [remarkGfm];
 
+/** A link in an answer: it opens in the person's browser. */
+function AnswerLink({
+  href,
+  children,
+}: {
+  readonly href?: string;
+  readonly children?: ReactNode;
+}) {
+  return (
+    <a
+      href={href}
+      onClick={(event) => {
+        event.preventDefault();
+
+        if (href && /^https?:/.test(href)) {
+          openURL(href);
+        }
+      }}
+      rel="noreferrer"
+      target="_blank"
+    >
+      {children}
+    </a>
+  );
+}
+
+const MARKDOWN_COMPONENTS = { a: AnswerLink };
+
 /** An assistant's answer, in Markdown; its links open in the person's browser. */
-function Answer({ text, testId }: { readonly text: string; readonly testId: string }) {
+function Answer({
+  text,
+  testId,
+}: {
+  readonly text: string;
+  readonly testId: string;
+}) {
   return (
     <div className="s-markdown t-lead" data-testid={testId}>
       <Markdown
-        components={{
-          a: ({ href, children }) => (
-            <a
-              href={href}
-              onClick={(event) => {
-                event.preventDefault();
-                if (href && /^https?:/.test(href)) {
-                  openURL(href);
-                }
-              }}
-              rel="noreferrer"
-              target="_blank"
-            >
-              {children}
-            </a>
-          ),
-        }}
+        components={MARKDOWN_COMPONENTS}
         remarkPlugins={MARKDOWN_PLUGINS}
       >
         {text}
@@ -43,20 +67,40 @@ function Answer({ text, testId }: { readonly text: string; readonly testId: stri
   );
 }
 
-function UserMessage({ m, prefix, compact }: { readonly m: ChatMessage; readonly prefix: string; readonly compact: boolean }) {
+function UserMessage({
+  m,
+  prefix,
+  compact,
+}: {
+  readonly m: ChatMessage;
+  readonly prefix: string;
+  readonly compact: boolean;
+}) {
   return (
     <div className={`s-user${compact ? " s-compact" : ""}`}>
       {m.images.length > 0 && (
-        <div className="s-user-images" data-testid={`${prefix}message-images-${m.id}`}>
+        <div
+          className="s-user-images"
+          data-testid={`${prefix}message-images-${m.id}`}
+        >
           {m.images.map((src) => (
-            <a aria-label="Open the image" href={src} key={src} rel="noreferrer" target="_blank">
-              <img alt="An image you sent" src={src} />
+            <a
+              aria-label="Open the image"
+              href={src}
+              key={src}
+              rel="noreferrer"
+              target="_blank"
+            >
+              <img alt="Sent with your message" src={src} />
             </a>
           ))}
         </div>
       )}
       {m.text !== "" && (
-        <p className={`s-user-text ${compact ? "t-body" : "t-lead"}`} data-testid={`${prefix}message-${m.id}`}>
+        <p
+          className={`s-user-text ${compact ? "t-body" : "t-lead"}`}
+          data-testid={`${prefix}message-${m.id}`}
+        >
           {m.text}
         </p>
       )}
@@ -64,16 +108,33 @@ function UserMessage({ m, prefix, compact }: { readonly m: ChatMessage; readonly
   );
 }
 
-function Activity({ m, prefix }: { readonly m: ChatMessage; readonly prefix: string }) {
+function Activity({
+  m,
+  prefix,
+}: {
+  readonly m: ChatMessage;
+  readonly prefix: string;
+}) {
   return (
     <div className="s-activity" data-testid={`${prefix}message-${m.id}`}>
-      <div className={`s-activity-head${m.failed ? " ink-danger" : " ink-muted"}`}>
+      <div
+        className={`s-activity-head${m.failed ? " ink-danger" : " ink-muted"}`}
+      >
         <Icon name={m.failed ? "alert" : m.icon} size={13} />
-        <span className={`t-label one-line s-activity-title${m.failed ? " ink-danger" : " ink-strong"}`}>{m.title}</span>
-        {m.detail !== "" && <span className="t-mono ink-muted one-line s-grow">{m.detail}</span>}
+        <span
+          className={`t-label one-line s-activity-title${m.failed ? " ink-danger" : " ink-strong"}`}
+        >
+          {m.title}
+        </span>
+        {m.detail !== "" && (
+          <span className="t-mono ink-muted one-line s-grow">{m.detail}</span>
+        )}
       </div>
       {m.failed && m.text !== "" && (
-        <p className="t-small ink-muted s-activity-why wrap-anywhere" data-testid={`${prefix}message-why-${m.id}`}>
+        <p
+          className="t-small ink-muted s-activity-why wrap-anywhere"
+          data-testid={`${prefix}message-why-${m.id}`}
+        >
           {m.text}
         </p>
       )}
@@ -81,7 +142,15 @@ function Activity({ m, prefix }: { readonly m: ChatMessage; readonly prefix: str
   );
 }
 
-function Message({ m, prefix, compact }: { readonly m: ChatMessage; readonly prefix: string; readonly compact: boolean }) {
+function Message({
+  m,
+  prefix,
+  compact,
+}: {
+  readonly m: ChatMessage;
+  readonly prefix: string;
+  readonly compact: boolean;
+}) {
   if (m.role === "user") {
     return <UserMessage compact={compact} m={m} prefix={prefix} />;
   }
@@ -92,11 +161,15 @@ function Message({ m, prefix, compact }: { readonly m: ChatMessage; readonly pre
 
   if (m.role === "thinking") {
     return (
-      <div aria-label="Your imp is working" className="s-thinking" data-testid={`${prefix}thinking`} role="status">
+      <output
+        aria-label="Your imp is working"
+        className="s-thinking"
+        data-testid={`${prefix}thinking`}
+      >
         <span className="pulses" />
         <span className="pulses" />
         <span className="pulses" />
-      </div>
+      </output>
     );
   }
 
@@ -116,24 +189,32 @@ function Message({ m, prefix, compact }: { readonly m: ChatMessage; readonly pre
  * The conversation's rows. It keeps to its end while the person is there, as a new row or a streamed answer arrives,
  * and leaves them where they are when they scrolled up to read.
  */
-export function Transcript({ prefix, compact }: { readonly prefix: string; readonly compact: boolean }) {
+export function Transcript({
+  prefix,
+  compact,
+}: {
+  readonly prefix: string;
+  readonly compact: boolean;
+}) {
   const { chat } = useShell();
   const list = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
   const lastId = chat.messages.at(-1)?.id ?? "";
+  const shown = useRef(chat.current);
 
   useLayoutEffect(() => {
     const element = list.current;
+
+    // A conversation opened anew starts at its end.
+    if (shown.current !== chat.current) {
+      shown.current = chat.current;
+      atEnd.current = true;
+    }
 
     if (element && atEnd.current) {
       element.scrollTop = element.scrollHeight;
     }
   });
-
-  // A conversation opened anew starts at its end.
-  useLayoutEffect(() => {
-    atEnd.current = true;
-  }, [chat.current]);
 
   return (
     <div
@@ -143,7 +224,8 @@ export function Transcript({ prefix, compact }: { readonly prefix: string; reado
       onScroll={(event) => {
         const element = event.currentTarget;
 
-        atEnd.current = element.scrollHeight - element.scrollTop - element.clientHeight < 48;
+        atEnd.current =
+          element.scrollHeight - element.scrollTop - element.clientHeight < 48;
       }}
       ref={list}
     >
@@ -165,7 +247,7 @@ function Attachments({ prefix }: { readonly prefix: string }) {
     <div className="s-attachments" data-testid={`${prefix}attachments`}>
       {composer.attachments.map((image) => (
         <div className="s-attachment" key={image.id}>
-          <img alt="An image to send" src={image.url} />
+          <img alt="Attached, not sent yet" src={image.url} />
           <button
             aria-label="Remove the image"
             className="s-detach"
@@ -180,20 +262,69 @@ function Attachments({ prefix }: { readonly prefix: string }) {
         </div>
       ))}
       {composer.attaching && (
-        <div aria-label="Attaching an image" className="s-attaching" data-testid={`${prefix}attaching`}>
+        <output
+          aria-label="Attaching an image"
+          className="s-attaching"
+          data-testid={`${prefix}attaching`}
+        >
           <Icon name="image" tone="faint" />
-        </div>
+        </output>
       )}
     </div>
   );
 }
 
+/** Stops the imp's work on the conversation, once at a time. */
+function StopButton({ prefix }: { readonly prefix: string }) {
+  const { keys } = useShell();
+  const stopping = useRef(false);
+
+  return (
+    <button
+      aria-keyshortcuts="Meta+."
+      aria-label="Stop"
+      className="s-send s-stop"
+      data-testid={`${prefix}stop`}
+      onClick={() => {
+        if (stopping.current) {
+          return;
+        }
+
+        stopping.current = true;
+
+        const stop = async () => {
+          try {
+            await call("chatStop");
+          } catch (cause) {
+            console.warn("chatStop:", cause);
+          }
+
+          stopping.current = false;
+        };
+
+        runOn("chatStop", stop());
+      }}
+      type="button"
+    >
+      <Icon name="stop" size={12} />
+      {keys && <KeyBadge at="end" chord="Meta+." />}
+    </button>
+  );
+}
+
 /** The composer's foot: attach, the model, dictate, and send or stop. */
-function ComposerTools({ prefix, compact, beside }: { readonly prefix: string; readonly compact: boolean; readonly beside: string }) {
-  const { composer, chat, account, keys } = useShell();
+function ComposerTools({
+  prefix,
+  compact,
+  beside,
+}: {
+  readonly prefix: string;
+  readonly compact: boolean;
+  readonly beside: string;
+}) {
+  const { composer, chat, account } = useShell();
   const picker = useRef<HTMLInputElement>(null);
   const { dictation } = composer;
-  const stopping = useRef(false);
   const full = composer.attachments.length >= 4;
 
   return (
@@ -218,7 +349,7 @@ function ComposerTools({ prefix, compact, beside }: { readonly prefix: string; r
         data-testid={`${prefix}images`}
         multiple
         onChange={(event) => {
-          void composer.attach([...(event.target.files ?? [])]);
+          runOn("attach", composer.attach([...(event.target.files ?? [])]));
           event.target.value = "";
         }}
         ref={picker}
@@ -244,7 +375,9 @@ function ComposerTools({ prefix, compact, beside }: { readonly prefix: string; r
           aria-pressed={dictation.on}
           className="s-tool s-dictate"
           data-testid={`${prefix}dictate`}
-          onClick={dictation.toggle}
+          onClick={() => {
+            dictation.toggle();
+          }}
           onMouseDown={(event) => {
             event.preventDefault();
           }}
@@ -253,25 +386,10 @@ function ComposerTools({ prefix, compact, beside }: { readonly prefix: string; r
           <Icon name="microphone" />
         </button>
       )}
-      {chat.busy && composer.said === "" && composer.attachments.length === 0 ? (
-        <button
-          aria-keyshortcuts="Meta+."
-          aria-label="Stop"
-          className="s-send s-stop"
-          data-testid={`${prefix}stop`}
-          onClick={() => {
-            if (!stopping.current) {
-              stopping.current = true;
-              void call("chatStop").finally(() => {
-                stopping.current = false;
-              });
-            }
-          }}
-          type="button"
-        >
-          <Icon name="stop" size={12} />
-          {keys && <KeyBadge at="end" chord="Meta+." />}
-        </button>
+      {chat.busy &&
+      composer.said === "" &&
+      composer.attachments.length === 0 ? (
+        <StopButton prefix={prefix} />
       ) : (
         <button
           aria-label="Send"
@@ -279,7 +397,7 @@ function ComposerTools({ prefix, compact, beside }: { readonly prefix: string; r
           data-testid={`${prefix}send`}
           disabled={!composer.sendable}
           onClick={() => {
-            void composer.send(beside);
+            runOn("chatSend", composer.send(beside));
           }}
           onMouseDown={(event) => {
             event.preventDefault();
@@ -289,6 +407,29 @@ function ComposerTools({ prefix, compact, beside }: { readonly prefix: string; r
           <Icon name="send" />
         </button>
       )}
+    </div>
+  );
+}
+
+/** Dictation listening, above the field: the words it is still unsure of, or that it listens. */
+function Dictating({
+  prefix,
+  compact,
+  heard,
+}: {
+  readonly prefix: string;
+  readonly compact: boolean;
+  readonly heard: string;
+}) {
+  return (
+    <div className="s-dictation" data-testid={`${prefix}dictation`}>
+      <span aria-hidden="true" className="k-mark k-mark-danger k-mark-6" />
+      <span
+        className={`${compact ? "t-body" : "t-lead"} t-italic ink-muted s-grow`}
+        data-testid={`${prefix}dictation-heard`}
+      >
+        {heard || "Listening…"}
+      </span>
     </div>
   );
 }
@@ -312,16 +453,18 @@ export function Composer({
   const { composer, keys } = useShell();
   const [over, setOver] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
+  const sized = useRef<string | undefined>(undefined);
 
-  // The field grows with what is written, up to a few lines.
+  // The field grows with what is written, up to a few lines: measured again when the draft changed.
   useLayoutEffect(() => {
     const element = field.current;
 
-    if (element) {
+    if (element && sized.current !== composer.draft) {
+      sized.current = composer.draft;
       element.style.height = "auto";
       element.style.height = `${Math.min(element.scrollHeight, 180)}px`;
     }
-  }, [composer.draft]);
+  });
 
   useEffect(() => {
     if (composer.dictation.on) {
@@ -338,12 +481,11 @@ export function Composer({
           </p>
         )}
         {composer.dictation.on && (
-          <div className="s-dictation" data-testid={`${prefix}dictation`}>
-            <span aria-hidden="true" className="k-mark k-mark-danger k-mark-6" />
-            <span className={`${compact ? "t-body" : "t-lead"} t-italic ink-muted s-grow`} data-testid={`${prefix}dictation-heard`}>
-              {composer.dictation.interim || "Listening…"}
-            </span>
-          </div>
+          <Dictating
+            compact={compact}
+            heard={composer.dictation.interim}
+            prefix={prefix}
+          />
         )}
         <div
           className={`s-composer${over ? " s-over" : ""}${compact ? " s-compact" : ""}`}
@@ -358,11 +500,13 @@ export function Composer({
           onDrop={(event) => {
             event.preventDefault();
             setOver(false);
-            void composer.attach([...event.dataTransfer.files]);
+            runOn("attach", composer.attach([...event.dataTransfer.files]));
           }}
         >
           {keys && <KeyBadge at="start" chord="Meta+L" />}
-          {(composer.attachments.length > 0 || composer.attaching) && <Attachments prefix={prefix} />}
+          {(composer.attachments.length > 0 || composer.attaching) && (
+            <Attachments prefix={prefix} />
+          )}
           <textarea
             aria-label="Message"
             className="s-composer-field t-lead"
@@ -372,9 +516,13 @@ export function Composer({
               composer.setDraft(event.target.value);
             }}
             onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+              if (
+                event.key === "Enter" &&
+                !event.shiftKey &&
+                !event.nativeEvent.isComposing
+              ) {
                 event.preventDefault();
-                void composer.send(beside);
+                runOn("chatSend", composer.send(beside));
               }
             }}
             onPaste={(event) => {
@@ -382,7 +530,7 @@ export function Composer({
 
               if (files.length > 0) {
                 event.preventDefault();
-                void composer.attach(files);
+                runOn("attach", composer.attach(files));
               }
             }}
             placeholder={placeholder}

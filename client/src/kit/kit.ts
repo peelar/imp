@@ -34,37 +34,39 @@ import { plural, when } from "./words.ts";
 
 export {
   Button,
-  Callout,
   Checkbox,
+  FieldRow,
+  IconButton,
+  Link,
+  Segmented,
+  Select,
+  Switch,
+  Tabs,
+  TextArea,
+  TextField,
+} from "./controls.tsx";
+
+export { openLink, useRead, useReadError, useWrite } from "./data.tsx";
+
+export { Icon } from "./icon.tsx";
+
+export {
+  Callout,
   Confirm,
   Divider,
   Empty,
-  FieldRow,
-  Headline,
-  Icon,
-  IconButton,
-  Link,
   ListRow,
   Mark,
   Page,
   Progress,
   Row,
   Section,
-  Segmented,
-  Select,
   Stack,
-  Switch,
-  Tabs,
-  Text,
-  TextArea,
-  TextField,
-  openLink,
-  plural,
-  useRead,
-  useReadError,
-  useWrite,
-  when,
-};
+} from "./layout.tsx";
+
+export { Headline, Text } from "./text.tsx";
+
+export { plural, when } from "./words.ts";
 
 /** Everything an app's screen may import from `@imp/app`, as the frame's runtime hands it over. */
 export const kit = {
@@ -99,7 +101,4 @@ export const kit = {
   useReadError,
   useWrite,
   when,
-} satisfies { [Name in keyof typeof Declared]: unknown } & Pick<
-  typeof Declared,
-  "plural" | "when" | "openLink" | "useReadError"
->;
+} satisfies typeof Declared;

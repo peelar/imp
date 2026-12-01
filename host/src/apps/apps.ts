@@ -353,7 +353,12 @@ function readsLine({ connections, every, watch }: Manifest) {
 
   const watched = watch.map((url) => url.replace(/^https:\/\//, ""));
 
-  return `Reads ${hosts.join(", ")}${every ? `, ${EVERY_WORDS[every]}` : ""}${watched.length > 0 ? `, and when ${watched.join(" or ")} changes` : ""}.`;
+  const often = every ? `, ${EVERY_WORDS[every]}` : "";
+
+  const changes =
+    watched.length > 0 ? `, and when ${watched.join(" or ")} changes` : "";
+
+  return `Reads ${hosts.join(", ")}${often}${changes}.`;
 }
 
 /** The saved apps: the ones in the slot named by their id. */

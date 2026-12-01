@@ -209,7 +209,8 @@ export class Imp extends DurableObject<ImpEnv> {
       return await screen(imp, request);
     }
 
-    const [, app] = /^\/api\/screen\/([a-z][a-z0-9]*)$/.exec(url.pathname) ?? [];
+    const [, app] =
+      /^\/api\/screen\/([a-z][a-z0-9]*)$/.exec(url.pathname) ?? [];
 
     if (app !== undefined) {
       return screenScript(imp.screen(app), url);

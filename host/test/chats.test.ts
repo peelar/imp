@@ -2,7 +2,7 @@
 // something said in them, New chat opens an empty one, and any listed one can be shown again; the tricks the machine's
 // agent-browser knows ride on the account stream. The test host's agent-browser is a stand-in (scripts/test-host.ts).
 import assert from "node:assert/strict";
-import { existsSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import type { Json } from "../../sdk/app.ts";
@@ -14,7 +14,6 @@ import {
   first,
   isRow,
   refused,
-  repo,
   type Row,
   rows,
   startTestHost,
@@ -139,15 +138,15 @@ test("the chat says the imp is browsing while its latest step drives the browser
     browsing: boolean
   ) =>
     await until("chat", (answer) => {
+      const working = (chat: Json): chat is Row =>
+        isRow(chat) && chat.busy === true && chat.browsing === browsing;
+
       const all = isRow(answer) ? rows(answer.messages) : [];
       const asked = all.findLastIndex((m) => m.text === message);
       const steps = all.slice(asked + 1).filter((m) => m.role === "activity");
+      const shown = JSON.stringify(steps.map((m) => m.title));
 
-      return isRow(answer) &&
-        answer.busy === true &&
-        answer.browsing === browsing &&
-        asked !== -1 &&
-        JSON.stringify(steps.map((m) => m.title)) === JSON.stringify(titles)
+      return working(answer) && asked !== -1 && shown === JSON.stringify(titles)
         ? answer
         : undefined;
     });
@@ -394,42 +393,39 @@ test("beside an app opens the latest chat started beside it, or a new chat until
   );
 });
 
-test(
-  "a chat on the chat page that previews a new app sits beside that app from then on",
-  async () => {
-    assert.deepEqual(await call("chatNew", []), done);
-    assert.equal(
-      (await toolRow("Please write app code: built")).title,
-      "Opened an app's code"
-    );
-    assert.equal(
-      (await toolRow("Please preview app: built")).title,
-      "Built a preview"
-    );
+test("a chat on the chat page that previews a new app sits beside that app from then on", async () => {
+  assert.deepEqual(await call("chatNew", []), done);
+  assert.equal(
+    (await toolRow("Please write app code: built")).title,
+    "Opened an app's code"
+  );
+  assert.equal(
+    (await toolRow("Please preview app: built")).title,
+    "Built a preview"
+  );
 
-    const building = await until(
-      "chat",
-      chatsWhen(() => true)
-    );
+  const building = await until(
+    "chat",
+    chatsWhen(() => true)
+  );
 
-    // A new chat, which the imp was not at work in, gives way to the chat that built the app.
-    assert.deepEqual(await call("chatNew", []), done);
-    await until(
-      "chat",
-      chatsWhen((c) => c.current !== building.current)
-    );
-    assert.deepEqual(await call("chatBeside", ["built"]), done);
-    assert.equal(
-      (
-        await until(
-          "chat",
-          chatsWhen((c) => c.current === building.current)
-        )
-      ).messages[0]?.text,
-      "Please write app code: built"
-    );
-  }
-);
+  // A new chat, which the imp was not at work in, gives way to the chat that built the app.
+  assert.deepEqual(await call("chatNew", []), done);
+  await until(
+    "chat",
+    chatsWhen((c) => c.current !== building.current)
+  );
+  assert.deepEqual(await call("chatBeside", ["built"]), done);
+  assert.equal(
+    (
+      await until(
+        "chat",
+        chatsWhen((c) => c.current === building.current)
+      )
+    ).messages[0]?.text,
+    "Please write app code: built"
+  );
+});
 
 // A 2×1 PNG: one red pixel, one blue.
 const PNG =
@@ -611,7 +607,8 @@ test("a host started again keeps the conversations, and one from before there we
   const adopted = await first("chat");
   const root = kept.list.at(-1);
 
-  assert.ok(isRow(adopted) && isRow(root));
+  assert.ok(isRow(adopted));
+  assert.ok(isRow(root));
   assert.equal(adopted.current, root.id);
   assert.deepEqual(rows(adopted.conversations), [root]);
 });

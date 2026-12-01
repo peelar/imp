@@ -9,21 +9,13 @@
 // share one connection. A browser opens at most six connections to one host, and every open stream holds one, so the
 // shell keeps at most five (AGENTS.md) and lets go of all of them while the page is frozen.
 import { useEffect, useState } from "react";
+import { isJson, isJsonList, isText } from "../frame/bridge.ts";
 import type { Json } from "../kit/data.tsx";
+import { HostError } from "./host-error.ts";
 import { native } from "./native.ts";
 
-/** Why a stream or a call failed: `signedOut` when Imp's cloud wants this Mac signed in. */
-export class HostError extends Error {
-  readonly signedOut: boolean;
-
-  constructor(message: string, signedOut = false) {
-    super(message);
-    this.signedOut = signedOut;
-  }
-}
-
 /** Where the API answers: the page's own origin, in the browser and in the Mac app alike. */
-const origin = globalThis.location.origin;
+const { origin } = globalThis.location;
 
 /**
  * The host's own address, for what opens it outside the shell (the computer's screen, the MCP address, a sign-in's
@@ -35,14 +27,25 @@ export const hostOrigin = () => host;
 
 /** The Mac app's host address changed: every stream opens again, to the new host. */
 export function setHostOrigin(next: string) {
-  host = next.replace(/\/+$/, "");
+  let end = next.length;
+
+  // The address without the slashes it may end in.
+  while (next[end - 1] === "/") {
+    end -= 1;
+  }
+
+  host = next.slice(0, end);
+
   for (const stream of streams.values()) {
     stream.restart();
   }
 }
 
 /** Makes the change the shell names, with its arguments in order. */
-export async function call<T = Json>(name: string, args: readonly Json[] = []): Promise<T> {
+export async function call<T = Json>(
+  name: string,
+  args: readonly Json[] = []
+): Promise<T> {
   const response = await fetch(`${origin}/api/call/${name}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -60,7 +63,37 @@ export async function call<T = Json>(name: string, args: readonly Json[] = []): 
   }
 
   // SAFETY: the caller names the shape the host's call answers (host/src/shell-api.ts).
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the host's answer is JSON of the shape its call declares, which the shell cannot check.
   return (await response.json()) as T;
+}
+
+/** An app's screen, the script the host built from its app.tsx (/api/screen/<id>), or why it could not be fetched. */
+export async function screenScript(
+  app: string,
+  version: string,
+  signal: AbortSignal
+): Promise<
+  | { readonly ok: true; readonly code: string }
+  | { readonly ok: false; readonly why: string }
+> {
+  try {
+    const response = await fetch(`/api/screen/${app}?v=${version}`, {
+      credentials: "include",
+      signal,
+    });
+
+    return response.ok
+      ? { ok: true, code: await response.text() }
+      : {
+          ok: false,
+          why: `The host answered ${response.status} for this app's screen.`,
+        };
+  } catch (cause) {
+    return {
+      ok: false,
+      why: cause instanceof Error ? cause.message : String(cause),
+    };
+  }
 }
 
 type Listener = {
@@ -98,16 +131,27 @@ class Stream {
     const abort = new AbortController();
 
     this.#abort = abort;
-    this.#read(abort.signal).then(
-      () => {
-        this.#ended(new HostError(`The live ${this.#source} stream ended.`));
-      },
-      (cause: unknown) => {
-        if (!abort.signal.aborted) {
-          this.#ended(cause instanceof HostError ? cause : new HostError(String(cause)));
-        }
+    this.#follow(abort.signal).catch((cause: unknown) => {
+      console.warn(`live ${this.#source}:`, cause);
+    });
+  }
+
+  /** Reads the stream until it ends or fails, then says so; a stream stopped on purpose ends without a word. */
+  async #follow(signal: AbortSignal) {
+    let ended: HostError;
+
+    try {
+      await this.#read(signal);
+      ended = new HostError(`The live ${this.#source} stream ended.`);
+    } catch (cause) {
+      if (signal.aborted) {
+        return;
       }
-    );
+
+      ended = cause instanceof HostError ? cause : new HostError(String(cause));
+    }
+
+    this.#ended(ended);
   }
 
   stop() {
@@ -126,6 +170,7 @@ class Stream {
   #ended(error: HostError) {
     this.#abort = undefined;
     this.error = error;
+
     for (const listener of this.listeners) {
       listener.failed(error);
     }
@@ -143,9 +188,13 @@ class Stream {
   #event(kind: string, data: string) {
     if (kind === "failure") {
       const why: unknown = JSON.parse(data);
-      const error = new HostError(typeof why === "string" ? why : "The host could not answer.");
+
+      const error = new HostError(
+        isText(why) ? why : "The host could not answer."
+      );
 
       this.error = error;
+
       for (const listener of this.listeners) {
         listener.failed(error);
       }
@@ -153,12 +202,17 @@ class Stream {
       return;
     }
 
-    // SAFETY: the host writes every answer with JSON.stringify (host/src/live/live.ts).
-    const value = JSON.parse(data) as Json;
+    // The host writes every answer with JSON.stringify (host/src/live/live.ts).
+    const value: unknown = JSON.parse(data);
+
+    if (!isJson(value)) {
+      return;
+    }
 
     this.#failures = 0;
     this.error = undefined;
     this.last = value;
+
     for (const listener of this.listeners) {
       listener.answer(value);
     }
@@ -175,10 +229,15 @@ class Stream {
     }
 
     if (!response.ok || !response.body) {
-      throw new HostError(`The host answered ${response.status} for ${this.#source}.`);
+      throw new HostError(
+        `The host answered ${response.status} for ${this.#source}.`
+      );
     }
 
-    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    const reader = response.body
+      .pipeThrough(new TextDecoderStream())
+      .getReader();
+
     let buffer = "";
 
     for (;;) {
@@ -223,7 +282,11 @@ class Stream {
 const streams = new Map<string, Stream>();
 
 /** Follows a live source: `answer` with each answer (the last one at once, when there is one). Answers how to stop. */
-export function follow(source: string, args: readonly Json[], listener: Listener) {
+export function follow(
+  source: string,
+  args: readonly Json[],
+  listener: Listener
+) {
   const key = `${source} ${JSON.stringify(args)}`;
   let stream = streams.get(key);
 
@@ -235,13 +298,16 @@ export function follow(source: string, args: readonly Json[], listener: Listener
   const shared = stream;
 
   shared.listeners.add(listener);
+
   if (shared.last !== undefined) {
     listener.answer(shared.last);
   }
+
   shared.start();
 
   return () => {
     shared.listeners.delete(listener);
+
     if (shared.listeners.size === 0) {
       shared.stop();
       streams.delete(key);
@@ -251,6 +317,7 @@ export function follow(source: string, args: readonly Json[], listener: Listener
 
 const freeze = () => {
   frozen = true;
+
   for (const stream of streams.values()) {
     stream.stop();
   }
@@ -258,53 +325,82 @@ const freeze = () => {
 
 const resume = () => {
   frozen = false;
+
   for (const stream of streams.values()) {
     stream.start();
   }
 };
 
 document.addEventListener("freeze", freeze);
+
 document.addEventListener("resume", resume);
+
 globalThis.addEventListener("pagehide", (event) => {
   if (event.persisted) {
     freeze();
   }
 });
+
 globalThis.addEventListener("pageshow", (event) => {
   if (event.persisted) {
     resume();
   }
 });
 
-export type Live<T> = { readonly value: T | undefined; readonly error: HostError | undefined };
+/** What a closed source's effect leaves to clean up: nothing. */
+const stayClosed = () => {
+  // A source that never opened has nothing to close.
+};
+
+export type Live<T> = {
+  readonly value: T | undefined;
+  readonly error: HostError | undefined;
+};
 
 /** A live source in a component: its latest answer and why it last failed. `on` false keeps it closed. */
-export function useLive<T>(source: string, args: readonly Json[] = [], on = true): Live<T> {
+export function useLive<T>(
+  source: string,
+  args: readonly Json[] = [],
+  on = true
+): Live<T> {
   const key = JSON.stringify(args);
-  const [state, setState] = useState<{ readonly of: string; readonly live: Live<T> }>({
+
+  const [state, setState] = useState<{
+    readonly of: string;
+    readonly live: Live<T>;
+  }>({
     of: "",
     live: { value: undefined, error: undefined },
   });
+
   const of = `${source} ${key}`;
 
   useEffect(() => {
-    if (!on) {
-      return undefined;
+    // `key` is the JSON of the arguments this hook was given.
+    const given: unknown = JSON.parse(key);
+
+    if (!on || !isJsonList(given)) {
+      return stayClosed;
     }
 
     const asked = `${source} ${key}`;
 
-    // SAFETY: `key` is the JSON of the arguments this hook was given.
-    return follow(source, JSON.parse(key) as Json[], {
+    return follow(source, given, {
       answer: (value) => {
         // SAFETY: each source's shape is the host's (types.ts names them).
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a source answers JSON of the shape types.ts names, which the shell cannot check.
         setState({ of: asked, live: { value: value as T, error: undefined } });
       },
       failed: (error) => {
-        setState((now) => ({ of: asked, live: { value: now.of === asked ? now.live.value : undefined, error } }));
+        setState((now) => ({
+          of: asked,
+          live: { value: now.of === asked ? now.live.value : undefined, error },
+        }));
       },
     });
   }, [source, key, on]);
 
-  return on && state.of === of ? state.live : { value: undefined, error: undefined };
+  return on && state.of === of
+    ? state.live
+    : { value: undefined, error: undefined };
 }

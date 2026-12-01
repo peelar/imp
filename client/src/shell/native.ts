@@ -20,7 +20,7 @@ export type Meeting = {
 };
 
 /** What dictation heard so far: the settled words, and the ones it is still unsure of. */
-export type Heard = {
+type Heard = {
   readonly final: string;
   readonly interim: string;
   /** "listening", "ended" or "failed". */
@@ -33,11 +33,17 @@ export type Native = {
   readonly host: () => Promise<string>;
   readonly setHost: (address: string) => Promise<void>;
   /** Starts signing this Mac in to Imp's cloud at the saved host: the code to show and the page that allows it. */
-  readonly cloudSignIn: () => Promise<{ code: string; url: string; error: string }>;
+  readonly cloudSignIn: () => Promise<{
+    code: string;
+    url: string;
+    error: string;
+  }>;
   /** Whether the person has allowed it: "waiting", "in" (the session is kept) or "ended", with why. */
   readonly cloudPoll: () => Promise<{ status: string; error: string }>;
   /** Opens OpenAI's page in a sign-in window; answers the address it came back to ("" when it was closed). */
-  readonly chatgptSignIn: (url: string) => Promise<{ address: string; open: boolean }>;
+  readonly chatgptSignIn: (
+    url: string
+  ) => Promise<{ address: string; open: boolean }>;
   readonly openLink: (url: string) => void;
   /** A release the updater has ready beside the running app; "" for none. */
   readonly update: () => Promise<string>;
@@ -53,14 +59,24 @@ export type Native = {
   readonly onHeard: (listener: (heard: Heard) => void) => () => void;
   /** The folders the person shared from this Mac, and a request from the imp done in them. */
   readonly macFolders: () => Promise<readonly { name: string; path: string }[]>;
-  readonly chooseMacFolder: () => Promise<readonly { name: string; path: string }[]>;
-  readonly removeMacFolder: (path: string) => Promise<readonly { name: string; path: string }[]>;
-  readonly macDo: (request: Json) => Promise<{ ok: boolean; error: string; value: Json }>;
+  readonly chooseMacFolder: () => Promise<
+    readonly { name: string; path: string }[]
+  >;
+  readonly removeMacFolder: (
+    path: string
+  ) => Promise<readonly { name: string; path: string }[]>;
+  readonly macDo: (
+    request: Json
+  ) => Promise<{ ok: boolean; error: string; value: Json }>;
   /** Shows a count on the Dock icon; 0 clears it. */
   readonly badge: (count: number) => void;
   /** Quits the app. */
   readonly quit: () => void;
 };
 
-// SAFETY: only the Mac app's preload (desktop/preload.ts) puts `imp` on the page, and it is a Native.
-export const native = Reflect.get(globalThis, "imp") as Native | undefined;
+declare global {
+  /** Only the Mac app's preload (desktop/preload.ts) puts `imp` on the page, and it is a Native. */
+  var imp: Native | undefined;
+}
+
+export const native = globalThis.imp;

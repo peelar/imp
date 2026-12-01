@@ -5,13 +5,13 @@
  */
 
 .k-icon {
-  flex: none;
   display: block;
+  flex: none;
 }
 
 .k-text {
-  margin: 0;
   min-width: 0;
+  margin: 0;
   overflow-wrap: break-word;
 }
 
@@ -25,8 +25,8 @@
 
 .k-clamp {
   display: -webkit-box;
-  -webkit-box-orient: vertical;
   overflow: hidden;
+  -webkit-box-orient: vertical;
 }
 
 /* ---- Headlines: the display serif with the script's capital ---- */
@@ -61,11 +61,11 @@
 
 .k-page {
   display: flex;
-  flex-direction: column;
   width: 100%;
   max-width: calc(var(--measure-page) + 2 * var(--space-page));
-  margin: 0 auto;
+  flex-direction: column;
   padding: 28px var(--space-page) var(--space-xl);
+  margin: 0 auto;
 }
 
 .k-stack {
@@ -78,9 +78,9 @@
 }
 
 .k-divider {
-  margin: 0;
   border: none;
   border-top: 1px solid var(--line-subtle);
+  margin: 0;
 }
 
 .k-divider.k-strong {
@@ -92,41 +92,41 @@
 .k-button {
   position: relative;
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  gap: var(--space-xs);
-  flex-shrink: 0;
   padding: var(--space-sm) var(--space-ms);
   border: 1px solid transparent;
   border-radius: 0;
   background: transparent;
   font: var(--type-control);
+  gap: var(--space-xs);
   letter-spacing: 0.1em;
-  text-transform: uppercase;
   text-decoration: none;
-  white-space: nowrap;
+  text-transform: uppercase;
   transition:
     background-color var(--motion-quick) ease,
     color var(--motion-quick) ease,
     border-color var(--motion-quick) ease,
     opacity var(--motion-quick) ease;
+  white-space: nowrap;
 }
 
 .k-button-primary {
-  background: var(--accent);
   border-color: var(--accent);
+  background: var(--accent);
   color: var(--ink-on-fill);
 }
 
 .k-button-danger {
-  background: var(--ink-danger);
   border-color: var(--ink-danger);
+  background: var(--ink-danger);
   color: var(--ink-on-fill);
 }
 
 .k-button-ink {
-  background: var(--ink-strong);
   border-color: var(--ink-strong);
+  background: var(--ink-strong);
   color: var(--surface-page);
 }
 
@@ -157,9 +157,9 @@
 .k-button-quiet,
 .k-button-quiet-danger {
   padding: var(--space-xs) 0;
+  color: var(--ink-muted);
   font: var(--type-label);
   letter-spacing: 0.12em;
-  color: var(--ink-muted);
 }
 
 .k-button-quiet:hover:not(:disabled) {
@@ -177,8 +177,8 @@
 .k-button-primary:disabled,
 .k-button-danger:disabled,
 .k-button-ink:disabled {
-  background: var(--surface-soft);
   border-color: var(--line-subtle);
+  background: var(--surface-soft);
 }
 
 .k-button-secondary:disabled,
@@ -188,10 +188,10 @@
 
 .k-link {
   color: var(--ink-strong);
-  text-decoration: none;
   font: var(--type-body-lg);
   line-height: 1.35;
   overflow-wrap: break-word;
+  text-decoration: none;
   transition: color var(--motion-quick) ease;
 }
 
@@ -202,11 +202,11 @@
 .k-icon-button {
   position: relative;
   display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
   width: var(--measure-control);
   height: var(--measure-control);
+  flex: none;
+  align-items: center;
+  justify-content: center;
   padding: 0;
   border: none;
   background: transparent;
@@ -217,8 +217,8 @@
 }
 
 .k-icon-button:hover:not(:disabled) {
-  color: var(--ink-strong);
   background: var(--surface-soft);
+  color: var(--ink-strong);
 }
 
 .k-icon-button.k-boxed {
@@ -270,9 +270,9 @@
 .k-field-row {
   display: flex;
   align-items: center;
-  gap: var(--space-sm);
   padding: var(--space-xs) var(--space-xs) var(--space-xs) var(--space-ms);
   border: 1px solid var(--line-strong);
+  gap: var(--space-sm);
   transition: border-color var(--motion-quick) ease;
 }
 
@@ -290,9 +290,9 @@
 .k-search {
   display: flex;
   align-items: center;
-  gap: var(--space-sm);
   padding: 0 var(--space-ms);
   background: var(--surface-soft);
+  gap: var(--space-sm);
 }
 
 .k-labeled {
@@ -302,12 +302,13 @@
 }
 
 .k-check {
+  position: relative;
   display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
   width: 20px;
   height: 20px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
   padding: 0;
   border: 1px solid var(--line-strong);
   background: transparent;
@@ -321,16 +322,39 @@
   border-color: var(--ink-strong);
 }
 
-.k-check[aria-checked="true"] {
-  background: var(--ink-strong);
+/* A check and a segment are a native checkbox or radio, unseen, over the box that shows it: the box takes its state. */
+.k-check-input,
+.k-choice-input {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: inherit;
+  inset: 0;
+  opacity: 0;
+}
+
+.k-check,
+.k-segment {
+  cursor: pointer;
+}
+
+.k-check:has(> :focus-visible),
+.k-segment:has(> :focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.k-check:has(> :checked) {
   border-color: var(--ink-strong);
+  background: var(--ink-strong);
 }
 
 .k-switch {
   position: relative;
-  flex: none;
   width: 34px;
   height: 20px;
+  flex: none;
   padding: 0;
   border: 1px solid var(--line-strong);
   background: var(--surface-soft);
@@ -352,19 +376,19 @@
 }
 
 .k-switch[aria-checked="true"] {
-  background: var(--accent);
   border-color: var(--accent);
+  background: var(--accent);
 }
 
 .k-switch[aria-checked="true"] .k-switch-knob {
-  translate: 14px 0;
   background: var(--ink-on-fill);
+  translate: 14px 0;
 }
 
 .k-select {
-  height: var(--measure-control);
   min-width: 0;
   max-width: 12rem;
+  height: var(--measure-control);
   border: none;
   background: transparent;
   color: var(--ink-muted);
@@ -375,47 +399,54 @@
 }
 
 .k-segment {
+  position: relative;
   flex: 1;
   padding: var(--space-sm) var(--space-xs);
   border: 1px solid var(--line-strong);
   background: transparent;
   color: var(--ink-strong);
+  text-align: center;
 }
 
 .k-segment + .k-segment {
   margin-left: -1px;
 }
 
-.k-segment[aria-checked="true"] {
-  background: var(--ink-strong);
+.k-segment:has(> :checked) {
   border-color: var(--ink-strong);
+  background: var(--ink-strong);
   color: var(--surface-page);
 }
 
-.k-segment:disabled {
+.k-segment:has(> :disabled) {
   color: var(--ink-faint);
+  cursor: default;
 }
 
 .k-tabs {
   display: flex;
-  gap: 20px;
-  overflow-x: auto;
+  min-width: 0;
+  padding: 0;
   padding-right: var(--space-lg);
+  border: none;
   border-bottom: 1px solid var(--line-subtle);
-  scrollbar-width: none;
+  margin: 0;
+  gap: 20px;
   mask-image: linear-gradient(to left, transparent 0, black 24px);
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
 .k-tab {
   display: flex;
   align-items: baseline;
-  gap: 6px;
-  margin-bottom: -1px;
   padding: var(--space-sm) 0;
   border: none;
   border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
   background: transparent;
   color: var(--ink-muted);
+  gap: 6px;
   white-space: nowrap;
 }
 
@@ -451,38 +482,38 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: var(--space-ms);
   padding-bottom: var(--space-sm);
   border-bottom: 1px solid var(--ink-strong);
+  gap: var(--space-ms);
 }
 
 .k-section-head h2,
 .k-section-head h3 {
-  margin: 0;
   flex: 1;
+  margin: 0;
 }
 
 .k-section-note {
-  margin: 0;
   padding: var(--space-ms) 0;
   border-bottom: 1px solid var(--line-subtle);
+  margin: 0;
 }
 
 .k-list-row {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 14px;
   padding: 13px 0;
   border-bottom: 1px solid var(--line-subtle);
-  transition: background-color var(--motion-quick) ease;
   animation: rise var(--motion-rise) ease-out both;
+  gap: 14px;
+  transition: background-color var(--motion-quick) ease;
 }
 
 .k-list-row:has(.k-unread),
 .k-list-row:has(.k-list-row-actions) {
-  padding-left: var(--space-ms);
   padding-right: 6px;
+  padding-left: var(--space-ms);
 }
 
 .k-list-row:hover {
@@ -491,14 +522,14 @@
 
 .k-list-row-main {
   display: flex;
+  min-width: 0;
   flex: 1;
   align-items: center;
-  gap: 14px;
-  min-width: 0;
   padding: 0;
   border: none;
   background: transparent;
   color: inherit;
+  gap: 14px;
   text-align: start;
 }
 
@@ -510,8 +541,8 @@
 
 .k-unread {
   position: absolute;
-  left: 0;
   top: 22px;
+  left: 0;
   width: 6px;
   height: 6px;
   background: var(--accent);
@@ -520,26 +551,26 @@
 .k-art {
   width: 128px;
   height: 128px;
-  object-fit: cover;
   border: 1px solid var(--line-subtle);
   filter: grayscale(1);
+  object-fit: cover;
 }
 
 .k-art-wide {
   width: 100%;
-  aspect-ratio: 2 / 1;
   max-height: 13rem;
-  object-fit: cover;
   border: 1px solid var(--line-subtle);
+  aspect-ratio: 2 / 1;
   filter: grayscale(1);
+  object-fit: cover;
 }
 
 .k-empty {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-ms);
   padding-top: var(--space-md);
+  gap: var(--space-ms);
   text-align: center;
 }
 
@@ -551,10 +582,10 @@
 .k-callout {
   display: flex;
   flex-direction: column;
-  gap: var(--space-ms);
   padding: var(--space-ms) var(--space-md);
   border-left: 3px solid var(--line-strong);
   background: var(--surface-soft);
+  gap: var(--space-ms);
 }
 
 .k-callout-accent {
@@ -574,21 +605,33 @@
 }
 
 .k-error-note p {
+  min-width: 0;
   flex: 1;
   margin: 0;
-  min-width: 0;
 }
 
+/* A native progress bar, drawn as a hairline track and its accent fill in each engine's own parts. */
 .k-progress {
-  height: 2px;
-  background: var(--line-subtle);
+  display: block;
   overflow: hidden;
+  width: 100%;
+  height: 2px;
+  border: none;
+  appearance: none;
+  background: var(--line-subtle);
 }
 
-.k-progress-fill {
-  height: 100%;
+.k-progress::-webkit-progress-bar {
+  background: var(--line-subtle);
+}
+
+.k-progress::-webkit-progress-value {
   background: var(--accent);
   transition: width 300ms ease;
+}
+
+.k-progress::-moz-progress-bar {
+  background: var(--accent);
 }
 
 .k-waiting {
@@ -601,8 +644,8 @@
   width: 12px;
   height: 12px;
   border: 1.5px solid var(--line-strong);
-  border-top-color: var(--ink-strong);
   border-radius: 50%;
+  border-top-color: var(--ink-strong);
   animation: spin 900ms linear infinite;
 }
 
@@ -688,8 +731,8 @@
 .k-dialog-body {
   display: flex;
   flex-direction: column;
-  gap: var(--space-sm);
   padding: var(--space-lg) var(--space-lg) 0;
+  gap: var(--space-sm);
 }
 
 .k-dialog-body h2,
@@ -699,10 +742,10 @@
 
 .k-dialog-foot {
   display: flex;
-  justify-content: flex-end;
   align-items: center;
-  gap: var(--space-sm);
+  justify-content: flex-end;
   padding: var(--space-md) var(--space-lg) var(--space-lg);
+  gap: var(--space-sm);
 }
 
 @media (prefers-reduced-motion: reduce) {

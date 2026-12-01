@@ -6,14 +6,44 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "../kit/controls.tsx";
 import { Icon } from "../kit/icon.tsx";
 import { Section } from "../kit/layout.tsx";
+import { nothingToUndo } from "./env.ts";
 import { call } from "./live.ts";
-import { native } from "./native.ts";
-import { SettingsEmpty, SettingsFoot, SettingsPage, SettingsRow } from "./parts.tsx";
+import { type Native, native } from "./native.ts";
+import {
+  SettingsEmpty,
+  SettingsFoot,
+  SettingsPage,
+  SettingsRow,
+} from "./parts.tsx";
 import { useShell } from "./shell.ts";
-import type { Account, MacFolder } from "./types.ts";
+import type { Json } from "../kit/data.tsx";
+import type { Account, MacFolder, MacRequest } from "./types.ts";
+import { runOn } from "./use-call.ts";
 
 const sameFolders = (a: readonly MacFolder[], b: readonly MacFolder[]) =>
-  a.length === b.length && a.every((folder, i) => folder.path === b[i]?.path && folder.name === b[i]?.name);
+  a.length === b.length &&
+  a.every(
+    (folder, i) => folder.path === b[i]?.path && folder.name === b[i]?.name
+  );
+
+/** Does one of the imp's requests on this Mac, and answers the host with what came of it. */
+async function answer(mac: Native, request: MacRequest) {
+  let reply: Json;
+
+  try {
+    reply = await mac.macDo({
+      id: request.id,
+      op: request.op,
+      path: request.path,
+      to: request.to,
+      text: request.text,
+    });
+  } catch (cause) {
+    reply = { ok: false, error: String(cause), value: null };
+  }
+
+  await call("macAnswer", [request.id, reply]);
+}
 
 /**
  * Keeps the host's list of shared folders the Mac's own, and does the imp's requests, while the Mac app is open and
@@ -24,16 +54,39 @@ export function useMacBridge(account: Account | undefined, signedIn: boolean) {
   const doing = useRef(new Set<string>());
 
   useEffect(() => {
-    if (native && signedIn) {
-      void native.macFolders().then(setFolders);
+    const mac = native;
+
+    if (!mac || !signedIn) {
+      return nothingToUndo;
     }
+
+    let current = true;
+
+    const read = async () => {
+      const shared = await mac.macFolders();
+
+      if (current) {
+        setFolders(shared);
+      }
+    };
+
+    runOn("macFolders", read());
+
+    return () => {
+      current = false;
+    };
   }, [signedIn]);
 
   const reported = account?.mac.folders;
 
   useEffect(() => {
-    if (native && signedIn && folders && reported && !sameFolders(folders, reported)) {
-      void call("macFolders", [folders.map(({ name, path }) => ({ name, path }))]);
+    const known = native !== undefined && signedIn;
+
+    if (known && folders && reported && !sameFolders(folders, reported)) {
+      runOn(
+        "macFolders",
+        call("macFolders", [folders.map(({ name, path }) => ({ name, path }))])
+      );
     }
   }, [folders, reported, signedIn]);
 
@@ -47,12 +100,7 @@ export function useMacBridge(account: Account | undefined, signedIn: boolean) {
     for (const request of requests) {
       if (!doing.current.has(request.id)) {
         doing.current.add(request.id);
-        void native
-          .macDo({ id: request.id, op: request.op, path: request.path, to: request.to, text: request.text })
-          .then(async (reply) => await call("macAnswer", [request.id, reply]))
-          .catch(async (cause: unknown) =>
-            await call("macAnswer", [request.id, { ok: false, error: String(cause), value: null }])
-          );
+        runOn("macAnswer", answer(native, request));
       }
     }
   }, [requests, signedIn]);
@@ -64,17 +112,22 @@ export function useMacBridge(account: Account | undefined, signedIn: boolean) {
 export function MacSettings() {
   const { account } = useShell();
   const [busy, setBusy] = useState(false);
-  const folders = account.mac.folders;
+  const { folders } = account.mac;
 
   const change = async (step: () => Promise<readonly MacFolder[]>) => {
     setBusy(true);
+
     try {
       const next = await step();
 
-      await call("macFolders", [next.map(({ name, path }) => ({ name, path }))]);
-    } finally {
-      setBusy(false);
+      await call("macFolders", [
+        next.map(({ name, path }) => ({ name, path })),
+      ]);
+    } catch (cause) {
+      console.warn("macFolders:", cause);
     }
+
+    setBusy(false);
   };
 
   return (
@@ -83,17 +136,28 @@ export function MacSettings() {
       testId="mac"
     >
       <Section title="Shared folders">
-        {folders.length === 0 && <SettingsEmpty message="No folders shared yet." testId="mac-empty" />}
+        {folders.length === 0 && (
+          <SettingsEmpty message="No folders shared yet." testId="mac-empty" />
+        )}
         {folders.map((folder, i) => (
           <SettingsRow key={folder.path} testId={`mac-folder-${i}`}>
             <Icon name="folder" />
             <div className="s-stack s-gap-xxs s-grow">
               <span className="t-lead">{folder.name}</span>
-              <span className="t-mono ink-muted wrap-anywhere">{folder.path}</span>
+              <span className="t-mono ink-muted wrap-anywhere">
+                {folder.path}
+              </span>
             </div>
             <Button
               disabled={busy}
-              onPress={() => void change(async () => (native ? await native.removeMacFolder(folder.path) : folders))}
+              onPress={() => {
+                runOn(
+                  "removeMacFolder",
+                  change(async () =>
+                    native ? await native.removeMacFolder(folder.path) : folders
+                  )
+                );
+              }}
               testId={`mac-remove-${i}`}
               variant="quiet-danger"
             >
@@ -105,7 +169,14 @@ export function MacSettings() {
           <div>
             <Button
               disabled={busy}
-              onPress={() => void change(async () => (native ? await native.chooseMacFolder() : folders))}
+              onPress={() => {
+                runOn(
+                  "chooseMacFolder",
+                  change(async () =>
+                    native ? await native.chooseMacFolder() : folders
+                  )
+                );
+              }}
               testId="mac-add"
             >
               Share a folder

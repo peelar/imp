@@ -85,7 +85,9 @@ export function cloudMachines(options: CloudMachinesOptions) {
       idleSuspendMs: number,
       deadline: () => number
     ): Promise<Machine> {
-      const made = await (found ??= manifest(options.assets));
+      found ??= manifest(options.assets);
+
+      const made = await found;
 
       if (!made) {
         found = undefined;

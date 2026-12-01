@@ -107,10 +107,17 @@ export function checkManifest(id: string, reported: ReportedManifest): Loaded {
   const sync = checkEvery(reported.every, report);
   const watch = checkWatch(reported.watch, connections ?? [], report);
 
-  if (!schema || !connections || !sync || !watch || problems.length > 0) {
-    throw new Error(
+  const broken = () =>
+    new Error(
       `The ${id} app's server.ts breaks the app rules: ${problems.join("; ")}.`
     );
+
+  if (problems.length > 0) {
+    throw broken();
+  }
+
+  if (!schema || !connections || !sync || !watch) {
+    throw broken();
   }
 
   return {
@@ -146,18 +153,22 @@ function checkOperation(
 
   const params = checkParams(reported.params, report);
 
-  return named &&
-    kind.check(reported.kind) &&
-    description.check(reported.description) &&
-    params
-    ? {
-        name: reported.name,
-        kind: reported.kind,
-        description: reported.description,
-        params,
-        agent: reported.agent,
-      }
-    : undefined;
+  if (
+    !named ||
+    !kind.check(reported.kind) ||
+    !description.check(reported.description) ||
+    !params
+  ) {
+    return undefined;
+  }
+
+  return {
+    name: reported.name,
+    kind: reported.kind,
+    description: reported.description,
+    params,
+    agent: reported.agent,
+  };
 }
 
 function checkParams(

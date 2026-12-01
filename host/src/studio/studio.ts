@@ -31,8 +31,6 @@ export { storedApps } from "./code.ts";
 
 export { APPS_TOPIC, appsSource, studioCalls } from "./shell.ts";
 
-export type { BuiltScreen } from "./screens.ts";
-
 export type StudioOptions = {
   readonly dataDir: string;
   /** The repository's apps (client/apps). */
@@ -160,6 +158,17 @@ export function studio(options: StudioOptions) {
     })
   );
 
+  /** The screen built from `source`, or one that shows why it no longer builds. */
+  const built = async (id: string, source: string) => {
+    try {
+      return await screens.get(id, source);
+    } catch (error) {
+      return brokenScreen(
+        error instanceof Error ? error.message : String(error)
+      );
+    }
+  };
+
   return {
     /** The apps for the shell, as `tile` shows each one. */
     state: () => gateway.apps().map((app) => tile({ gateway, decisions }, app)),
@@ -172,17 +181,7 @@ export function studio(options: StudioOptions) {
     async screen(id: string) {
       const files = shownFiles(gateway, id);
 
-      if (!files) {
-        return undefined;
-      }
-
-      try {
-        return await screens.get(id, files["app.tsx"]);
-      } catch (error) {
-        return brokenScreen(
-          error instanceof Error ? error.message : String(error)
-        );
-      }
+      return files ? await built(id, files["app.tsx"]) : undefined;
     },
     save: decide(decisions.save, (name) => `Save ${name}`),
     discard: decide(decisions.discard),

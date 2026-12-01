@@ -1,8 +1,10 @@
 // A call to the host from a screen, by name when it runs: whether one is under way, what the last one answered, and
 // why it failed. One hook stands for a group of calls that share a state, such as the computer's switches.
+import { compile, obj, str } from "@earendil-works/pi-schema";
 import { useCallback, useRef, useState } from "react";
 import type { Json } from "../kit/data.tsx";
-import { call, HostError } from "./live.ts";
+import { HostError } from "./host-error.ts";
+import { call } from "./live.ts";
 import type { Reply } from "./types.ts";
 
 export type CallState<T> = {
@@ -15,12 +17,15 @@ export type CallState<T> = {
   readonly error: string;
 };
 
-const IDLE = { pending: false, answer: undefined, failure: undefined, error: "" };
+const IDLE = {
+  pending: false,
+  answer: undefined,
+  failure: undefined,
+  error: "",
+};
 
-const errorOf = (answer: unknown) =>
-  typeof answer === "object" && answer !== null && "error" in answer && typeof answer.error === "string"
-    ? answer.error
-    : "";
+/** Whether an answer says why it was refused. */
+const saysWhy = compile(obj({ error: str() }, { open: true })).check;
 
 /**
  * Calls by name. `run(name, ...args)` sends one and answers its reply, or undefined when it failed or when another
@@ -38,21 +43,35 @@ export function useCall<T = Reply>({ queue = false } = {}) {
 
       running.current += 1;
       setState((now) => ({ ...now, pending: true }));
+
+      let answer: T;
+
       try {
-        const answer = await call<T>(name, args);
-
-        setState({ pending: running.current > 1, answer, failure: undefined, error: errorOf(answer) });
-
-        return answer;
+        answer = await call<T>(name, args);
       } catch (cause) {
-        const failure = cause instanceof HostError ? cause : new HostError(String(cause));
+        const failure =
+          cause instanceof HostError ? cause : new HostError(String(cause));
 
-        setState({ pending: running.current > 1, answer: undefined, failure, error: failure.message });
+        running.current -= 1;
+        setState({
+          pending: running.current > 0,
+          answer: undefined,
+          failure,
+          error: failure.message,
+        });
 
         return undefined;
-      } finally {
-        running.current -= 1;
       }
+
+      running.current -= 1;
+      setState({
+        pending: running.current > 0,
+        answer,
+        failure: undefined,
+        error: saysWhy(answer) ? answer.error : "",
+      });
+
+      return answer;
     },
     [queue]
   );
@@ -64,13 +83,16 @@ export function useCall<T = Reply>({ queue = false } = {}) {
   return [run, state, reset] as const;
 }
 
-/** Whether a reply says the call was done. */
-export const done = (reply: unknown) =>
-  typeof reply === "object" && reply !== null && "ok" in reply && reply.ok === true;
-
 /** Sends a call whose answer no screen shows, such as archiving a chat. */
 export function send(name: string, ...args: Json[]) {
   call(name, args).catch((cause: unknown) => {
+    console.warn(`${name}:`, cause);
+  });
+}
+
+/** Lets a call a screen made run on without waiting for its answer; a failure is reported as `send` reports one. */
+export function runOn(name: string, running: Promise<unknown>) {
+  running.catch((cause: unknown) => {
     console.warn(`${name}:`, cause);
   });
 }

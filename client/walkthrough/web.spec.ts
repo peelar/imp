@@ -3,8 +3,16 @@
 // are there to reach the screens, and assert only what a person must find on them.
 //
 // A new screen, dialog or step a person goes through gets its shots here, in the test of the flow that reaches it.
-import type { Page } from "@playwright/test";
-import { expect, type Host, id, onboard, say, SIZES, test } from "./fixtures.ts";
+import {
+  expect,
+  type Host,
+  id,
+  onboard,
+  say,
+  SIZES,
+  test,
+} from "./fixtures.ts";
+import { asCloud, asInstalledApp } from "./stand-ins.ts";
 
 test.use({ viewport: SIZES.wide });
 
@@ -19,67 +27,18 @@ const call = async (host: Host, name: string, ...args: unknown[]) =>
 /** Signs the host in to ChatGPT and installs `apps`, through its API, as the onboarding would. */
 async function ready(host: Host, ...apps: string[]) {
   await call(host, "accountSignIn");
+
   for (const app of apps) {
     // oxlint-disable-next-line no-await-in-loop -- the apps go in one after another, as the person adds them.
     await call(host, "appsInstall", app);
   }
 }
 
-/** The account Imp's cloud answers, with its computer `status`. */
-const cloudAccount = (status: string) => ({
-  status: "signedIn",
-  code: "",
-  url: "",
-  error: "",
-  email: "",
-  plan: "",
-  kind: "apiKey",
-  baseUrl: "https://api.example.com/v1",
-  model: "m",
-  models: [],
-  mac: { folders: [], requests: [] },
-  secrets: { status: "ready", error: "", secrets: [], requests: [], uses: [], services: [] },
-  backup: { git: false, status: "off", repo: "", error: "", versions: 0, synced: false },
-  connections: [],
-  mcpServers: [],
-  tricks: [],
-  routines: [],
-  notices: [],
-  flags: [],
-  assistants: [],
-  introduceApps: false,
-  version: "cloud",
-  edition: "cloud",
-  computer: {
-    kind: "cloud",
-    status,
-    error: "",
-    name: "Your imp's computer",
-    size: "",
-    device: "",
-    containerAvailable: false,
-    containerProblem: "",
-    cloudAvailable: false,
-    sizes: [],
-    devices: [],
-    tailnetError: "",
-    setupPrompt: "",
-  },
-  memory: { name: "Knowledge graph", location: "Your Imp, in Imp's cloud", entries: [] },
-});
-
-/** Answers the account stream as Imp's cloud does, and lets the rest reach the host. */
-async function asCloud(page: Page, status: string) {
-  await page.route("**/api/live/account?*", async (route) => {
-    await route.fulfill({
-      status: 200,
-      headers: { "content-type": "text/event-stream" },
-      body: `data: ${JSON.stringify(cloudAccount(status))}\n\n`,
-    });
-  });
-}
-
-test("Imp's cloud: home, and the imp's computer in the Computer tab", async ({ page, host, shots }) => {
+test("Imp's cloud: home, and the imp's computer in the Computer tab", async ({
+  page,
+  host,
+  shots,
+}) => {
   await ready(host);
   await asCloud(page, "ready");
   await page.goto(host.url);
@@ -90,15 +49,26 @@ test("Imp's cloud: home, and the imp's computer in the Computer tab", async ({ p
   await shots("cloud-computer-2-ready", ["wide", "mac"]);
 });
 
-test("Imp's cloud: the imp's computer rests once it has used the day's time", async ({ page, host, shots }) => {
+test("Imp's cloud: the imp's computer rests once it has used the day's time", async ({
+  page,
+  host,
+  shots,
+}) => {
   await ready(host);
   await asCloud(page, "resting");
   await page.goto(`${host.url}/computer`);
-  await expect(id(page, "computer-waiting-title")).toHaveText("Your imp's computer is resting.", { timeout: 15_000 });
+  await expect(id(page, "computer-waiting-title")).toHaveText(
+    "Your imp's computer is resting.",
+    { timeout: 15_000 }
+  );
   await shots("cloud-computer-3-resting");
 });
 
-test("onboarding: sign in, the first app's step, and Build it", async ({ page, host, shots }) => {
+test("onboarding: sign in, the first app's step, and Build it", async ({
+  page,
+  host,
+  shots,
+}) => {
   await page.goto(host.url);
   await expect(id(page, "signin")).toBeVisible({ timeout: 15_000 });
   await shots("onboarding-1-signin", ["wide", "phone"]);
@@ -115,13 +85,21 @@ test("onboarding: sign in, the first app's step, and Build it", async ({ page, h
   await shots("onboarding-4-after-build");
 });
 
-test("onboarding: Skip opens Imp's GitHub app", async ({ page, host, shots }) => {
+test("onboarding: Skip opens Imp's GitHub app", async ({
+  page,
+  host,
+  shots,
+}) => {
   await onboard(page, host);
   await expect(id(page, "app-frame")).toBeVisible();
   await shots("onboarding-5-after-skip");
 });
 
-test("GitHub connects from the app's page and from Settings, each showing its code", async ({ page, host, shots }) => {
+test("GitHub connects from the app's page and from Settings, each showing its code", async ({
+  page,
+  host,
+  shots,
+}) => {
   await ready(host, "github");
   await page.goto(`${host.url}/github`);
   await id(page, "app-github-connect").click();
@@ -144,16 +122,24 @@ test("GitHub connects from the app's page and from Settings, each showing its co
   await shots("github-5-backup-public", ["wide"]);
   await id(page, "backup-visibility-private").click();
   await id(page, "backup-confirm-create").click();
-  await expect(id(page, "backup-state")).toHaveText("Up to date", { timeout: 15_000 });
+  await expect(id(page, "backup-state")).toHaveText("Up to date", {
+    timeout: 15_000,
+  });
   await shots("github-6-backup-on", ["wide"]);
 });
 
-test("managing an app: its bar, Manage, and the app directory", async ({ page, host, shots }) => {
+test("managing an app: its bar, Manage, and the app directory", async ({
+  page,
+  host,
+  shots,
+}) => {
   await ready(host, "github", "todos");
   await call(host, "todosAdd", "Pack camera");
   await page.goto(`${host.url}/todos`);
   await expect(id(page, "app-bar")).toBeVisible({ timeout: 15_000 });
-  await expect(page.frameLocator("[data-testid=app-frame]").getByText("Pack camera")).toBeVisible({ timeout: 15_000 });
+  await expect(
+    page.frameLocator("[data-testid=app-frame]").getByText("Pack camera")
+  ).toBeVisible({ timeout: 15_000 });
   await shots("apps-1-todos");
   await id(page, "directory-entry").click();
   await expect(id(page, "directory")).toBeVisible();
@@ -164,7 +150,11 @@ test("managing an app: its bar, Manage, and the app directory", async ({ page, h
   await shots("apps-2-manage", ["wide", "phone"]);
 });
 
-test("the places: home, a chat, its threads, tricks and the computer", async ({ page, host, shots }) => {
+test("the places: home, a chat, its threads, tricks and the computer", async ({
+  page,
+  host,
+  shots,
+}) => {
   await ready(host, "github");
   await page.goto(host.url);
   await expect(id(page, "home")).toBeVisible({ timeout: 15_000 });
@@ -173,7 +163,10 @@ test("the places: home, a chat, its threads, tricks and the computer", async ({ 
   await say(page, "What can you do?");
   await shots("places-2-chat");
   // Something to repeat on a schedule, and work handed to two rows of GitHub, are threads in the sidebar.
-  await say(page, "Please save routine: Morning pull requests | 0 8 * * 1-5 | Check my pull requests");
+  await say(
+    page,
+    "Please save routine: Morning pull requests | 0 8 * * 1-5 | Check my pull requests"
+  );
   await say(
     page,
     "Check both, hand to rows: github | 41=Fix the login redirect, 52=Review the pricing page | reply: Nothing blocks it."
@@ -193,25 +186,50 @@ test("the places: home, a chat, its threads, tricks and the computer", async ({ 
   await id(page, "tab-computer").click();
   await expect(id(page, "computer-page")).toBeVisible();
   await shots("places-5-computer", ["wide", "phone"]);
+  // A conversation opened from the sidebar on another page stays the one shown: the shell lands on a new chat only
+  // when it opens, never when it moves between pages.
+  await id(page, "conversation-0").click();
+  await say(page, "And what did I ask first?");
+  await expect(id(page, "transcript")).toContainText("What can you do?");
 });
 
 test("settings, each section", async ({ page, host, shots }) => {
   await ready(host, "github");
   await page.goto(`${host.url}/settings`);
-  const sections = ["general", "computer", "memory", "secrets", "connections", "assistants", "experimental"];
+
+  const sections = [
+    "general",
+    "computer",
+    "memory",
+    "secrets",
+    "connections",
+    "assistants",
+    "experimental",
+  ];
 
   for (const [i, section] of sections.entries()) {
     // oxlint-disable-next-line no-await-in-loop -- one section at a time, as a person opens them.
     await id(page, `settings-pane-${section}`).click();
     // oxlint-disable-next-line no-await-in-loop -- as above.
-    await expect(id(page, `settings-pane-${section}`)).toHaveAttribute("aria-pressed", "true");
+    await expect(id(page, `settings-pane-${section}`)).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
     // oxlint-disable-next-line no-await-in-loop -- as above.
-    await shots(`settings-${i + 1}-${section}`, section === "general" || section === "connections" ? ["wide", "phone"] : ["wide"]);
+    await shots(
+      `settings-${i + 1}-${section}`,
+      section === "general" || section === "connections"
+        ? ["wide", "phone"]
+        : ["wide"]
+    );
   }
 });
 
-test("the imp builds an app, previews it and the person saves it", async ({ page, host, shots }) => {
-  test.setTimeout(180_000);
+test("the imp builds an app, previews it and the person saves it", async ({
+  page,
+  host,
+  shots,
+}) => {
   await page.goto(host.url);
   await id(page, "signin").click();
   // The scripted model builds from these words what a real one builds from the person's.
@@ -223,7 +241,9 @@ test("the imp builds an app, previews it and the person saves it", async ({ page
   // The preview opens the new app, with the chat it was built in beside it.
   await expect(page).toHaveURL(/\/notes$/, { timeout: 60_000 });
   await expect(id(page, "preview-save")).toBeVisible();
-  await expect(page.frameLocator("[data-testid=app-frame]").locator("body")).not.toBeEmpty();
+  await expect(
+    page.frameLocator("[data-testid=app-frame]").locator("body")
+  ).not.toBeEmpty();
   await shots("build-2-preview");
   await id(page, "preview-save").click();
   await expect(id(page, "undo-save")).toBeVisible({ timeout: 30_000 });
@@ -237,23 +257,15 @@ test("the imp builds an app, previews it and the person saves it", async ({ page
   await shots("build-5-undo", ["wide"]);
 });
 
-test("the keyboard: ⌘ held shows each control's keys, and the chords press them", async ({ page, host, shots }) => {
+test("the keyboard: ⌘ held shows each control's keys, and the chords press them", async ({
+  page,
+  host,
+  shots,
+}) => {
   await ready(host, "github", "todos");
   // The chords are the app's where no browser takes them first: an installed web app, as here, or the Mac app.
   await page.emulateMedia({ media: "screen" });
-  await page.addInitScript(() => {
-    const real = globalThis.matchMedia.bind(globalThis);
-
-    globalThis.matchMedia = (query: string) => {
-      const list = real(query);
-
-      if (query === "(display-mode: standalone)") {
-        Object.defineProperty(list, "matches", { value: true });
-      }
-
-      return list;
-    };
-  });
+  await asInstalledApp(page);
   await page.goto(host.url);
   await expect(id(page, "home")).toBeVisible({ timeout: 15_000 });
   await page.keyboard.down("Meta");

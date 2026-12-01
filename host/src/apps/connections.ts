@@ -175,22 +175,29 @@ export function isInternal(address: string): boolean {
 
   const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(ip)?.[1];
 
-  return mapped
-    ? isInternalV4(mapped)
-    : ip === "::" || ip === "::1" || /^f[cd]/.test(ip) || /^fe[89ab]/.test(ip);
+  if (mapped) {
+    return isInternalV4(mapped);
+  }
+
+  return ip === "::" || ip === "::1" || /^f(?:[cd]|e[89ab])/.test(ip);
 }
+
+/** The internal IPv4 ranges, as their first number and the range of their second. */
+const INTERNAL_V4: readonly (readonly [number, number, number])[] = [
+  [0, 0, 255],
+  [10, 0, 255],
+  [127, 0, 255],
+  [100, 64, 127],
+  [169, 254, 254],
+  [172, 16, 31],
+  [192, 168, 168],
+];
 
 function isInternalV4(ip: string) {
   const [a = 0, b = 0] = ip.split(".").map(Number);
 
-  return (
-    a === 0 ||
-    a === 10 ||
-    a === 127 ||
-    (a === 100 && b >= 64 && b <= 127) ||
-    (a === 169 && b === 254) ||
-    (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168)
+  return INTERNAL_V4.some(
+    ([first, low, high]) => a === first && b >= low && b <= high
   );
 }
 
@@ -231,16 +238,16 @@ export async function checkFetch(
 
   const method = request.method.toUpperCase();
 
-  const reads =
-    method === "GET" ||
-    method === "HEAD" ||
-    (method === "POST" &&
-      connection.query !== undefined &&
-      url.pathname === connection.query);
+  const queries = method === "POST" && url.pathname === connection.query;
+  const reads = method === "GET" || method === "HEAD" || queries;
 
   if (!reads) {
+    const queryPath = connection.query
+      ? ` (${connection.query} on ${host})`
+      : "";
+
     throw new Error(
-      `Apps only read: app.fetch takes GET and HEAD, and POST only to a connection's query path${connection.query ? ` (${connection.query} on ${host})` : ""}, not ${method} ${url.pathname}.`
+      `Apps only read: app.fetch takes GET and HEAD, and POST only to a connection's query path${queryPath}, not ${method} ${url.pathname}.`
     );
   }
 

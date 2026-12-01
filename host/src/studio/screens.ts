@@ -36,12 +36,15 @@ export type BuiltScreen = { readonly hash: string; readonly code: string };
 export const screenHash = (source: string) =>
   createHash("sha256").update(source).digest("hex").slice(0, 16);
 
+/** The namespace esbuild loads the frame's modules (React and the app kit) in. */
+const NAMESPACE = "imp-runtime";
+
 const imports: Plugin = {
-  name: "imp-runtime",
+  name: NAMESPACE,
   setup(screen) {
     screen.onResolve({ filter: /.*/ }, (args) =>
       RUNTIME.has(args.path)
-        ? { path: args.path, namespace: "imp-runtime" }
+        ? { path: args.path, namespace: NAMESPACE }
         : {
             errors: [
               {
@@ -50,7 +53,7 @@ const imports: Plugin = {
             ],
           }
     );
-    screen.onLoad({ filter: /.*/, namespace: "imp-runtime" }, (args) => ({
+    screen.onLoad({ filter: /.*/, namespace: NAMESPACE }, (args) => ({
       contents: `module.exports = globalThis.${RUNTIME_GLOBAL}.${RUNTIME.get(args.path) ?? ""};`,
       loader: "js",
     }));

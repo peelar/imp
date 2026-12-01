@@ -6,7 +6,9 @@ export default defineConfig({
   testDir: "walkthrough",
   outputDir: "walkthrough/results",
   workers: 1,
-  timeout: 90_000,
+  // A flow's budget, not a wait: each step waits for what it needs within its own bound, and the longest flow (the Mac
+  // app's, which builds and saves an app) takes that many steps.
+  timeout: 240_000,
   reporter: [["list"]],
   use: { trace: "retain-on-failure" },
   projects: [

@@ -12,16 +12,21 @@ import { useNow } from "./env.ts";
 import { native } from "./native.ts";
 import { KeyBadge } from "./parts.tsx";
 import { RoutineBar } from "./routines.tsx";
-import { SecretAsk } from "./secrets.tsx";
+import { SecretAsk } from "./secret-ask.tsx";
 import { Settings } from "./settings.tsx";
 import { pageTitle, useShell } from "./shell.ts";
 import { Tricks } from "./tricks.tsx";
 
 /** The home page: the chat with nothing said yet. */
-export const useAtHome = () => {
+const useAtHome = () => {
   const { chat, place } = useShell();
 
-  return place.page === "chat" && chat.messages.length === 0 && !chat.busy && chat.routine === "";
+  return (
+    place.page === "chat" &&
+    chat.messages.length === 0 &&
+    !chat.busy &&
+    chat.routine === ""
+  );
 };
 
 /** The square symbol buttons a narrow window's bar holds. */
@@ -59,20 +64,30 @@ function BarButton({
 }
 
 /** Whether the imp is at work: a pulsing mark and its words. */
-export function Busy({ testId }: { readonly testId: string }) {
+function Busy({ testId }: { readonly testId: string }) {
   return (
     <span className="s-inline s-gap-sm" data-testid={testId}>
-      <span aria-hidden="true" className="k-mark k-mark-6 k-mark-accent pulses" />
+      <span
+        aria-hidden="true"
+        className="k-mark k-mark-6 k-mark-accent pulses"
+      />
       <span className="t-label ink-strong">Imp at work</span>
     </span>
   );
 }
 
 function PageBar() {
-  const { chat, apps, place, tabApp, wide, drawer, setDrawer, newChat } = useShell();
+  const { chat, apps, place, tabApp, wide, drawer, setDrawer, newChat } =
+    useShell();
+
   const now = useNow();
   const app = apps.find((a) => a.id === tabApp);
-  const title = place.page === "chat" && chat.routine !== "" ? chat.routine : pageTitle(place.page, apps, wide);
+  const working = place.page === "chat" && chat.busy;
+
+  const title =
+    place.page === "chat" && chat.routine !== ""
+      ? chat.routine
+      : pageTitle(place.page, apps, wide);
 
   return (
     <header className="s-page-bar">
@@ -83,7 +98,9 @@ function PageBar() {
               chord="Control+Meta+S"
               expanded={drawer}
               label="Conversations, threads and tricks"
-              onPress={() => setDrawer(!drawer)}
+              onPress={() => {
+                setDrawer(!drawer);
+              }}
               symbol="menu"
               testId="drawer-toggle"
             />
@@ -92,9 +109,19 @@ function PageBar() {
         )}
         <Headline size={wide ? "page" : "bar"}>{title}</Headline>
         {app ? <AppBar app={app} /> : <span className="s-grow" />}
-        {place.page === "chat" && chat.busy && <Busy testId="busy" />}
-        {!(place.page === "chat" && chat.busy) && !wide && !app && <span className="t-label">{today(now)}</span>}
-        {!wide && <BarButton chord="Meta+N" label="New chat" onPress={newChat} symbol="compose" testId={`new-chat-${place.page}`} />}
+        {working && <Busy testId="busy" />}
+        {!working && !wide && !app && (
+          <span className="t-label">{today(now)}</span>
+        )}
+        {!wide && (
+          <BarButton
+            chord="Meta+N"
+            label="New chat"
+            onPress={newChat}
+            symbol="compose"
+            testId={`new-chat-${place.page}`}
+          />
+        )}
       </div>
     </header>
   );
@@ -103,7 +130,10 @@ function PageBar() {
 /** What the imp asked for in the open chat, where the person pastes it: the value goes to the vault, not the chat. */
 export function Asked({ prefix }: { readonly prefix: string }) {
   const { account, chat } = useShell();
-  const asked = account.secrets.requests.filter((q) => q.conversation !== "" && q.conversation === chat.current);
+
+  const asked = account.secrets.requests.filter(
+    (q) => q.conversation !== "" && q.conversation === chat.current
+  );
 
   if (asked.length === 0) {
     return null;
@@ -113,7 +143,12 @@ export function Asked({ prefix }: { readonly prefix: string }) {
     <div className="s-row s-asked">
       <div className="s-column s-stack s-gap-sm">
         {asked.map((request, i) => (
-          <SecretAsk index={i} key={request.id} prefix={prefix} request={request} />
+          <SecretAsk
+            index={i}
+            key={request.id}
+            prefix={prefix}
+            request={request}
+          />
         ))}
       </div>
     </div>
@@ -124,7 +159,11 @@ export function Asked({ prefix }: { readonly prefix: string }) {
 export const usePreviewing = () => {
   const { chat, account, place, inCloud } = useShell();
 
-  return chat.browsing && account.computer.status === "ready" && place.page !== "computer" && !(inCloud && native);
+  // The Computer tab shows the screen itself, and the Mac app on Imp's cloud opens it in a browser window instead.
+  const elsewhere =
+    place.page === "computer" || (inCloud && native !== undefined);
+
+  return chat.browsing && account.computer.status === "ready" && !elsewhere;
 };
 
 function ChatPage() {
@@ -142,7 +181,9 @@ function ChatPage() {
       <Composer
         beside=""
         compact={false}
-        placeholder={chat.routine === "" ? "Ask your imp" : `Reply to ${chat.routine}`}
+        placeholder={
+          chat.routine === "" ? "Ask your imp" : `Reply to ${chat.routine}`
+        }
         prefix=""
       />
     </>
@@ -161,15 +202,19 @@ function PageBody() {
     case "settings": {
       return <Settings />;
     }
+
     case "tricks": {
       return <Tricks />;
     }
+
     case "directory": {
       return directoryOn ? <Directory /> : null;
     }
+
     case "computer": {
       return <ComputerScreen framed={!(inCloud && native)} shown />;
     }
+
     default: {
       return <ChatPage />;
     }
@@ -181,9 +226,9 @@ export function Page() {
   const atHome = useAtHome();
 
   return (
-    <div className="s-page-column" data-testid={`page-${place.page}`} role="main">
+    <main className="s-page-column" data-testid={`page-${place.page}`}>
       {!(wide && atHome) && <PageBar />}
       <PageBody />
-    </div>
+    </main>
   );
 }

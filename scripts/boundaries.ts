@@ -184,6 +184,9 @@ export const CONTEXTS = new Map<string, Context>([
   ],
 ]);
 
+/** The one file that decides a feature flag. */
+const FLAGS = ["flags/flags.ts"];
+
 /** Packages only some files may import, by the rule in AGENTS.md that keeps each one there. */
 export const PACKAGES = new Map<string, readonly string[]>([
   // Only the E2B adapter talks to E2B: nothing else knows which provider runs the agent's computer.
@@ -191,9 +194,9 @@ export const PACKAGES = new Map<string, readonly string[]>([
   // Only sql/sql.ts opens a database file, so every part that keeps SQLite runs on any runtime that fills its interface.
   ["node:sqlite", ["sql/sql.ts"]],
   // Only flags/flags.ts decides a feature flag, so the owner's flags.json is always the first word on it.
-  ["flags", ["flags/flags.ts"]],
-  ["flags/next", ["flags/flags.ts"]],
-  ["@flags-sdk/vercel", ["flags/flags.ts"]],
+  ["flags", FLAGS],
+  ["flags/next", FLAGS],
+  ["@flags-sdk/vercel", FLAGS],
 ]);
 
 // The specifiers of a file's import and export statements, static and dynamic.
@@ -244,11 +247,11 @@ const SETTING = /\bprocess\.env(?:\.(\w+)|\[)/g;
 const settingProblems = (file: string, source: string) =>
   file === "server.ts"
     ? []
-    : [...source.matchAll(SETTING)].flatMap(([, name]) =>
+    : [...source.matchAll(SETTING)].flatMap(([read, name]) =>
         name === "PATH"
           ? []
           : [
-              `${file} reads ${name ? `process.env.${name}` : "process.env[…]"}: only server.ts reads settings from the environment. Add it to HostOptions there, and hand it to the part that needs it.`,
+              `${file} reads ${name ? read : "process.env[…]"}: only server.ts reads settings from the environment. Add it to HostOptions there, and hand it to the part that needs it.`,
             ]
       );
 

@@ -277,11 +277,12 @@ async function inspect(graph: Graph): Promise<MemoryEntry[]> {
       title: TITLES.get(entity.name) ?? entity.name,
       kind: TITLES.has(entity.name) ? "" : entity.entityType,
       facts: entity.observations,
-      links: all.relations
-        .filter((relation) => relation.from === entity.name)
-        .map(
-          (relation) =>
-            `${relation.relationType} → ${TITLES.get(relation.to) ?? relation.to}`
-        ),
+      links: all.relations.flatMap((relation) =>
+        relation.from === entity.name
+          ? [
+              `${relation.relationType} → ${TITLES.get(relation.to) ?? relation.to}`,
+            ]
+          : []
+      ),
     }));
 }

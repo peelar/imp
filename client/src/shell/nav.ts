@@ -5,14 +5,19 @@ import { useEffect, useState } from "react";
 
 export type Place = { readonly page: string; readonly section: string };
 
-export const placeOf = (pathname: string): Place => {
+const placeOf = (pathname: string): Place => {
   const [page = "", section = ""] = pathname.split("/").filter(Boolean);
 
   return { page: page || "chat", section };
 };
 
-const pathOf = ({ page, section }: Place) =>
-  page === "chat" ? "/" : section ? `/${page}/${section}` : `/${page}`;
+function pathOf({ page, section }: Place) {
+  if (page === "chat") {
+    return "/";
+  }
+
+  return section ? `/${page}/${section}` : `/${page}`;
+}
 
 const listeners = new Set<(place: Place) => void>();
 
@@ -40,7 +45,9 @@ globalThis.addEventListener("popstate", () => {
 });
 
 export function usePlace() {
-  const [place, setPlace] = useState(() => placeOf(globalThis.location.pathname));
+  const [place, setPlace] = useState(() =>
+    placeOf(globalThis.location.pathname)
+  );
 
   useEffect(() => {
     listeners.add(setPlace);

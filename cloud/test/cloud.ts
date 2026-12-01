@@ -359,9 +359,7 @@ export async function liveUntil(
     /text\/event-stream/
   );
 
-  const reader: ReadableStreamDefaultReader<Uint8Array> | undefined =
-    response.body?.getReader();
-
+  const reader = response.body?.getReader();
   const decoder = new TextDecoder();
   let written = "";
 
@@ -369,12 +367,19 @@ export async function liveUntil(
 
   try {
     for (;;) {
-      // oxlint-disable-next-line no-await-in-loop -- a stream is read one chunk at a time
-      const { value, done } = await reader.read();
+      const chunk: { readonly done: boolean; readonly value?: unknown } =
+        // oxlint-disable-next-line no-await-in-loop -- a stream is read one chunk at a time
+        await reader.read();
+
+      const { value, done } = chunk;
 
       assert.ok(
         !done,
         `the ${source} stream ended before the answer: ${written}`
+      );
+      assert.ok(
+        value instanceof Uint8Array,
+        `the ${source} stream sent no bytes`
       );
       written += decoder.decode(value, { stream: true });
 

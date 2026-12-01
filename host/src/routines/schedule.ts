@@ -80,15 +80,14 @@ function part(text: string, field: Field): number[] {
     end = field.max;
   }
 
-  if (
-    extra !== undefined ||
-    bounds.length > 2 ||
-    start === undefined ||
-    end === undefined ||
-    start > end ||
-    every < 1
-  ) {
-    throw new Error(`"${text}" is not a cron field.`);
+  const refused = new Error(`"${text}" is not a cron field.`);
+
+  if (extra !== undefined || bounds.length > 2 || every < 1) {
+    throw refused;
+  }
+
+  if (start === undefined || end === undefined || start > end) {
+    throw refused;
   }
 
   return Array.from(

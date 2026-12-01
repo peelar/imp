@@ -11,7 +11,7 @@ import type { Reply } from "./types.ts";
 
 export type Attachment = {
   readonly id: string;
-  /** What the composer shows: the shrunk image, in this page only. */
+  /** What the composer shows: the shrunk image, as a data address. */
   readonly url: string;
   readonly data: string;
   readonly mimeType: string;
@@ -20,22 +20,42 @@ export type Attachment = {
 const MAX_IMAGES = 4;
 const MAX_SIDE = 2048;
 const MAX_BYTES = 3_500_000;
-const TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/heic", "image/heif"]);
+
+const TYPES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
+  "image/heic",
+  "image/heif",
+]);
 
 /** Dictated words added to the end of a draft, a space between them. */
-export const withSpoken = (draft: string, spoken: string) =>
-  spoken.trim() === ""
-    ? draft
-    : draft === "" || draft.endsWith(" ") || draft.endsWith("\n")
-      ? `${draft}${spoken.trim()}`
-      : `${draft} ${spoken.trim()}`;
+function withSpoken(draft: string, spoken: string) {
+  const words = spoken.trim();
+
+  if (words === "") {
+    return draft;
+  }
+
+  const apart = draft === "" || draft.endsWith(" ") || draft.endsWith("\n");
+
+  return apart ? `${draft}${words}` : `${draft} ${words}`;
+}
 
 const base64Of = async (blob: Blob) =>
   await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
 
     reader.addEventListener("load", () => {
-      resolve(String(reader.result).replace(/^[^,]*,/, ""));
+      const { result } = reader;
+
+      // readAsDataURL reads to a data address, never to bytes.
+      if (result === null || result instanceof ArrayBuffer) {
+        reject(new Error("The image could not be read."));
+      } else {
+        resolve(result.slice(result.indexOf(",") + 1));
+      }
     });
     reader.addEventListener("error", () => {
       reject(reader.error ?? new Error("The image could not be read."));
@@ -43,7 +63,11 @@ const base64Of = async (blob: Blob) =>
     reader.readAsDataURL(blob);
   });
 
-const encode = async (canvas: HTMLCanvasElement, type: string, quality: number) =>
+const encode = async (
+  canvas: HTMLCanvasElement,
+  type: string,
+  quality: number
+) =>
   await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(
       (blob) => {
@@ -77,9 +101,15 @@ async function shrink(file: File): Promise<Attachment> {
 
     canvas.width = Math.max(1, Math.round(bitmap.width * scale));
     canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-    canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    canvas
+      .getContext("2d")
+      ?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     // oxlint-disable-next-line no-await-in-loop -- each try depends on how big the last one came out.
-    blob = await encode(canvas, png ? "image/png" : "image/jpeg", png ? 1 : 0.88 - step * 0.1);
+    blob = await encode(
+      canvas,
+      png ? "image/png" : "image/jpeg",
+      png ? 1 : 0.88 - step * 0.1
+    );
     scale *= 0.8;
   }
 
@@ -91,7 +121,48 @@ async function shrink(file: File): Promise<Attachment> {
 
   made += 1;
 
-  return { id: `image-${made}`, url: URL.createObjectURL(blob), data: await base64Of(blob), mimeType: blob.type };
+  const data = await base64Of(blob);
+
+  return {
+    id: `image-${made}`,
+    url: `data:${blob.type};base64,${data}`,
+    data,
+    mimeType: blob.type,
+  };
+}
+
+/** Why files were not attached: `left` of them were not images Imp takes, or there were more than a message takes. */
+function attachTrouble(left: number, over: boolean) {
+  if (left === 1) {
+    return "One file couldn't be attached: Imp takes PNG, JPEG, GIF, WebP and HEIC images.";
+  }
+
+  if (left > 1) {
+    return `${left} files couldn't be attached: Imp takes PNG, JPEG, GIF, WebP and HEIC images.`;
+  }
+
+  return over ? "A message takes up to four images." : "";
+}
+
+/** Sends a message and its images to the chat beside `beside`: the host's reply, or undefined when it was not reached. */
+async function sendMessage(
+  message: string,
+  beside: string,
+  images: readonly Attachment[]
+): Promise<Reply | undefined> {
+  let reply: Reply | undefined;
+
+  try {
+    reply = await call<Reply>("chatSend", [
+      message,
+      beside,
+      images.map(({ data, mimeType }) => ({ type: "image", data, mimeType })),
+    ]);
+  } catch (cause) {
+    console.warn("chatSend:", cause);
+  }
+
+  return reply;
 }
 
 export type Composer = ReturnType<typeof useComposer>;
@@ -107,16 +178,24 @@ export function useComposer() {
   const [attachError, setAttachError] = useState("");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState("");
+
   const dictation = useDictation(
     useCallback((heard: string) => {
       setDraft((now) => withSpoken(now, heard));
     }, [])
   );
+
   const said = withSpoken(draft, dictation.interim).trim();
-  const sendable = (said !== "" || attachments.length > 0) && !attaching && !sending;
+
+  const sendable =
+    (said !== "" || attachments.length > 0) && !attaching && !sending;
+
   const latest = useRef({ draft, attachments });
 
-  latest.current = { draft, attachments };
+  // What the draft and the images are now, for an attach or a send that finishes after this render.
+  useEffect(() => {
+    latest.current = { draft, attachments };
+  });
 
   const attach = useCallback(async (files: readonly File[]) => {
     const room = MAX_IMAGES - latest.current.attachments.length;
@@ -128,19 +207,19 @@ export function useComposer() {
     setAttaching(true);
     setAttachError("");
 
-    const results = await Promise.allSettled(files.slice(0, Math.max(0, room)).map(shrink));
-    const images = results.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));
+    const results = await Promise.allSettled(
+      files.slice(0, Math.max(0, room)).map(shrink)
+    );
+
+    const images = results.flatMap((result) =>
+      result.status === "fulfilled" ? [result.value] : []
+    );
+
     const left = results.length - images.length;
 
     setAttachments((now) => [...now, ...images].slice(0, MAX_IMAGES));
     setAttaching(false);
-    setAttachError(
-      left > 0
-        ? `${left === 1 ? "One file" : `${left} files`} couldn't be attached: Imp takes PNG, JPEG, GIF, WebP and HEIC images.`
-        : files.length > room
-          ? "A message takes up to four images."
-          : ""
-    );
+    setAttachError(attachTrouble(left, files.length > room));
   }, []);
 
   const detach = useCallback((id: string) => {
@@ -159,23 +238,28 @@ export function useComposer() {
 
       setSending(true);
       setSendError("");
+
       if (text === undefined) {
         setDraft("");
         setAttachments([]);
         dictation.hush();
       }
 
-      const reply = await call<Reply>("chatSend", [
-        message,
-        beside,
-        images.map(({ data, mimeType }) => ({ type: "image", data, mimeType })),
-      ]).catch(() => undefined);
+      const reply = await sendMessage(message, beside, images);
 
       setSending(false);
+
       if (!reply) {
-        setSendError("Your imp couldn't be reached, so that wasn't sent. Send it again in a moment.");
+        setSendError(
+          "Your imp couldn't be reached, so that wasn't sent. Send it again in a moment."
+        );
+
         // Put back what was sent, unless the person started something new meanwhile.
-        if (text === undefined && latest.current.draft.trim() === "" && latest.current.attachments.length === 0) {
+        if (
+          text === undefined &&
+          latest.current.draft.trim() === "" &&
+          latest.current.attachments.length === 0
+        ) {
           setDraft(message);
           setAttachments(images);
         }
@@ -195,16 +279,21 @@ export function useComposer() {
     setSendError("");
   }, []);
 
-  useEffect(
-    () => () => {
-      for (const image of latest.current.attachments) {
-        URL.revokeObjectURL(image.url);
-      }
-    },
-    []
-  );
-
   const error = sendError || attachError || dictation.error;
 
-  return { draft, setDraft, attachments, attaching, attach, detach, send, sending, sendable, said, error, dictation, clear };
+  return {
+    draft,
+    setDraft,
+    attachments,
+    attaching,
+    attach,
+    detach,
+    send,
+    sending,
+    sendable,
+    said,
+    error,
+    dictation,
+    clear,
+  };
 }

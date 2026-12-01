@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { native } from "./native.ts";
 import type { Account, Notice } from "./types.ts";
+import { runOn } from "./use-call.ts";
 
 type Permission = "default" | "granted" | "denied";
 
@@ -11,7 +12,10 @@ const available = typeof Notification !== "undefined";
 
 /** Whether this device may notify, and the ask for it. */
 export function useNotifications() {
-  const [state, setState] = useState<Permission>(available ? Notification.permission : "denied");
+  const [state, setState] = useState<Permission>(
+    available ? Notification.permission : "denied"
+  );
+
   const [asking, setAsking] = useState(false);
 
   const ask = useCallback(() => {
@@ -20,29 +24,65 @@ export function useNotifications() {
     }
 
     setAsking(true);
-    void Notification.requestPermission().then((answer) => {
-      setState(answer);
+
+    const request = async () => {
+      setState(await Notification.requestPermission());
       setAsking(false);
-    });
+    };
+
+    runOn("notifications", request());
   }, []);
 
   return { available, state, asking, ask };
 }
 
-const tagOf = (n: Notice) => (n.kind === "key" ? "key" : `conversation-${n.conversation}`);
+const tagOf = (n: Notice) =>
+  n.kind === "key" ? "key" : `conversation-${n.conversation}`;
 
 /** Opens what a notice is about: its conversation, the chat that asked for a key, or Settings for an old request. */
 export type NoticeOpener = (notice: Notice) => void;
+
+/** Shows one notice; a click brings Imp to the front and opens what it is about. */
+function tell(notice: Notice, open: NoticeOpener) {
+  const shown = new Notification(notice.title, {
+    body: notice.body,
+    tag: tagOf(notice),
+  });
+
+  // A notice is clicked at most once: it closes on the click.
+  shown.addEventListener(
+    "click",
+    () => {
+      globalThis.focus();
+      open(notice);
+      shown.close();
+    },
+    { once: true }
+  );
+}
 
 /**
  * Tells the person what is new while no Imp window is in front, at most three at once, oldest first, and keeps the
  * badge on the count of what waits on them: routines with a run they have not opened, and keys the imp asked for.
  */
-export function useNotices(account: Account | undefined, signedIn: boolean, focused: boolean, open: NoticeOpener) {
+export function useNotices({
+  account,
+  signedIn,
+  focused,
+  open,
+}: {
+  readonly account: Account | undefined;
+  readonly signedIn: boolean;
+  readonly focused: boolean;
+  readonly open: NoticeOpener;
+}) {
   const seen = useRef(-1);
   const opener = useRef(open);
 
-  opener.current = open;
+  // The latest `open`, for a notice clicked after this render.
+  useEffect(() => {
+    opener.current = open;
+  });
 
   const newest = account?.notices[0]?.at ?? 0;
 
@@ -54,24 +94,29 @@ export function useNotices(account: Account | undefined, signedIn: boolean, focu
     const before = seen.current;
 
     seen.current = newest;
-    if (before < 0 || focused || !available || Notification.permission !== "granted") {
+
+    if (
+      before < 0 ||
+      focused ||
+      !available ||
+      Notification.permission !== "granted"
+    ) {
       return;
     }
 
     for (const notice of account.notices.slice(0, 3).toReversed()) {
       if (notice.at > before) {
-        const shown = new Notification(notice.title, { body: notice.body, tag: tagOf(notice) });
-
-        shown.addEventListener("click", () => {
-          globalThis.focus();
-          opener.current(notice);
-          shown.close();
+        tell(notice, (told) => {
+          opener.current(told);
         });
       }
     }
   }, [account, newest, signedIn, focused]);
 
-  const waiting = account ? account.routines.filter((r) => r.unread).length + account.secrets.requests.length : 0;
+  const waiting = account
+    ? account.routines.filter((r) => r.unread).length +
+      account.secrets.requests.length
+    : 0;
 
   useEffect(() => {
     if (!signedIn) {
@@ -81,7 +126,10 @@ export function useNotices(account: Account | undefined, signedIn: boolean, focu
     if (native) {
       native.badge(waiting);
     } else if ("setAppBadge" in navigator) {
-      void (waiting > 0 ? navigator.setAppBadge(waiting) : navigator.clearAppBadge()).catch(() => undefined);
+      runOn(
+        "badge",
+        waiting > 0 ? navigator.setAppBadge(waiting) : navigator.clearAppBadge()
+      );
     }
   }, [waiting, signedIn]);
 }

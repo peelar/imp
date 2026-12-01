@@ -66,20 +66,34 @@ export const NO_GITHUB: Connection = {
 };
 
 /** What an app is called, by its id; a page of the imp's own by its name. */
-export function pageTitle(page: string, apps: readonly AppTile[], wide: boolean) {
-  const titles: Record<string, string> = {
-    chat: wide ? "Chat" : "Imp",
-    settings: "Settings",
-    computer: "Computer",
-    tricks: "Tricks",
-    directory: "App directory",
-  };
+export function pageTitle(
+  page: string,
+  apps: readonly AppTile[],
+  wide: boolean
+) {
+  const titles = new Map([
+    ["chat", wide ? "Chat" : "Imp"],
+    ["settings", "Settings"],
+    ["computer", "Computer"],
+    ["tricks", "Tricks"],
+    ["directory", "App directory"],
+  ]);
 
-  return titles[page] ?? apps.find((app) => app.id === page)?.name ?? `${page.slice(0, 1).toUpperCase()}${page.slice(1)}`;
+  return (
+    titles.get(page) ??
+    apps.find((app) => app.id === page)?.name ??
+    `${page.slice(0, 1).toUpperCase()}${page.slice(1)}`
+  );
 }
 
 export function pageSymbol(page: string, apps: readonly AppTile[]) {
-  const symbols: Record<string, string> = { chat: "messages", settings: "settings", computer: "computer" };
+  const symbols = new Map([
+    ["chat", "messages"],
+    ["settings", "settings"],
+    ["computer", "computer"],
+  ]);
 
-  return symbols[page] ?? apps.find((app) => app.id === page)?.symbol ?? "layers";
+  return (
+    symbols.get(page) ?? apps.find((app) => app.id === page)?.symbol ?? "layers"
+  );
 }

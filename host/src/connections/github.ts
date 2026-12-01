@@ -65,14 +65,10 @@ const runGh = async (gh: string, dir: string, args: readonly string[]) =>
 export async function readAccount(gh: Gh, dir: string): Promise<GithubAccount> {
   const program = await gh();
 
-  const token = await runGh(program, dir, [
-    "auth",
-    "token",
-    "--hostname",
-    "github.com",
+  const [token, login] = await Promise.all([
+    runGh(program, dir, ["auth", "token", "--hostname", "github.com"]),
+    runGh(program, dir, ["api", "user", "--jq", ".login"]),
   ]);
-
-  const login = await runGh(program, dir, ["api", "user", "--jq", ".login"]);
 
   if (!/^\S+$/.test(token) || !/^[\w-]+$/.test(login)) {
     throw new Error("gh did not say which GitHub account it signed in to.");

@@ -260,7 +260,11 @@ test("the shell's pages come from index.html, and each installed app's screen fr
   const page = await get("/apps/todos", ada);
 
   assert.equal(page.status, 200);
-  assert.equal(page.redirected, false, "a page of the shell stays at its own address");
+  assert.equal(
+    page.redirected,
+    false,
+    "a page of the shell stays at its own address"
+  );
   assert.match(await page.text(), /<div id="root">/);
 
   const missing = await get("/build/gone-ABCDEFGH.js", ada);
@@ -268,7 +272,10 @@ test("the shell's pages come from index.html, and each installed app's screen fr
   assert.equal(missing.status, 404);
   await missing.body?.cancel();
 
-  const listed = await liveUntil("apps", ada, (answer) => answer.includes('"screen":"'));
+  const listed = await liveUntil("apps", ada, (answer) =>
+    answer.includes('"screen":"')
+  );
+
   const hash = /"id":"todos".*?"screen":"(\w+)"/.exec(listed)?.[1] ?? "";
 
   assert.notEqual(hash, "");

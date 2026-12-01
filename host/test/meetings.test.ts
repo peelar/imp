@@ -4,12 +4,14 @@
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { after, before, test } from "node:test";
+import type { Json } from "../../sdk/app.ts";
 import {
   call,
   dataDir,
   done,
   isRow,
   refused,
+  type Row,
   rows,
   startTestHost,
   stopTestHost,
@@ -34,6 +36,10 @@ const transcript =
 
 const about = { title: "Launch sync", when: "28 Nov 2026, 14:30", minutes: 12 };
 
+/** A chat state with the imp not at work. */
+const idle = (answer: Json): answer is Row =>
+  isRow(answer) && answer.busy === false;
+
 test("a meeting's transcript opens a conversation of its own, named by the meeting", async () => {
   const before = await until("chat", (answer) =>
     isRow(answer) && answer.busy === false ? answer : undefined
@@ -49,8 +55,7 @@ test("a meeting's transcript opens a conversation of its own, named by the meeti
   const meeting = await until(
     "chat",
     (answer) =>
-      isRow(answer) &&
-      answer.busy === false &&
+      idle(answer) &&
       answer.current !== before.current &&
       rows(answer.messages).length >= 2
         ? answer

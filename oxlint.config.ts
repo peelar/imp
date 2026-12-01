@@ -1,12 +1,19 @@
 import { defineConfig } from "oxlint";
 import antiSlop from "ultracite/oxlint/anti-slop";
 import core from "ultracite/oxlint/core";
+import jsPlugins, { jsPluginSettings } from "ultracite/oxlint/js-plugins";
+import playwright from "ultracite/oxlint/playwright";
+import react from "ultracite/oxlint/react";
 
-// Ultracite's core and anti-slop policy, with the limits and style decisions of peelar/factory and peelar/cli.
-// It covers every TypeScript file the root type-checks: the host, the SDK, each app's server code and the docs' config.
+// Ultracite's core, anti-slop, React and JS-plugin policy (GitHub, SonarJS, React Doctor), with the limits and style
+// decisions of peelar/factory and peelar/cli; landmines' rules against the shortcuts an agent takes to get a green
+// check; and Imp's own rules for the Mac app (scripts/electron-rules.ts). It covers every TypeScript file: the host,
+// the SDK, the apps, the shell and its kit, the Mac app, the walkthrough, the cloud and the tools' configs.
 export default defineConfig({
   env: { browser: false, node: true },
-  extends: [core, antiSlop],
+  extends: [core, antiSlop, react, jsPlugins, playwright],
+  options: { typeAware: true },
+  settings: jsPluginSettings,
   ignorePatterns: [
     ...(core.ignorePatterns ?? []),
     "node_modules/**",
@@ -18,7 +25,9 @@ export default defineConfig({
   ],
   jsPlugins: [
     ...antiSlop.jsPlugins,
-    { name: "sonarjs", specifier: "eslint-plugin-sonarjs" },
+    ...jsPlugins.jsPlugins,
+    { name: "landmines", specifier: "@interfere/landmines" },
+    { name: "imp-electron", specifier: "./scripts/electron-rules.ts" },
   ],
   overrides: [
     {
@@ -27,12 +36,92 @@ export default defineConfig({
       rules: { "typescript/no-floating-promises": "off" },
     },
     ...(core.overrides ?? []),
+    ...(jsPlugins.overrides ?? []),
+    ...(playwright.overrides ?? []),
     {
-      // Tool configs, an app's server code, the cloud's Worker and its Alchemy stack are default exports by their
+      // React's hook rules are for React: the host's, the cloud's and the tools' `use` is not a hook.
+      files: [
+        "host/**",
+        "cloud/**",
+        "scripts/**",
+        "sdk/app.ts",
+        "client/desktop/**",
+        "client/apps/*/server.ts",
+      ],
+      rules: { "react-hooks/rules-of-hooks": "off" },
+    },
+    {
+      // The shell, its kit, the frame and the apps' screens run in a page: a browser's, or the Mac app's sandboxed one.
+      files: ["client/src/**", "client/apps/*/app.tsx"],
+      env: { browser: true, node: false },
+      rules: {
+        "no-restricted-imports": [
+          "error",
+          {
+            patterns: [
+              {
+                group: ["electron", "electron/*", "node:*"],
+                message:
+                  "The renderer runs in a sandboxed page with no Node and no Electron. Ask the Mac app through `window.imp` (client/src/shell/native.ts), or the host through its API.",
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
+      // The Mac app's main process and preload.
+      files: ["client/desktop/*.ts"],
+      rules: {
+        "imp-electron/web-preferences": "error",
+        "imp-electron/no-sync-ipc": "error",
+        "imp-electron/open-external": "error",
+        "imp-electron/ipc-sender": "error",
+        "imp-electron/preload-bridge": "error",
+        "imp-electron/guarded-navigation": "error",
+      },
+    },
+    {
+      // What runs while the app is open: its build script runs before, where waiting is fine.
+      files: ["client/desktop/*.ts"],
+      excludeFiles: ["client/desktop/build.ts"],
+      rules: { "imp-electron/no-blocking-main": "error" },
+    },
+    {
+      // The walkthrough's two stand-ins for states a test host can't reach (the file says which, and why).
+      files: ["client/walkthrough/stand-ins.ts"],
+      rules: { "landmines/no-test-doubles": "off" },
+    },
+    {
+      // The frame has no origin and its CSP allows blob: scripts only: a screen's script, which the shell hands it,
+      // runs as a <script> of a blob URL, so nothing evaluates a string (no eval, no new Function).
+      files: ["client/src/frame/runtime.tsx"],
+      rules: { "github/no-dynamic-script-tag": "off" },
+    },
+    {
+      // The computer's screen is the host's own page (host/src/computer/screen.html), and it needs its origin: the
+      // cloud takes its WebSocket only from its own pages. A sandbox with allow-same-origin would hold nothing back.
+      // An app's screen, which is not Imp's, runs sandboxed with no origin (app-frame.tsx), where this rule applies.
+      files: ["client/src/shell/computer.tsx"],
+      rules: { "react/iframe-missing-sandbox": "off" },
+    },
+    {
+      // `useRead<T>` is the app kit's typed read: an app names the type its server.ts answers, as GUIDE.md shows.
+      files: ["sdk/kit.ts", "client/src/kit/data.tsx"],
+      rules: { "typescript/no-unnecessary-type-parameters": "off" },
+    },
+    {
+      // Electron's preload and Playwright's config are default exports or scripts by their loaders' contract.
+      files: ["client/playwright.config.ts", "scripts/electron-rules.ts"],
+      rules: { "import/no-default-export": "off" },
+    },
+    {
+      // Tool configs, an app's server code and screen, the cloud's Worker and its Alchemy stack are default exports by their
       // loaders' contract (see sdk/app.ts, and Cloudflare's and Alchemy's module formats).
       files: [
         "*.config.ts",
         "client/apps/*/server.ts",
+        "client/apps/*/app.tsx",
         "cloud/src/worker.ts",
         "cloud/alchemy.run.ts",
       ],
@@ -75,6 +164,36 @@ export default defineConfig({
         disallowTypeAnnotations: false,
       },
     ],
+    // SonarJS rules (js-plugins) that fight a decision this codebase made on purpose:
+    // - `?:` with `| undefined` is not redundant under exactOptionalPropertyTypes (tsconfig.json).
+    "sonarjs/no-redundant-optional": "off",
+    // - `undefined` is how the code says absent, everywhere; null is only what JSON carries.
+    "sonarjs/no-undefined-assignment": "off",
+    // - An object's keys go in the order of their meaning, not shorthand first.
+    "sonarjs/shorthand-property-grouping": "off",
+    // - The host serves and reaches the agent's machine on loopback, over plain HTTP, by design (docs/security.md).
+    "sonarjs/no-hardcoded-ip": "off",
+    "sonarjs/no-clear-text-protocols": "off",
+    // - Imp runs the person's own tools (git, ssh, codesign) by name, as their shell would.
+    "sonarjs/no-os-command-from-path": "off",
+    // - A union of three literals is a closed set of choices, not a type to refactor.
+    "sonarjs/max-union-size": "off",
+    // - React components are PascalCase functions.
+    "sonarjs/function-name": ["error", { format: "^[_a-zA-Z][a-zA-Z0-9]*$" }],
+    // landmines' correctness and suspicious rules: a test that fakes what it tests, sleeps, retries or races a
+    // deadline passes today and lies tomorrow. Its restriction rules (no prose comments, test placement) are not ours.
+    "landmines/no-conditional-expect": "error",
+    "landmines/no-silent-catch": "error",
+    "landmines/no-test-doubles": "error",
+    "landmines/no-fixed-sleep": "error",
+    "landmines/no-unsignaled-poll": "error",
+    "landmines/no-shared-signal": "error",
+    "landmines/no-flake-masking": "error",
+    "landmines/no-parameter-branch": "error",
+    "landmines/no-imported-mutation": "error",
+    "landmines/no-elapsed-time-bound": "error",
+    "landmines/no-cold-import-in-test": "error",
+    "landmines/no-inline-hex-encoding": "error",
     // The anti-slop limits.
     complexity: ["error", 20],
     "import/no-default-export": "error",
