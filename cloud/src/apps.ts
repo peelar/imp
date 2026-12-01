@@ -217,7 +217,7 @@ export function facetApps({ ctx, loader, topics }: FacetAppsOptions) {
     labels: () => [...slots.values()],
     /** The script of an installed app's screen, which the shell's frame runs (/api/screen/<id>). */
     screen: (id: string) => slots.get(id)?.screen,
-    /** The installed apps as the shell lists them (client/src/shell/types.ts, AppTile). */
+    /** The installed apps as the shell lists them (client/src/app/types.ts, AppTile). */
     source: {
       topics: [LIST],
       load: async () =>

@@ -1,6 +1,6 @@
 // An app's screen, built on its own. An app's app.tsx is a React component written against Imp's app kit (`@imp/app`,
 // client/src/kit); the host bundles it into one script, which the shell runs in a sandboxed frame beside its own page
-// (client/src/shell/frame.tsx). The frame's runtime carries React and the kit, so a screen's script holds only the
+// (client/src/features/apps/app-frame.tsx). The frame's runtime carries React and the kit, so a screen's script holds only the
 // app's own code: it imports `react`, `react/jsx-runtime` and `@imp/app` from the runtime, and nothing else.
 //
 // esbuild-wasm builds it, in milliseconds and the same on every platform a release runs on, with no toolchain to

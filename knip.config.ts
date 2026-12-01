@@ -40,14 +40,14 @@ export default {
       // The two pages the build bundles (the shell and an app's frame), each app's screen and server code, which the
       // host builds and runs, the Mac app's main process and preload, and the walkthrough.
       entry: [
-        "src/shell/main.tsx",
+        "src/app/main.tsx",
         "src/frame/runtime.tsx",
         // The app kit: what an app's screen imports as @imp/app, which the frame hands it at run time.
         "src/kit/kit.ts",
         "apps/*/app.tsx",
         "apps/*/server.ts",
-        "desktop/main.ts",
-        "desktop/preload.ts",
+        "desktop/main/main.ts",
+        "desktop/preload/preload.ts",
         "walkthrough/*.spec.ts",
       ],
       project: [

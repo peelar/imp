@@ -2,7 +2,7 @@
 // else, for a page (a path with no file extension), index.html, from which the shell draws the route itself; else a
 // plain 404. The build's scripts and styles sit under /build/, named by their content, and are cached for good; every
 // other file changes with the release, so the browser asks again each time. An open shell reloads itself when the host
-// it reconnects to runs another release (client/src/shell/app.tsx). The build's files and the public assets may be read
+// it reconnects to runs another release (client/src/app/app.tsx). The build's files and the public assets may be read
 // from any origin: an app's screen runs in a frame with no origin of its own (frame.html), which loads its fonts from
 // here, and a font is fetched across origins only where the server allows it. They are the same for everyone.
 import { existsSync, readFileSync, statSync } from "node:fs";

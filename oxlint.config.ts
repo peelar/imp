@@ -1,4 +1,4 @@
-import { defineConfig } from "oxlint";
+import { defineConfig, type OxlintOverride } from "oxlint";
 import antiSlop from "ultracite/oxlint/anti-slop";
 import core from "ultracite/oxlint/core";
 import jsPlugins, { jsPluginSettings } from "ultracite/oxlint/js-plugins";
@@ -9,6 +9,88 @@ import react from "ultracite/oxlint/react";
 // decisions of peelar/factory and peelar/cli; landmines' rules against the shortcuts an agent takes to get a green
 // check; and Imp's own rules for the Mac app (scripts/electron-rules.ts). It covers every TypeScript file: the host,
 // the SDK, the apps, the shell and its kit, the Mac app, the walkthrough, the cloud and the tools' configs.
+const NO_NODE = {
+  group: ["electron", "electron/*", "node:*"],
+  message:
+    "The renderer runs in a sandboxed page with no Node and no Electron. Ask the Mac app through `window.imp` (client/src/app/native.ts), or the host through its API.",
+};
+
+/** One import pattern a file in the page may not use, and what to do instead. */
+type Restricted = {
+  readonly regex: string;
+  readonly message: string;
+  readonly allowTypeImports?: boolean;
+};
+
+/** What a file in the page may not import: Node and Electron, and whatever its layer adds. */
+const inPage = (
+  ...more: readonly Restricted[]
+): NonNullable<
+  NonNullable<OxlintOverride["rules"]>["no-restricted-imports"]
+> => ["error", { patterns: [NO_NODE, ...more] }];
+
+/**
+ * Which feature (client/src/features/<name>) shows which other inside itself, as Settings shows the computer's and the
+ * Mac's sections. No other feature reaches another; docs/architecture.md says why the folders are drawn this way.
+ */
+const FEATURES = {
+  apps: [],
+  chat: [],
+  computer: [],
+  home: [],
+  mac: [],
+  onboarding: ["computer"],
+  settings: ["apps", "computer", "mac"],
+} satisfies Readonly<Record<string, readonly string[]>>;
+
+/** The renderer's layers: kit, design and frame stand alone, app/ stands under the features, and features apart. */
+function layers(): OxlintOverride[] {
+  const above = {
+    regex: String.raw`^(\.\./)+(app|features)/`,
+    message:
+      "The kit, the design system and the frame stand on their own: the shell and every app's screen are built from them, never the other way. Pass what it needs in as props.",
+  };
+
+  const features = Object.entries(FEATURES).map(([name, shows]) => ({
+    files: [`client/src/features/${name}/**`],
+    rules: {
+      "no-restricted-imports": inPage({
+        regex: String.raw`^\.\./(${Object.keys(FEATURES)
+          .filter(
+            (other) => other !== name && !new Set<string>(shows).has(other)
+          )
+          .join("|")})/`,
+        message: `The ${name} feature doesn't reach another feature. Move what both need to client/src/app/ or the kit, or, when ${name} shows the other inside itself, add it to FEATURES in oxlint.config.ts.`,
+      }),
+    },
+  }));
+
+  return [
+    {
+      files: [
+        "client/src/kit/**",
+        "client/src/design/**",
+        "client/src/frame/**",
+      ],
+      rules: { "no-restricted-imports": inPage(above) },
+    },
+    {
+      // Only the page's entry and its layout put the features on the page; the rest of app/ is what they stand on.
+      files: ["client/src/app/**"],
+      excludeFiles: ["client/src/app/{main,app,page,columns}.tsx"],
+      rules: {
+        "no-restricted-imports": inPage({
+          regex: String.raw`^(\.\./)+features/`,
+          allowTypeImports: true,
+          message:
+            "client/src/app/ is what the features stand on: only its layout (main, app, page, columns) puts them on the page. Move what this needs from the feature into app/.",
+        }),
+      },
+    },
+    ...features,
+  ];
+}
+
 export default defineConfig({
   env: { browser: false, node: true },
   extends: [core, antiSlop, react, jsPlugins, playwright],
@@ -54,38 +136,22 @@ export default defineConfig({
       // The shell, its kit, the frame and the apps' screens run in a page: a browser's, or the Mac app's sandboxed one.
       files: ["client/src/**", "client/apps/*/app.tsx"],
       env: { browser: true, node: false },
-      rules: {
-        "no-restricted-imports": [
-          "error",
-          {
-            patterns: [
-              {
-                group: ["electron", "electron/*", "node:*"],
-                message:
-                  "The renderer runs in a sandboxed page with no Node and no Electron. Ask the Mac app through `window.imp` (client/src/shell/native.ts), or the host through its API.",
-              },
-            ],
-          },
-        ],
-      },
+      rules: { "no-restricted-imports": inPage() },
     },
+    ...layers(),
     {
-      // The Mac app's main process and preload.
-      files: ["client/desktop/*.ts"],
+      // The Mac app's main process and preload, which run while the app is open. Its build script (client/desktop/
+      // build.ts) runs before, where waiting is fine, so it is outside these folders.
+      files: ["client/desktop/{main,preload}/*.ts"],
       rules: {
         "imp-electron/web-preferences": "error",
         "imp-electron/no-sync-ipc": "error",
+        "imp-electron/no-blocking-main": "error",
         "imp-electron/open-external": "error",
         "imp-electron/ipc-sender": "error",
         "imp-electron/preload-bridge": "error",
         "imp-electron/guarded-navigation": "error",
       },
-    },
-    {
-      // What runs while the app is open: its build script runs before, where waiting is fine.
-      files: ["client/desktop/*.ts"],
-      excludeFiles: ["client/desktop/build.ts"],
-      rules: { "imp-electron/no-blocking-main": "error" },
     },
     {
       // The walkthrough's two stand-ins for states a test host can't reach (the file says which, and why).
@@ -102,7 +168,7 @@ export default defineConfig({
       // The computer's screen is the host's own page (host/src/computer/screen.html), and it needs its origin: the
       // cloud takes its WebSocket only from its own pages. A sandbox with allow-same-origin would hold nothing back.
       // An app's screen, which is not Imp's, runs sandboxed with no origin (app-frame.tsx), where this rule applies.
-      files: ["client/src/shell/computer.tsx"],
+      files: ["client/src/features/computer/computer.tsx"],
       rules: { "react/iframe-missing-sandbox": "off" },
     },
     {

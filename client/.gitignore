@@ -7,6 +7,6 @@
 /.exact/
 /.env.local
 /desktop/out/
-/desktop/helper/build/
+/desktop/native/build/
 /walkthrough/shots/
 /walkthrough/results/

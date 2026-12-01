@@ -12,6 +12,7 @@ import {
   violations,
 } from "./boundaries.ts";
 import { designProblems } from "./design.ts";
+import { checkPlacedProbes } from "./lint-policy-placed.ts";
 
 const branches = (count: number) =>
   Array.from(
@@ -327,7 +328,7 @@ console.log("The context map refuses a drawing that drifts from it.");
 const PIXELS = "spaces in pixels";
 
 // The design system's check (design.ts) must refuse a screen that writes its own look, and leave alone what it allows.
-const CSS = "shell/shell.css";
+const CSS = "app/shell.css";
 const FONT = "sets a font";
 
 for (const { writes, file, line, says } of [
@@ -351,7 +352,7 @@ for (const { writes, file, line, says } of [
   },
   {
     writes: "a font in a style",
-    file: "shell/chat.tsx",
+    file: "features/chat/chat.tsx",
     line: "<p style={{ fontSize: 14 }}>Hi</p>",
     says: FONT,
   },
@@ -363,7 +364,7 @@ for (const { writes, file, line, says } of [
   },
   {
     writes: "a colour in a style",
-    file: "shell/home.tsx",
+    file: "features/home/home.tsx",
     line: '<div style={{ color: "rgb(0 0 0)" }} />',
     says: "writes a colour",
   },
@@ -381,7 +382,7 @@ for (const { writes, file, line, says } of [
   },
   {
     writes: "a margin in a style",
-    file: "shell/home.tsx",
+    file: "features/home/home.tsx",
     line: "<div style={{ marginTop: 24 }} />",
     says: PIXELS,
   },
@@ -398,7 +399,7 @@ assert.deepEqual(
   designProblems(
     new Map([
       [
-        "shell/shell.css",
+        "app/shell.css",
         [
           "  gap: var(--space-sm);",
           "  padding: var(--space-xs) 0;",
@@ -459,74 +460,4 @@ try {
   rmSync(folder, { recursive: true, force: true });
 }
 
-// The Mac app's rules (electron-rules.ts) apply only in client/desktop, so their probes are written there.
-const electronProbes = [
-  {
-    rule: "imp-electron(web-preferences)",
-    code: 'import { BrowserWindow } from "electron";\nexport const w = new BrowserWindow({ webPreferences: { sandbox: false, contextIsolation: true } });',
-  },
-  {
-    rule: "imp-electron(no-sync-ipc)",
-    code: 'import { ipcRenderer } from "electron";\nexport const v: unknown = ipcRenderer.sendSync("imp");',
-  },
-  {
-    rule: "imp-electron(no-blocking-main)",
-    code: 'import { readFileSync } from "node:fs";\nexport const text = readFileSync("/tmp/x", "utf-8");',
-  },
-  {
-    rule: "imp-electron(open-external)",
-    code: 'import { shell } from "electron";\nexport const go = async (url: string) => { await shell.openExternal(url); };',
-  },
-  {
-    rule: "imp-electron(ipc-sender)",
-    code: 'import { ipcMain } from "electron";\nipcMain.handle("imp", () => 1);',
-  },
-  {
-    rule: "imp-electron(preload-bridge)",
-    code: 'import { contextBridge, ipcRenderer } from "electron";\ncontextBridge.exposeInMainWorld("imp", { ipc: ipcRenderer });',
-  },
-  {
-    rule: "imp-electron(guarded-navigation)",
-    code: 'import { BrowserWindow } from "electron";\nexport const w = new BrowserWindow({ webPreferences: { sandbox: true, contextIsolation: true } });',
-  },
-];
-
-const desktopFiles = electronProbes.map((probe, index) => {
-  const file = path.join("client", "desktop", `lint-policy-probe-${index}.ts`);
-
-  writeFileSync(file, probe.code);
-
-  return file;
-});
-
-try {
-  const result = spawnSync(
-    "pnpm",
-    ["exec", "oxlint", "--type-aware", "--format", "unix", ...desktopFiles],
-    {
-      encoding: "utf-8",
-      timeout: 60_000,
-    }
-  );
-
-  const reported = result.stdout.split("\n");
-
-  for (const [index, probe] of electronProbes.entries()) {
-    assert.ok(
-      reported.some(
-        (line) =>
-          line.startsWith(`${desktopFiles[index] ?? ""}:`) &&
-          line.endsWith(`/${probe.rule}]`)
-      ),
-      `The Mac app's rules did not reject ${probe.rule}`
-    );
-  }
-
-  console.log(
-    `The Mac app's rules reject all ${electronProbes.length} probes.`
-  );
-} finally {
-  for (const file of desktopFiles) {
-    rmSync(file, { force: true });
-  }
-}
+checkPlacedProbes();

@@ -1,4 +1,4 @@
-// Builds the shell, the one renderer the web and the Mac app share: the shell's page (src/shell/main.tsx) and the
+// Builds the shell, the one renderer the web and the Mac app share: the shell's page (src/app/main.tsx) and the
 // frame an app's screen runs in (src/frame/runtime.tsx), each bundled with its CSS into dist/build/ under a name that
 // changes with its content, then index.html and frame.html that load them, and the public files beside them. The host
 // serves dist/ (host/src/static.ts), Imp's cloud deploys it, and the Mac app carries it (desktop/build.ts).
@@ -26,7 +26,7 @@ const DIST = path.join(CLIENT, "dist");
 const ICONS = path.join(CLIENT, "public", "assets", "icons");
 
 const ENTRIES = {
-  shell: "src/shell/main.tsx",
+  shell: "src/app/main.tsx",
   frame: "src/frame/runtime.tsx",
 };
 

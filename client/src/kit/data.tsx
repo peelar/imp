@@ -1,5 +1,5 @@
 // What the kit reads and writes through: an app's operations, and opening a link. The shell and the frame each hand the
-// kit their own (shell/live.ts reaches the host; frame/runtime.tsx reaches the shell over the bridge), so an app's
+// kit their own (app/live.ts reaches the host; frame/runtime.tsx reaches the shell over the bridge), so an app's
 // screen is the same code wherever it runs.
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 

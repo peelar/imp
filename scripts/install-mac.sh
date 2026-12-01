@@ -23,7 +23,7 @@ case "$REPO" in */*) ;; *) REPO=peelar/imp ;; esac
 APP_ID="dev.imp.app"
 APP="$HOME/Applications/Imp.app"
 SUPPORT="$HOME/Library/Application Support/Imp"
-# Where the updater says a release is ready and the app asks for a restart (client/desktop/update.ts). It is the folder
+# Where the updater says a release is ready and the app asks for a restart (client/desktop/main/update.ts). It is the folder
 # the first Mac app used, so an agent installed then, which loads again only at login, still watches the right file.
 DATA="$HOME/Library/Application Support/exact/$APP_ID/data"
 LABEL="dev.imp.updater"
@@ -161,7 +161,7 @@ fi
 echo "Installing Imp from ${REPO}…"
 sh "$SUPPORT/update.sh"
 
-# The app keeps the host's address in its storage (client/desktop/places.ts).
+# The app keeps the host's address in its storage (client/desktop/main/places.ts).
 case "$HOST" in
 	http://*|https://*)
 		mkdir -p "$SUPPORT/App"

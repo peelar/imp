@@ -67,9 +67,18 @@ The agent and the client reach each part the same way. A part installs its tools
 
 ## The client
 
-The client (`client/`) is written in Exact's Contract language. Everything it shows is a live stream: `GET /api/live/<source>` is a server-sent event stream that sends the answer when it opens, and again whenever a topic it depends on changes (`host/src/live/live.ts`). Every change is a `POST /api/call/<name>` with JSON arguments, which answers `{ ok, error }`.
+The client (`client/`) is one React and TypeScript renderer, shared by the web app the host serves and the Mac app, which is Electron around it. Everything it shows is a live stream: `GET /api/live/<source>` is a server-sent event stream that sends the answer when it opens, and again whenever a topic it depends on changes (`host/src/live/live.ts`). Every change is a `POST /api/call/<name>` with JSON arguments, which answers `{ ok, error }`.
 
-`client/app.contract` is the root: the routes, and every resource, mutation and action, which Contract allows only there. The screens are in files named as the app names them, as the host's parts are: `chat.contract`, `sidebar.contract`, `routines.contract`, `tricks.contract`, `app-directory.contract`, `apps.contract` (an installed app's tab and page), `computer.contract` and `settings/<section>.contract`. `host.contract` holds the shapes of what the host answers, and `look.contract`, `parts.contract` and `onboarding.contract` what the screens share.
+Its folders say what each part is for, as the host's contexts do:
+
+- `client/src/app/`: what every screen stands on. The page's entry (`main.tsx`), the layout and routes (`app.tsx`, `page.tsx`, `columns.tsx`, `sidebar.tsx`), the live streams and calls (`live.ts`, `use-call.ts`), the shapes the host answers (`types.ts`), the keyboard, and the Mac app's bridge as the page sees it (`native.ts`).
+- `client/src/features/<feature>/`: one folder per place the person sees, named as the app names it: `chat`, `apps` (an installed app's tab, its frame and the app directory), `computer`, `onboarding`, `settings`, `home` (home, routines and tricks) and `mac` (meetings and the Mac's own settings). A feature imports from `app/`, `kit/` and `design/`, and from another feature only what that feature shows inside it.
+- `client/src/kit/`: the controls the shell and every app's screen are built from. `client/src/design/`: the design system's tokens and text styles (`docs/design.md`). `client/src/frame/`: the sandboxed page an app's screen runs in, and its bridge to the shell.
+- `client/apps/`: the apps Imp ships, as TSX screens against the SDK (`sdk/`).
+- `client/desktop/`: the Mac app. `main/` is Electron's main process (the window, the calls the page may make, serving the page and proxying `/api`, storage, updates and sign-ins), `preload/` the one script that puts `window.imp` on the page, and `native/` the Swift helper for what only macOS does. `build.ts` builds and packages them.
+- `client/walkthrough/`: the Playwright walkthrough of the web app and the Mac app.
+
+`pnpm lint` holds the renderer to these layers (`layers` in `oxlint.config.ts`, probed by `scripts/lint-policy-placed.ts`). The kit, the design system and the frame import nothing from `app/` or a feature. In `app/`, only the page's entry and layout (`main`, `app`, `page`, `columns`) import a feature, and the rest takes at most its types. A feature reaches another only where `FEATURES` there says it shows that one inside itself: onboarding shows the computer's setup, and Settings shows the apps', the computer's and the Mac's sections.
 
 Writes name the topics they change, so a change by the imp and a change by you reach every open view the same way. When the imp adds a todo, your open Todos tab updates.
 

@@ -6,7 +6,7 @@
 //   node desktop/build.ts --package <version> <out>    <out>/Imp.app, the whole app, ad-hoc signed; on macOS
 //
 // The main process and the preload are bundled with esbuild, Electron left out (it is the runtime). The Swift helper
-// (helper/*.swift) is compiled with swiftc into helper/build/ImpHelper.
+// (native/*.swift) is compiled with swiftc into native/build/ImpHelper.
 import { execFileSync } from "node:child_process";
 import {
   cpSync,
@@ -24,12 +24,12 @@ import { build } from "esbuild";
 const DESKTOP = import.meta.dirname;
 const CLIENT = path.join(DESKTOP, "..");
 const OUT = path.join(DESKTOP, "out");
-const HELPER = path.join(DESKTOP, "helper");
+const HELPER = path.join(DESKTOP, "native");
 
 async function bundle(version: string) {
   rmSync(OUT, { recursive: true, force: true });
   await build({
-    entryPoints: { main: path.join(DESKTOP, "main.ts") },
+    entryPoints: { main: path.join(DESKTOP, "main", "main.ts") },
     outdir: OUT,
     outExtension: { ".js": ".mjs" },
     bundle: true,
@@ -42,7 +42,7 @@ async function bundle(version: string) {
   });
   // A sandboxed preload must be one CommonJS file.
   await build({
-    entryPoints: { preload: path.join(DESKTOP, "preload.ts") },
+    entryPoints: { preload: path.join(DESKTOP, "preload", "preload.ts") },
     outdir: OUT,
     outExtension: { ".js": ".cjs" },
     bundle: true,

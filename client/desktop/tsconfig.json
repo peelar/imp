@@ -14,5 +14,10 @@
     "types": ["node"],
     "typeRoots": ["../../node_modules/@types"]
   },
-  "include": ["*.ts", "../node_modules/electron/electron.d.ts"]
+  "include": [
+    "*.ts",
+    "main/*.ts",
+    "preload/*.ts",
+    "../node_modules/electron/electron.d.ts"
+  ]
 }
