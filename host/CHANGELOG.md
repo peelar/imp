@@ -1,5 +1,11 @@
 # @imp/host
 
+## 0.34.0
+
+### Minor Changes
+
+- a1d4f9b: Settings has a new Providers tab for the ChatGPT account (or API key). General drops the version, Notifications is now a switch you can turn off, and Log out is easier to find.
+
 ## 0.33.0
 
 ### Minor Changes
