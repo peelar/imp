@@ -1,5 +1,5 @@
-// Transcribing a meeting on this Mac: each track's file through Apple's recognizer, which never sends the audio
-// anywhere. It tries, in order, SpeechAnalyzer's SpeechTranscriber and DictationTranscriber (macOS 26 and later, their
+// Transcribing a meeting on this Mac, where the audio never leaves it: with the speech model the person uses
+// (SpeechModels.swift), downloaded once and run by LocalSpeech.swift, or else with Apple's recognizer. Apple's tries, in order, SpeechAnalyzer's SpeechTranscriber and DictationTranscriber (macOS 26 and later, their
 // models downloaded by macOS the first time), then SFSpeechRecognizer told to stay on the device, and takes the first
 // that works: macOS can list a language as supported and still fail to install its model (Polish, for one), so a
 // recognizer that fails hands over to the next instead of failing the meeting. The two tracks' sentences are merged
@@ -17,11 +17,26 @@ struct Said {
 }
 
 enum MeetingTranscriber {
-    /// The meeting's tracks as one transcript, the earliest words first.
-    static func transcribe(_ tracks: [(speaker: String, url: URL)], locale: Locale) async throws -> [Said] {
+    /// The meeting's tracks as one transcript, the earliest words first: with `model` when it is on this Mac, and with
+    /// Apple's recognizer when there is none or it fails.
+    static func transcribe(_ tracks: [(speaker: String, url: URL)], model: URL?, locale: Locale) async throws -> [Said] {
+        var local: Error?
+        if let model {
+            do {
+                let language = locale.language.languageCode?.identifier ?? "en"
+                return try await LocalSpeech.transcribe(tracks, model: model, language: language).sorted { $0.at < $1.at }
+            } catch {
+                local = error
+            }
+        }
         var all: [Said] = []
-        for track in tracks {
-            all += try await transcribe(track.url, speaker: track.speaker, locale: locale)
+        do {
+            for track in tracks {
+                all += try await transcribe(track.url, speaker: track.speaker, locale: locale)
+            }
+        } catch {
+            // The model's own failure says more than Apple's, which was only the fallback.
+            throw local ?? error
         }
         return all.sorted { $0.at < $1.at }
     }

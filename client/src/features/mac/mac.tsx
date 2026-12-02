@@ -1,8 +1,9 @@
 // The person's Mac, in the Mac app only: the folders they share with the imp (with drag-and-drop and Reveal in Finder),
-// desktop preferences (Open at login, Quick Ask), and the requests the imp sends it (docs/mac.md). The host never
-// reaches into the Mac. The account stream carries the folders the host last heard of and the requests waiting; the
-// Mac app reports its own list whenever the host's differs (`macFolders`), does each request in the main process,
-// which checks every path again, and answers it (`macAnswer`).
+// the speech model meetings are transcribed with (transcription.tsx), desktop preferences (Open at login, Quick Ask),
+// and the requests the imp sends it (docs/mac.md). The host never reaches into the Mac. The account stream carries the
+// folders the host last heard of and the requests waiting; the Mac app reports its own list whenever the host's
+// differs (`macFolders`), does each request in the main process, which checks every path again, and answers it
+// (`macAnswer`).
 import { useEffect, useRef, useState } from "react";
 import { Button, Switch } from "../../kit/controls.tsx";
 import { Icon } from "../../kit/icon.tsx";
@@ -20,6 +21,7 @@ import { useShell } from "../../app/shell.ts";
 import type { Json } from "../../kit/data.tsx";
 import type { Account, MacFolder, MacRequest } from "../../app/types.ts";
 import { runOn } from "../../app/use-call.ts";
+import { TranscriptionSection } from "./transcription.tsx";
 
 const sameFolders = (a: readonly MacFolder[], b: readonly MacFolder[]) =>
   a.length === b.length &&
@@ -341,6 +343,7 @@ export function MacSettings() {
           </SettingsFoot>
         </Section>
       </div>
+      <TranscriptionSection />
       <DesktopSection />
     </SettingsPage>
   );

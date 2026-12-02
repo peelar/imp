@@ -13,6 +13,7 @@ import Foundation
 
 final class Meetings {
     private let context: HelperContext
+    private let speech: SpeechModels
     private var phase = "idle", app = "", title = "", error = "", transcript = "", note = ""
     private var startedAt = 0.0, endedAt = 0.0, meetingID = ""
     private var declined = ""
@@ -20,7 +21,10 @@ final class Meetings {
     private var detector: AnyObject?
     private var recorder: AnyObject?
 
-    init(context: HelperContext) { self.context = context }
+    init(context: HelperContext, speech: SpeechModels) {
+        self.context = context
+        self.speech = speech
+    }
 
     /// Does `op` (watch, start, stop, dismiss or forget; state only reads), and answers the state after it.
     func handle(_ op: String, _ request: [String: Any]) throws -> [String: Any] {
@@ -124,11 +128,18 @@ final class Meetings {
         guard #available(macOS 14.2, *), let made = recorder as? MeetingRecorder else { return fail("The recording was lost.") }
         made.stop()
         recorder = nil
-        let tracks = made.tracks, folder = made.folder
+        let tracks = made.tracks, folder = made.folder, model = speech.chosen
+        if let model, speech.downloading(model) {
+            note = "Downloading \(model.name) first."
+            changed()
+        }
         Task {
             let outcome: Result<String, Error>
             do {
-                outcome = .success(MeetingTranscriber.lines(try await MeetingTranscriber.transcribe(tracks, locale: .current)))
+                var file: URL?
+                if let model { file = await self.speech.ready(model) }
+                await MainActor.run { if !self.note.isEmpty { self.note = ""; self.changed() } }
+                outcome = .success(MeetingTranscriber.lines(try await MeetingTranscriber.transcribe(tracks, model: file, locale: .current)))
             } catch {
                 outcome = .failure(error)
             }

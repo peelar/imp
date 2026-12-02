@@ -1,7 +1,7 @@
 // What the Mac app adds to the shell's page: `window.imp`, the Native interface the shell reads (client/src/app/
-// native.ts). Every call goes to the main process on one channel, by name; what changes on its own (a meeting, words
-// heard, a ready release, fullscreen, deep links, wake-from-sleep) comes back as an event. The page gets no Node, no
-// IPC of its own, and no session.
+// native.ts). Every call goes to the main process on one channel, by name; what changes on its own (a meeting, a speech
+// model's download, words heard, a ready release, fullscreen, deep links, wake-from-sleep) comes back as an event. The
+// page gets no Node, no IPC of its own, and no session.
 import {
   contextBridge,
   ipcRenderer,
@@ -52,6 +52,10 @@ contextBridge.exposeInMainWorld("imp", {
   onMeeting: follow("meeting"),
   meetingDo: async (op: string, value: string) =>
     await ask("meetingDo", op, value),
+  speech: async () => await ask("speech"),
+  onSpeech: follow("speech"),
+  speechDo: async (op: string, model: string) =>
+    await ask("speechDo", op, model),
   startDictation: async () => await ask("startDictation"),
   stopDictation: async (abort: boolean) => await ask("stopDictation", abort),
   onHeard: follow("heard"),

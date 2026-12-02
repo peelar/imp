@@ -12,6 +12,8 @@
     "@earendil-works/pi-schema": "1.7.0",
     "@electron/packager": "20.3.1",
     "@playwright/test": "1.65.1",
+    "@transcribe-cpp/darwin-arm64-metal": "0.4.1",
+    "@transcribe-cpp/darwin-x64-cpu": "0.4.1",
     "@types/d3-array": "3.2.2",
     "@types/d3-scale": "4.0.9",
     "@types/d3-shape": "3.2.0",

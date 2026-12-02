@@ -63,6 +63,11 @@ export default {
       ],
       // macOS's own tools, which the Mac app's build and the Mac walkthrough run.
       ignoreBinaries: ["lipo", "sips", "iconutil", "screencapture"],
+      // transcribe.cpp's prebuilt libraries, which desktop/build.ts links the Swift helper against by their folders.
+      ignoreDependencies: [
+        "@transcribe-cpp/darwin-arm64-metal",
+        "@transcribe-cpp/darwin-x64-cpu",
+      ],
     },
   },
 } satisfies KnipConfig;

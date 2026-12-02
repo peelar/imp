@@ -71,6 +71,9 @@ const NO_MEETING = {
   endedAt: 0,
 };
 
+/** Where there is no helper: no models to offer, and Apple's recognizer chosen. */
+const NO_SPEECH = { language: "", choice: "apple", models: [] };
+
 const NONE = compile(tuple([]));
 const TEXT = compile(tuple([str()]));
 const TEXT_LIST = compile(tuple([arr(str(), { maxItems: 50 })]));
@@ -168,8 +171,20 @@ function macCalls(ctx: CallsContext) {
       ? await ctx.helper.ask(`meeting.${op}`, args)
       : NO_MEETING;
 
+  const speech = async (op: string, model = "") =>
+    (await ctx.helper.ready())
+      ? await ctx.helper.ask(`speech.${op}`, { model })
+      : NO_SPEECH;
+
   return {
     meeting: define(NONE, async () => await meeting("state")),
+    speech: define(NONE, async () => await speech("state")),
+    speechDo: define(
+      compile(
+        tuple([str({ pattern: "^[a-z]+$" }), str({ pattern: "^[a-z0-9-]*$" })])
+      ),
+      async ([op, model]) => await speech(op, model)
+    ),
     meetingDo: define(
       compile(tuple([str({ pattern: "^[a-z]+$" }), str()])),
       async ([op, value]) =>

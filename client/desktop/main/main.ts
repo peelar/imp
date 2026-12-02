@@ -483,6 +483,9 @@ async function start() {
   helper.on("heard", (value) => {
     send("heard", value);
   });
+  helper.on("speech", (value) => {
+    send("speech", value);
+  });
   setMenu([], menuActions);
   tray.start(rendererDir(), agent);
   quickAsk.register(agent);

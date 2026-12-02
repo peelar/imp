@@ -264,6 +264,10 @@ test("the Mac app: onboarding, its places, a meeting, and an app the imp changes
     await expect(id(page, "mac-open-at-login")).toBeVisible();
     await expect(id(page, "mac-open-quick-ask")).toBeVisible();
     await shot(app, page, "settings-your-mac");
+    // Transcription: the model picked for the Mac's language, ready (the helper downloads nothing under an agent).
+    await id(page, "speech-apple").scrollIntoViewIfNeeded();
+    await expect(page.getByText("In use")).toHaveCount(1);
+    await shot(app, page, "settings-transcription");
     await walkQuickAsk(app, page);
 
     // A meeting, recorded and handed to the imp in a thread of its own.

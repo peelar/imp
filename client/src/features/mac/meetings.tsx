@@ -41,7 +41,8 @@ function line(m: Meeting) {
   }
 
   return m.phase === "transcribing"
-    ? "On this Mac. Your imp gets the transcript in a thread of its own."
+    ? m.note ||
+        "On this Mac. Your imp gets the transcript in a thread of its own."
     : m.error;
 }
 
@@ -99,6 +100,9 @@ export function useMeeting(signedIn: boolean, opened: () => void) {
 
     runOn("meeting", show(mac.meeting()));
     runOn("meeting watch", show(mac.meetingDo("watch", "on")));
+    // The first time, the Mac picks a speech model for its language and starts downloading it, so a meeting is ready
+    // to transcribe without a step to choose one.
+    runOn("speech prepare", mac.speechDo("prepare", ""));
 
     const stop = mac.onMeeting(setMeeting);
 

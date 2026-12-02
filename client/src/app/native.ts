@@ -1,8 +1,8 @@
 // What the Mac app adds to the shell (desktop/preload/preload.ts puts it on `window.imp`): the host address it keeps
 // (its main process passes the shell's API on to that host, with the session it keeps with Imp's cloud), the ChatGPT
-// sign-in sheet, the updater, the person's Mac (meetings, dictation, shared folders, screen capture, open-at-login),
-// native notifications, window chrome sync (theme, title, fullscreen, progress, pop-outs, Quick Ask), and opening
-// links in the default browser. On the web there is none, and the shell does without.
+// sign-in sheet, the updater, the person's Mac (meetings, speech models, dictation, shared folders, screen capture,
+// open-at-login), native notifications, window chrome sync (theme, title, fullscreen, progress, pop-outs, Quick Ask),
+// and opening links in the default browser. On the web there is none, and the shell does without.
 import type { Json } from "../kit/data.tsx";
 
 /** How the meeting on this Mac stands (desktop/native, Meetings.swift). */
@@ -18,6 +18,27 @@ export type Meeting = {
   readonly id: string;
   readonly startedAt: number;
   readonly endedAt: number;
+};
+
+/** A speech model this Mac can transcribe with (desktop/native, SpeechModels.swift). */
+export type SpeechModel = {
+  readonly id: string;
+  readonly name: string;
+  readonly about: string;
+  readonly bytes: number;
+  readonly recommended: boolean;
+  /** "none", "downloading", "ready" or "failed". */
+  readonly status: string;
+  /** How much of a download is done, 0 to 1. */
+  readonly progress: number;
+  readonly error: string;
+};
+
+/** The speech models for the Mac's language, and the one meetings are transcribed with ("apple" for Apple's). */
+export type Speech = {
+  readonly language: string;
+  readonly choice: string;
+  readonly models: readonly SpeechModel[];
 };
 
 /** What dictation heard so far: the settled words, and the ones it is still unsure of. */
@@ -66,6 +87,10 @@ export type Native = {
   readonly meeting: () => Promise<Meeting>;
   readonly onMeeting: (listener: (meeting: Meeting) => void) => () => void;
   readonly meetingDo: (op: string, value: string) => Promise<Meeting>;
+  readonly speech: () => Promise<Speech>;
+  readonly onSpeech: (listener: (speech: Speech) => void) => () => void;
+  /** Does `op` (prepare, choose, cancel or remove) for `model`, and answers the state after it. */
+  readonly speechDo: (op: string, model: string) => Promise<Speech>;
   /** Dictation on this Mac, with Apple's recognizer: starts, and streams what it hears until `stopDictation`. */
   readonly startDictation: () => Promise<{ ok: boolean; error: string }>;
   readonly stopDictation: (abort: boolean) => Promise<void>;
