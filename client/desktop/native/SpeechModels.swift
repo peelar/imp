@@ -125,7 +125,9 @@ final class SpeechModels {
     func downloading(_ model: SpeechModel) -> Bool { downloads[model.id] != nil }
 
     private func installed(_ model: SpeechModel) -> Bool {
-        context.agent || FileManager.default.fileExists(atPath: path(model).path)
+        context.agent
+            ? model.id == SpeechCatalog.recommended(for: SpeechCatalog.language).id
+            : FileManager.default.fileExists(atPath: path(model).path)
     }
 
     /// The first time, picks the model for the Mac's language and starts its download.
