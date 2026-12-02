@@ -42,7 +42,7 @@ const ARCHES = [
 const requireHere = createRequire(import.meta.url);
 
 /** What a prebuilt transcribe.cpp says it was built from. */
-const engineContract = compile(obj({ header_hash: str() }));
+const engineContract = compile(obj({ header_hash: str() }, { open: true }));
 
 /** The folder of an architecture's prebuilt transcribe.cpp, once its header is the one the helper is built against. */
 function engineFolder(name: string) {
