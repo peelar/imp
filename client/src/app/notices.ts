@@ -2,7 +2,13 @@
 // finished reply), shown while no Imp window is in front, and what waits on the person on the app's badge. In the Mac
 // app, notifications go through Electron's main-process Notification API so clicking reliably restores/focuses Imp and
 // urgent key asks can gently bounce the Dock icon. A page tells only what comes after it opened.
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { nothingToUndo } from "./env.ts";
 import { native } from "./native.ts";
 import type { Account, Notice } from "./types.ts";
@@ -12,7 +18,37 @@ type Permission = "default" | "granted" | "denied";
 
 const available = native !== undefined || typeof Notification !== "undefined";
 
-/** Whether this device may notify, and the ask for it. */
+const CHOSEN = "imp.notifications";
+
+const listeners = new Set<() => void>();
+
+/** Whether the person left notifications on for this device: on unless they turned them off in Settings. */
+let chosen =
+  typeof localStorage === "undefined" ||
+  localStorage.getItem(CHOSEN) !== "false";
+
+function choose(on: boolean) {
+  chosen = on;
+  localStorage.setItem(CHOSEN, String(on));
+
+  for (const changed of listeners) {
+    changed();
+  }
+}
+
+const useChosen = () =>
+  useSyncExternalStore(
+    (changed) => {
+      listeners.add(changed);
+
+      return () => {
+        listeners.delete(changed);
+      };
+    },
+    () => chosen
+  );
+
+/** Whether this device may notify, whether the person wants it to, and the switch for both. */
 export function useNotifications() {
   const [state, setState] = useState<Permission>(() => {
     if (native) {
@@ -41,7 +77,21 @@ export function useNotifications() {
     runOn("notifications", request());
   }, []);
 
-  return { available, state, asking, ask };
+  const on = useChosen();
+
+  /** Turning on asks the browser first, when it hasn't been asked. */
+  const turn = useCallback(
+    (next: boolean) => {
+      choose(next);
+
+      if (next && state === "default") {
+        ask();
+      }
+    },
+    [ask, state]
+  );
+
+  return { available, state, asking, on: on && state === "granted", turn };
 }
 
 const tagOf = (n: Notice) =>
@@ -120,11 +170,13 @@ export function useNotices({
 
     seen.current = newest;
 
-    const browserAllowed =
-      typeof Notification !== "undefined" &&
-      Notification.permission === "granted";
+    const allowed =
+      chosen &&
+      (native !== undefined ||
+        (typeof Notification !== "undefined" &&
+          Notification.permission === "granted"));
 
-    if (before < 0 || focused || (!native && !browserAllowed)) {
+    if (before < 0 || focused || !allowed) {
       return;
     }
 

@@ -1,5 +1,5 @@
 // Settings' Imp account, in Imp's cloud: the email the person signed in to Imp with, and Log out, which ends that
-// session on this browser or Mac. Sign out beside the ChatGPT account (settings.tsx) only lets go of the account the
+// session on this browser or Mac. Sign out in Providers (settings.tsx) only lets go of the account the
 // imp thinks with; this one leaves Imp.
 import { useState } from "react";
 import { Button } from "../../kit/controls.tsx";
@@ -50,7 +50,7 @@ export function ImpAccountSection() {
             setAsking(true);
           }}
           testId="logout"
-          variant="quiet-danger"
+          variant="secondary"
         >
           Log out
         </Button>

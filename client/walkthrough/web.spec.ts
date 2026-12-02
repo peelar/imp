@@ -41,6 +41,10 @@ test("Imp's cloud: home, and the imp's computer in the Computer tab", async ({
 }) => {
   await ready(host);
   await asCloud(page, "ready");
+  // Headless Chromium always denies notifications, so this page stands for a browser where the person allowed them.
+  await page.addInitScript(() => {
+    Object.defineProperty(Notification, "permission", { value: "granted" });
+  });
   await page.goto(host.url);
   await expect(id(page, "home")).toBeVisible({ timeout: 15_000 });
   await shots("cloud-computer-1-home", ["wide", "phone"]);
@@ -59,12 +63,26 @@ test("Imp's cloud: home, and the imp's computer in the Computer tab", async ({
 
   // Settings names who is signed in to Imp, apart from the ChatGPT account, and asks before Log out.
   await id(page, "tab-settings").click();
+  await expect(id(page, "notifications-switch")).toHaveAttribute(
+    "aria-checked",
+    "true"
+  );
+  await id(page, "notifications-switch").click();
+  await expect(id(page, "notifications-switch")).toHaveAttribute(
+    "aria-checked",
+    "false"
+  );
   await expect(id(page, "imp-account-email")).toHaveText("ada@example.com");
   await shots("cloud-settings-general", ["wide", "phone"]);
   await id(page, "logout").click();
   await expect(id(page, "logout-confirm")).toBeVisible();
   await shots("cloud-settings-logout");
   await id(page, "logout-cancel").click();
+
+  // The ChatGPT account has a tab of its own.
+  await id(page, "settings-pane-providers").click();
+  await expect(id(page, "signout")).toBeVisible();
+  await shots("cloud-settings-providers");
 
   // Secrets: the cloud keeps them in the person's own Imp.
   await id(page, "settings-pane-secrets").click();
@@ -277,6 +295,7 @@ test("settings, each section", async ({ page, host, shots }) => {
 
   const sections = [
     "general",
+    "providers",
     "computer",
     "memory",
     "secrets",

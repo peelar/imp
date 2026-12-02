@@ -22,11 +22,11 @@ Each open Imp shows a notice that arrives after it opened, while its window is n
 
 | Where | What you need |
 | --- | --- |
-| A browser tab | The tab open, in the background or another window. Turn notifications on in Settings → General, and allow them when the browser asks. |
-| The Mac app | The app running. Turn notifications on in Settings → General, and allow them when macOS asks. |
+| A browser tab | The tab open, in the background or another window. Turn on the switch in Settings → General, and allow them when the browser asks. |
+| The Mac app | The app running. Turn on the switch in Settings → General, and allow them when macOS asks. |
 | iPhone | Not yet. See below. |
 
-Each open Imp tells you, so with Imp open in a browser tab and in the Mac app, both show the notice.
+The switch is kept per browser or Mac app. Each open Imp tells you, so with Imp open in a browser tab and in the Mac app, both show the notice.
 
 ## When Imp is closed, and the iPhone
 

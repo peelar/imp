@@ -1,5 +1,5 @@
-// Settings: its sections one at a time, under tabs along a rule (General, Computer, Memory, Secrets, Connections,
-// Assistants, Experimental; in Imp's cloud General, Memory and Secrets), and the small sections themselves. Secrets and
+// Settings: its sections one at a time, under tabs along a rule (General, Providers, Computer, Memory, Secrets,
+// Connections, Assistants, Experimental; in Imp's cloud General, Providers, Memory and Secrets), and the small sections themselves. Secrets and
 // Connections have files of their own.
 import { useState } from "react";
 import { Button, Segmented, Switch } from "../../kit/controls.tsx";
@@ -27,47 +27,47 @@ import { runOn, send, useCall } from "../../app/use-call.ts";
 const capitalized = (s: string) =>
   `${s.slice(0, 1).toUpperCase()}${s.slice(1)}`;
 
-/** Whether this device tells the person what needs them. The browser or the system asks once. */
+/** Whether this device tells the person what needs them, as a switch. Turning it on the first time asks the browser. */
 function NotificationSettings() {
   const alerts = useNotifications();
-  const onOff = alerts.state === "granted" ? "On" : "Off";
 
   return (
-    <Section
-      aside={alerts.available ? onOff : ""}
-      asideTestId="notifications-state"
-      note="Routine findings, key requests and finished replies, while Imp is open here."
-      testId="notifications"
-      title="Notifications"
-    >
-      {!alerts.available && (
-        <SettingsEmpty
-          message="This browser can't show notifications."
-          testId="notifications-unavailable"
-        />
-      )}
-      {alerts.available && alerts.state === "denied" && (
-        <SettingsEmpty
-          message="Notifications are blocked for Imp. Allow them in your browser's settings for this site, or in System Settings for the app."
-          testId="notifications-denied"
-        />
-      )}
-      {alerts.available && alerts.state === "default" && (
-        <SettingsFoot>
-          <div>
-            <Button
-              disabled={alerts.asking}
-              onPress={() => {
-                alerts.ask();
-              }}
-              testId="notifications-allow"
-              variant="primary"
+    <Section testId="notifications" title="Notifications">
+      <SettingsRow>
+        <div className="s-stack s-gap-xxs s-grow">
+          <span className="t-body">
+            Routine findings, key requests and finished replies, while Imp is
+            open here.
+          </span>
+          {!alerts.available && (
+            <span
+              className="t-small ink-muted"
+              data-testid="notifications-unavailable"
             >
-              Turn on notifications
-            </Button>
-          </div>
-        </SettingsFoot>
-      )}
+              This browser can&apos;t show notifications.
+            </span>
+          )}
+          {alerts.available && alerts.state === "denied" && (
+            <span
+              className="t-small ink-muted"
+              data-testid="notifications-denied"
+            >
+              Blocked for Imp. Allow them in your browser&apos;s settings for
+              this site, or in System Settings for the app.
+            </span>
+          )}
+        </div>
+        {alerts.available && alerts.state !== "denied" && (
+          <Switch
+            checked={alerts.on}
+            label="Notifications"
+            onChange={(on) => {
+              alerts.turn(on);
+            }}
+            testId="notifications-switch"
+          />
+        )}
+      </SettingsRow>
     </Section>
   );
 }
@@ -133,25 +133,17 @@ function AccountSection({
   );
 }
 
+/** How Imp looks and what it tells the person, under their Imp account in Imp's cloud. */
 function GeneralSettings() {
-  const { account, inCloud } = useShell();
+  const { inCloud } = useShell();
   const scheme = useScheme();
-  const [asking, setAsking] = useState(false);
-  const [signOut, signingOut] = useCall();
-  const onKey = account.kind === "apiKey";
 
   return (
     <SettingsPage
-      intro={`${inCloud ? "Your Imp account, the" : "The"} account your imp thinks with, how Imp looks, what it tells you, and which version it is.`}
+      intro={`${inCloud ? "Your Imp account, how" : "How"} Imp looks and what it tells you.`}
       testId="general"
     >
       {inCloud && <ImpAccountSection />}
-      <AccountSection
-        busy={signingOut.pending}
-        onSignOut={() => {
-          setAsking(true);
-        }}
-      />
       <Section title="Appearance">
         <div className="s-settings-pad">
           <Segmented
@@ -171,16 +163,25 @@ function GeneralSettings() {
         </div>
       </Section>
       <NotificationSettings />
-      <Section title="Version">
-        <SettingsRow>
-          <span
-            className="t-lead s-grow wrap-anywhere"
-            data-testid="settings-version"
-          >
-            {account.version}
-          </span>
-        </SettingsRow>
-      </Section>
+    </SettingsPage>
+  );
+}
+
+/** The account the imp thinks with, and Sign out, which asks first. */
+function ProvidersSettings() {
+  const { account } = useShell();
+  const [asking, setAsking] = useState(false);
+  const [signOut, signingOut] = useCall();
+  const onKey = account.kind === "apiKey";
+
+  return (
+    <SettingsPage intro="The account your imp thinks with." testId="providers">
+      <AccountSection
+        busy={signingOut.pending}
+        onSignOut={() => {
+          setAsking(true);
+        }}
+      />
       <Confirm
         label="Sign out"
         message="Your imp stops until you sign in again. Your chats and apps stay."
@@ -422,6 +423,10 @@ function ExperimentalSettings() {
 /** One section of Settings, by its name in the address; General for any other. */
 function SettingsSection({ section }: { readonly section: string }) {
   switch (section) {
+    case "providers": {
+      return <ProvidersSettings />;
+    }
+
     case "computer": {
       return <ComputerSettings />;
     }
@@ -461,9 +466,10 @@ export function Settings() {
   const { account, inCloud, place, go } = useShell();
 
   const sections = inCloud
-    ? ["general", "memory", "secrets"]
+    ? ["general", "providers", "memory", "secrets"]
     : [
         "general",
+        "providers",
         "computer",
         "memory",
         "secrets",
