@@ -284,6 +284,11 @@ async function pack(version: string, out: string) {
       asar: true,
       prune: false,
       extraResource: helperFile ? [helperFile.file, helperFile.engine] : [],
+      // The universal merge refuses a binary that is the same in both architectures' builds unless it is named here:
+      // Metal's library, which exists only for Apple silicon and is never loaded on Intel.
+      osxUniversal: {
+        x64ArchFiles: "Contents/Resources/transcribe/libggml-metal.dylib",
+      },
       extendInfo: {
         NSMicrophoneUsageDescription:
           "Imp listens when you dictate a message, and records your side of a meeting you ask it to.",
