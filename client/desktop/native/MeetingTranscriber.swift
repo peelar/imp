@@ -1,7 +1,9 @@
 // Transcribing a meeting on this Mac: each track's file through Apple's recognizer, which never sends the audio
-// anywhere: SpeechAnalyzer on macOS 26 and later (SpeechTranscriber, else DictationTranscriber, its model downloaded
-// once by macOS), else SFSpeechRecognizer told to stay on the device. The two tracks' sentences are merged by when they were said, each
-// labelled with its speaker. Split from Meetings.swift, which owns the meeting; this file only turns audio into words.
+// anywhere. It tries, in order, SpeechAnalyzer's SpeechTranscriber and DictationTranscriber (macOS 26 and later, their
+// models downloaded by macOS the first time), then SFSpeechRecognizer told to stay on the device, and takes the first
+// that works: macOS can list a language as supported and still fail to install its model (Polish, for one), so a
+// recognizer that fails hands over to the next instead of failing the meeting. The two tracks' sentences are merged
+// by when they were said, each labelled with its speaker. Split from Meetings.swift, which owns the meeting; this file only turns audio into words.
 import AVFoundation
 import CoreMedia
 import Foundation
@@ -25,22 +27,46 @@ enum MeetingTranscriber {
     }
 
     private static func transcribe(_ url: URL, speaker: String, locale: Locale) async throws -> [Said] {
-        if #available(macOS 26, *), let said = try await analyzed(url, speaker: speaker, locale: locale) { return said }
-        return try await recognized(url, speaker: speaker, locale: locale)
+        var failures: [Error] = []
+        if #available(macOS 26, *) {
+            for module in await modules(locale) {
+                do {
+                    return try await analyzed(url, speaker: speaker, module: module)
+                } catch {
+                    failures.append(error)
+                }
+            }
+        }
+        do {
+            return try await recognized(url, speaker: speaker, locale: locale)
+        } catch is MeetingError where !failures.isEmpty {
+            // No recognizer on this Mac could take the language: say which, in the person's words.
+            throw MeetingError("This Mac couldn't get Apple's speech model for \(language(locale)).")
+        }
     }
 
-    /// SpeechAnalyzer with SpeechTranscriber, or DictationTranscriber where this Mac lacks the first (as the
-    /// helper's dictation does); nil when this Mac has neither for the locale, so SFSpeechRecognizer tries.
+    private static func language(_ locale: Locale) -> String {
+        Locale.current.localizedString(forIdentifier: locale.identifier) ?? locale.identifier
+    }
+
+    /// SpeechAnalyzer's modules this Mac lists for the locale, the better first: SpeechTranscriber, then
+    /// DictationTranscriber (as the helper's dictation uses).
     @available(macOS 26, *)
-    private static func analyzed(_ url: URL, speaker: String, locale: Locale) async throws -> [Said]? {
-        let module: any SpeechModule
+    private static func modules(_ locale: Locale) async -> [any SpeechModule] {
+        var modules: [any SpeechModule] = []
         if let supported = await SpeechTranscriber.supportedLocale(equivalentTo: locale) {
-            module = SpeechTranscriber(locale: supported, transcriptionOptions: [], reportingOptions: [], attributeOptions: [.audioTimeRange])
-        } else if let supported = await DictationTranscriber.supportedLocale(equivalentTo: locale) {
-            module = DictationTranscriber(locale: supported, contentHints: [], transcriptionOptions: [.punctuation], reportingOptions: [], attributeOptions: [.audioTimeRange])
-        } else {
-            return nil
+            modules.append(SpeechTranscriber(locale: supported, transcriptionOptions: [], reportingOptions: [], attributeOptions: [.audioTimeRange]))
         }
+        if let supported = await DictationTranscriber.supportedLocale(equivalentTo: locale) {
+            modules.append(DictationTranscriber(locale: supported, contentHints: [], transcriptionOptions: [.punctuation], reportingOptions: [], attributeOptions: [.audioTimeRange]))
+        }
+        return modules
+    }
+
+    /// The track through SpeechAnalyzer with `module`, installing its model first if this Mac lacks it. Throws when
+    /// macOS can't install the model or the analyzer fails, so the next recognizer can try.
+    @available(macOS 26, *)
+    private static func analyzed(_ url: URL, speaker: String, module: any SpeechModule) async throws -> [Said] {
         if await AssetInventory.status(forModules: [module]) != .installed,
            let request = try await AssetInventory.assetInstallationRequest(supporting: [module]) {
             try await request.downloadAndInstall()
@@ -63,7 +89,7 @@ enum MeetingTranscriber {
 
     private static func recognized(_ url: URL, speaker: String, locale: Locale) async throws -> [Said] {
         guard let recognizer = SFSpeechRecognizer(locale: locale), recognizer.supportsOnDeviceRecognition else {
-            throw MeetingError("This Mac has no on-device recognizer for \(locale.identifier).")
+            throw MeetingError("This Mac has no on-device recognizer for \(language(locale)).")
         }
         if SFSpeechRecognizer.authorizationStatus() == .notDetermined {
             await withCheckedContinuation { done in SFSpeechRecognizer.requestAuthorization { _ in done.resume() } }
